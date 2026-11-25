@@ -1,32 +1,38 @@
 {
   "leads": [
     {
-      "company": "CBIT Engineering College",
-      "contact": "Dr. K. Srinivas Rao",
-      "email": "principal@cbit.ac.in",
-      "phone": "+91 94401 22334",
-      "stateCity": "Hyderabad, Telangana",
-      "category": "Students / Education",
-      "id": 4285,
-      "status": "pending",
-      "uploadedBy": "Priya M",
-      "uploaderName": "Priya M",
-      "uploadedOn": "2026-11-18",
-      "batchId": "TEST-BATCH-1795430535488"
-    },
-    {
-      "company": "Vasavi College of Engineering",
-      "contact": "Prof. Sudhakar Reddy",
-      "email": "admissions@vce.ac.in",
-      "phone": "+91 98480 33445",
-      "stateCity": "Hyderabad, Telangana",
-      "category": "Students / Education",
+      "company": "starhealth",
+      "category": "Health/Insurance",
+      "contact": "vijaykumar",
+      "email": "",
+      "phone": "6289132456",
+      "country": "India",
+      "stateCity": "Hyderabad",
+      "location": "Hyderabad",
+      "source": "Manual Entry",
       "id": 4286,
       "status": "pending",
-      "uploadedBy": "Priya M",
-      "uploaderName": "Priya M",
+      "uploadedBy": "surya",
+      "uploaderName": "surya",
       "uploadedOn": "2026-11-18",
-      "batchId": "TEST-BATCH-1795430535488"
+      "batchId": "BT-261118-S"
+    },
+    {
+      "company": "starhealth",
+      "category": "Health/Insurance",
+      "contact": "vijaykumar",
+      "email": "",
+      "phone": "6289132456",
+      "country": "India",
+      "stateCity": "Hyderabad",
+      "location": "Hyderabad",
+      "source": "Manual Entry",
+      "id": 4285,
+      "status": "pending",
+      "uploadedBy": "surya",
+      "uploaderName": "surya",
+      "uploadedOn": "2026-11-18",
+      "batchId": "BT-261118-S"
     },
     {
       "company": "sathava",
@@ -40,7 +46,7 @@
       "description": "testing",
       "location": "ongole",
       "source": "Manual Entry",
-      "notes": "Campus placement coordinator requested corporate presentation",
+      "notes": "Client requested quotation",
       "id": 4284,
       "status": "approved",
       "uploadedBy": "Priya M",
@@ -50,12 +56,12 @@
       "reviewedOn": "2026-11-18",
       "assignedTo": "Ravi Kumar",
       "assignedName": "Ravi Kumar",
-      "assignedOn": "2026-11-23",
+      "assignedOn": "2026-11-22",
       "unlockedBy": [
         "Ravi Kumar"
       ],
       "stage": "interested",
-      "followUpDate": "2026-11-28"
+      "followUpDate": "2026-11-25"
     },
     {
       "company": "sathava",
@@ -79,7 +85,7 @@
       "reviewedOn": "2026-11-18",
       "assignedTo": "Ravi Kumar",
       "assignedName": "Ravi Kumar",
-      "assignedOn": "2026-11-23"
+      "assignedOn": "2026-11-22"
     },
     {
       "company": "sathava",
@@ -142,7 +148,7 @@
       "reviewedOn": "2026-11-18",
       "assignedTo": "Ravi Kumar",
       "assignedName": "Ravi Kumar",
-      "assignedOn": "2026-11-21",
+      "assignedOn": "2026-11-22",
       "unlockedBy": [
         "Ravi Kumar"
       ],
@@ -168,7 +174,7 @@
       "reviewedOn": "2026-11-18",
       "assignedTo": "Ravi Kumar",
       "assignedName": "Ravi Kumar",
-      "assignedOn": "2026-11-21"
+      "assignedOn": "2026-11-22"
     },
     {
       "company": "CloudMatrix Technologies",
@@ -215,12 +221,11 @@
       "uploadedBy": "Priya M",
       "uploadedOn": "2026-11-17",
       "id": 5,
-      "status": "rejected",
+      "status": "approved",
       "designation": "Managing Director",
       "location": "Hyderabad",
       "industry": "Healthcare",
       "batchId": "BT-261117-PM",
-      "rejectionReason": "Invalid phone number format",
       "reviewedOn": "2026-11-18"
     },
     {
@@ -233,11 +238,12 @@
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-16",
       "id": 6,
-      "status": "approved",
+      "status": "rejected",
       "designation": "Managing Director",
       "location": "Hyderabad",
       "industry": "Healthcare",
       "batchId": "BT-261116-AK",
+      "rejectionReason": "Invalid phone number format",
       "reviewedOn": "2026-11-18"
     },
     {
@@ -272,7 +278,7 @@
       "location": "Hyderabad",
       "industry": "Healthcare",
       "batchId": "BT-261115-PM",
-      "rejectionReason": "Contact phone unverified during audit",
+      "rejectionReason": "Invalid phone number format",
       "reviewedOn": "2026-11-18"
     },
     {
@@ -285,11 +291,12 @@
       "category": "General Enquiries",
       "uploadedBy": "Priya M",
       "uploadedOn": "2026-11-17",
-      "status": "pending",
+      "status": "approved",
       "designation": "CEO",
       "location": "Chennai",
       "industry": "Diagnostics",
-      "batchId": "BT-261117-PM"
+      "batchId": "BT-261117-PM",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 10,
@@ -317,11 +324,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-17",
-      "status": "pending",
+      "status": "approved",
       "designation": "CEO",
       "location": "Hyderabad",
       "industry": "Dental",
-      "batchId": "BT-261117-AK"
+      "batchId": "BT-261117-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 12,
@@ -333,11 +341,12 @@
       "category": "Corporate Training",
       "uploadedBy": "Priya M",
       "uploadedOn": "2026-11-17",
-      "status": "pending",
+      "status": "approved",
       "designation": "Managing Director",
       "location": "Mumbai",
       "industry": "Ophthalmology",
-      "batchId": "BT-261117-PM"
+      "batchId": "BT-261117-PM",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 13,
@@ -349,11 +358,12 @@
       "category": "Healthcare & Pharma",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-17",
-      "status": "pending",
+      "status": "approved",
       "designation": "Purchase Manager",
       "location": "Vijayawada",
       "industry": "Pharmaceuticals",
-      "batchId": "BT-261117-AK"
+      "batchId": "BT-261117-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 14,
@@ -365,11 +375,12 @@
       "category": "General Enquiries",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-17",
-      "status": "pending",
+      "status": "approved",
       "designation": "Operations Head",
       "location": "Bengaluru",
       "industry": "Diagnostics",
-      "batchId": "BT-261117-AK"
+      "batchId": "BT-261117-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 15,
@@ -397,11 +408,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Neha R",
       "uploadedOn": "2026-11-17",
-      "status": "pending",
+      "status": "approved",
       "designation": "Administrator",
       "location": "Hyderabad",
       "industry": "Wellness",
-      "batchId": "BT-261117-NR"
+      "batchId": "BT-261117-NR",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 17,
@@ -1293,11 +1305,12 @@
       "category": "Corporate Training",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-16",
-      "status": "pending",
+      "status": "approved",
       "designation": "Operations Head",
       "location": "Bengaluru",
       "industry": "Healthcare",
-      "batchId": "BT-261116-AK"
+      "batchId": "BT-261116-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 73,
@@ -1325,11 +1338,12 @@
       "category": "General Enquiries",
       "uploadedBy": "Priya M",
       "uploadedOn": "2026-11-16",
-      "status": "pending",
+      "status": "approved",
       "designation": "Administrator",
       "location": "Hyderabad",
       "industry": "Diagnostics",
-      "batchId": "BT-261116-PM"
+      "batchId": "BT-261116-PM",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 75,
@@ -2157,11 +2171,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-15",
-      "status": "pending",
+      "status": "approved",
       "designation": "CEO",
       "location": "Hyderabad",
       "industry": "Pharmaceuticals",
-      "batchId": "BT-261115-AK"
+      "batchId": "BT-261115-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 127,
@@ -2541,11 +2556,12 @@
       "category": "Students / Education",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-15",
-      "status": "pending",
+      "status": "approved",
       "designation": "Procurement Lead",
       "location": "Hyderabad",
       "industry": "Wellness",
-      "batchId": "BT-261115-AK"
+      "batchId": "BT-261115-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 151,
@@ -2813,11 +2829,12 @@
       "category": "Corporate Training",
       "uploadedBy": "Priya M",
       "uploadedOn": "2026-11-15",
-      "status": "pending",
+      "status": "approved",
       "designation": "Procurement Lead",
       "location": "Mumbai",
       "industry": "Pharmaceuticals",
-      "batchId": "BT-261115-PM"
+      "batchId": "BT-261115-PM",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 168,
@@ -3373,11 +3390,12 @@
       "category": "Corporate Training",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-14",
-      "status": "pending",
+      "status": "approved",
       "designation": "Managing Director",
       "location": "Pune",
       "industry": "Dental",
-      "batchId": "BT-261114-AK"
+      "batchId": "BT-261114-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 203,
@@ -3421,11 +3439,12 @@
       "category": "Students / Education",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-14",
-      "status": "pending",
+      "status": "approved",
       "designation": "CEO",
       "location": "Hyderabad",
       "industry": "Healthcare",
-      "batchId": "BT-261114-AK"
+      "batchId": "BT-261114-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 206,
@@ -3597,11 +3616,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Priya M",
       "uploadedOn": "2026-11-14",
-      "status": "pending",
+      "status": "approved",
       "designation": "Procurement Lead",
       "location": "Visakhapatnam",
       "industry": "Ophthalmology",
-      "batchId": "BT-261114-PM"
+      "batchId": "BT-261114-PM",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 217,
@@ -3997,11 +4017,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Neha R",
       "uploadedOn": "2026-11-13",
-      "status": "pending",
+      "status": "approved",
       "designation": "Procurement Lead",
       "location": "Visakhapatnam",
       "industry": "Ophthalmology",
-      "batchId": "BT-261113-NR"
+      "batchId": "BT-261113-NR",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 242,
@@ -5661,11 +5682,12 @@
       "category": "Students / Education",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-12",
-      "status": "pending",
+      "status": "approved",
       "designation": "Managing Director",
       "location": "Chennai",
       "industry": "Dental",
-      "batchId": "BT-261112-AK"
+      "batchId": "BT-261112-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 346,
@@ -6941,11 +6963,12 @@
       "category": "Students / Education",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-10",
-      "status": "pending",
+      "status": "approved",
       "designation": "CEO",
       "location": "Visakhapatnam",
       "industry": "Ophthalmology",
-      "batchId": "BT-261110-AK"
+      "batchId": "BT-261110-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 426,
@@ -7229,11 +7252,12 @@
       "category": "Healthcare & Pharma",
       "uploadedBy": "Neha R",
       "uploadedOn": "2026-11-10",
-      "status": "pending",
+      "status": "approved",
       "designation": "Managing Director",
       "location": "Bengaluru",
       "industry": "Ophthalmology",
-      "batchId": "BT-261110-NR"
+      "batchId": "BT-261110-NR",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 444,
@@ -7277,11 +7301,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-10",
-      "status": "pending",
+      "status": "approved",
       "designation": "Procurement Lead",
       "location": "Chennai",
       "industry": "Healthcare",
-      "batchId": "BT-261110-AK"
+      "batchId": "BT-261110-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 447,
@@ -8477,11 +8502,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Neha R",
       "uploadedOn": "2026-11-09",
-      "status": "pending",
+      "status": "approved",
       "designation": "CEO",
       "location": "Vijayawada",
       "industry": "Pharmaceuticals",
-      "batchId": "BT-261109-NR"
+      "batchId": "BT-261109-NR",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 522,
@@ -8829,11 +8855,12 @@
       "category": "Healthcare & Pharma",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-08",
-      "status": "pending",
+      "status": "approved",
       "designation": "Purchase Manager",
       "location": "Vijayawada",
       "industry": "Diagnostics",
-      "batchId": "BT-261108-AK"
+      "batchId": "BT-261108-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 544,
@@ -9053,11 +9080,12 @@
       "category": "Corporate Training",
       "uploadedBy": "Neha R",
       "uploadedOn": "2026-11-08",
-      "status": "pending",
+      "status": "approved",
       "designation": "CEO",
       "location": "Chennai",
       "industry": "Dental",
-      "batchId": "BT-261108-NR"
+      "batchId": "BT-261108-NR",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 558,
@@ -9117,11 +9145,12 @@
       "category": "IT & Upskilling",
       "uploadedBy": "Arjun K",
       "uploadedOn": "2026-11-08",
-      "status": "pending",
+      "status": "approved",
       "designation": "Purchase Manager",
       "location": "Visakhapatnam",
       "industry": "Pharmaceuticals",
-      "batchId": "BT-261108-AK"
+      "batchId": "BT-261108-AK",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 562,
@@ -9773,11 +9802,12 @@
       "category": "Corporate Training",
       "uploadedBy": "Neha R",
       "uploadedOn": "2026-11-07",
-      "status": "pending",
+      "status": "approved",
       "designation": "Managing Director",
       "location": "Bengaluru",
       "industry": "Diagnostics",
-      "batchId": "BT-261107-NR"
+      "batchId": "BT-261107-NR",
+      "reviewedOn": "2026-11-18"
     },
     {
       "id": 603,
@@ -72531,8 +72561,8 @@
   "bdes": [
     {
       "name": "Ravi Kumar",
-      "allocated": 850,
-      "used": 424,
+      "allocated": 800,
+      "used": 423,
       "connected": 152,
       "interested": 98
     },
@@ -72579,7 +72609,7 @@
       "interested": 0
     },
     {
-      "name": "Vikram Seth",
+      "name": "manasa",
       "allocated": 500,
       "used": 0,
       "connected": 0,
@@ -72587,58 +72617,86 @@
     }
   ],
   "credits": {
-    "allocated": 4350,
-    "used": 1324
+    "allocated": 4300,
+    "used": 1323
   },
   "team": [
     {
       "name": "Priya M",
-      "email": "priya.m@arahinfotech.com",
+      "email": "priya.m@leadgen.pro",
       "phone": "+91 90000 11111",
-      "role": "Research Analyst"
+      "role": "Research Analyst",
+      "department": "Market Research",
+      "status": "Active"
     },
     {
       "name": "Arjun K",
-      "email": "arjun.k@arahinfotech.com",
+      "email": "arjun.k@leadgen.pro",
       "phone": "+91 90000 22222",
-      "role": "Research Analyst"
+      "role": "Research Analyst",
+      "department": "Lead Generation",
+      "status": "Active"
     },
     {
       "name": "Neha R",
-      "email": "neha.r@arahinfotech.com",
+      "email": "neha.r@leadgen.pro",
       "phone": "+91 90000 33333",
-      "role": "Research Analyst"
+      "role": "Research Analyst",
+      "department": "Market Research",
+      "status": "Active"
     },
     {
       "name": "Ravi Kumar",
-      "email": "ravi.kumar@arahinfotech.com",
+      "email": "ravi.kumar@leadgen.pro",
       "phone": "+91 90000 44444",
-      "role": "BDE"
+      "role": "BDE",
+      "department": "Business Development",
+      "status": "Active"
     },
     {
       "name": "Anitha Reddy",
-      "email": "anitha.reddy@arahinfotech.com",
+      "email": "anitha.reddy@leadgen.pro",
       "phone": "+91 90000 55555",
-      "role": "BDE"
+      "role": "BDE",
+      "department": "Sales & Outreach",
+      "status": "Active"
     },
     {
       "name": "Kiran Varma",
-      "email": "kiran.varma@arahinfotech.com",
+      "email": "kiran.varma@leadgen.pro",
       "phone": "+91 90000 66666",
-      "role": "BDE"
+      "role": "BDE",
+      "department": "Business Development",
+      "status": "Active"
     },
     {
       "name": "Megha S",
       "email": "megha.s@arahinfotech.com",
       "phone": "+91 90000 77777",
-      "role": "BDE"
+      "role": "BDE",
+      "department": "Client Acquisition",
+      "status": "Active"
     },
     {
-      "id": "1795257539691",
+      "id": "1795339961002",
       "name": "Suresh Reddy",
       "email": "suresh.r@arahinfotech.com",
       "phone": "+91 99887 76655",
       "role": "BDE",
+      "department": "Business Development",
+      "status": "Active",
+      "credits": 500,
+      "creditsUsed": 0,
+      "active": true
+    },
+    {
+      "id": "1795340036521",
+      "name": "Suresh Reddy",
+      "email": "suresh.r@arahinfotech.com",
+      "phone": "+91 99887 76655",
+      "role": "BDE",
+      "department": "Business Development",
+      "status": "Active",
       "credits": 500,
       "creditsUsed": 0,
       "active": true
@@ -72654,9 +72712,9 @@
       "active": true
     },
     {
-      "id": "1795430528537",
+      "id": "1795340634450",
       "name": "Suresh Reddy",
-      "email": "suresh.r@leadgen.pro",
+      "email": "suresh.r@arahinfotech.com",
       "phone": "+91 99887 76655",
       "role": "BDE",
       "department": "Business Development",
@@ -72666,41 +72724,47 @@
       "active": true
     },
     {
-      "id": "1795430535736",
-      "name": "Vikram Seth",
-      "email": "vikram.seth@leadgen.pro",
-      "phone": "+91 98888 12345",
+      "id": "1795516435863",
+      "name": "manasa",
+      "email": "manasa@gmail.com",
+      "phone": "+91 87654 32906",
       "role": "BDE",
-      "department": "Enterprise Admissions",
+      "category": "Student/Corporate training",
+      "department": "Student/Corporate training",
       "status": "Active",
       "credits": 500,
+      "creditsUsed": 0,
+      "active": true
+    },
+    {
+      "id": "1795517025329",
+      "name": "surya",
+      "email": "surya@gmail.com",
+      "phone": "+91 76808 49567",
+      "role": "Research Analyst",
+      "category": "Student/Corporate training",
+      "department": "Student/Corporate training",
+      "status": "Active",
+      "credits": 0,
       "creditsUsed": 0,
       "active": true
     }
   ],
   "batches": [
     {
-      "id": "TEST-BATCH-1795430535488",
-      "fileName": "Hyderabad_University_Engineering_2026.xlsx",
-      "uploadedBy": "Priya M",
-      "category": "Students / Education",
-      "draft": false,
-      "validRecords": 2
-    },
-    {
-      "id": "BT-261118-PM-2",
+      "id": "BT-261118-S",
       "fileName": "Single Lead Manual Entry",
-      "category": "Students / Education",
-      "uploadedBy": "Priya M",
+      "category": "Health/Insurance",
+      "uploadedBy": "surya",
       "draft": false,
       "validRecords": 1
     },
     {
-      "id": "BT-261118-PM-2",
+      "id": "BT-261118-S",
       "fileName": "Single Lead Manual Entry",
-      "category": "Students / Education",
+      "category": "Health/Insurance",
       "uploadedOn": "2026-11-18",
-      "researcher": "Priya M",
+      "researcher": "surya",
       "totalRecords": 1,
       "validRecords": 1,
       "invalidRecords": 0,
@@ -72708,17 +72772,17 @@
       "draft": false
     },
     {
-      "id": "BT-261118-PM",
+      "id": "BT-261118-PM-2",
       "fileName": "Single Lead Manual Entry",
-      "category": "Healthcare & Pharma",
+      "category": "Students / Education",
       "uploadedBy": "Priya M",
       "draft": false,
       "validRecords": 1
     },
     {
-      "id": "BT-261118-PM",
+      "id": "BT-261118-PM-2",
       "fileName": "Single Lead Manual Entry",
-      "category": "Healthcare & Pharma",
+      "category": "Students / Education",
       "uploadedOn": "2026-11-18",
       "researcher": "Priya M",
       "totalRecords": 1,
@@ -77879,48 +77943,12 @@
     {
       "leadId": 1,
       "bde": "Ravi Kumar",
-      "assignedOn": "2026-11-21",
+      "assignedOn": "2026-11-22",
       "stage": "interested",
       "unlocked": true,
       "followUp": {
         "on": "2026-11-25",
         "note": "Client requested quotation",
-        "done": false
-      },
-      "activity": [
-        {
-          "on": "2026-11-21",
-          "text": "Lead assigned by Master Admin to Ravi Kumar"
-        },
-        {
-          "on": "2026-11-18",
-          "text": "Contact unlocked (1 credit)"
-        }
-      ]
-    },
-    {
-      "leadId": 2,
-      "bde": "Ravi Kumar",
-      "assignedOn": "2026-11-21",
-      "stage": "New",
-      "unlocked": false,
-      "followUp": null,
-      "activity": [
-        {
-          "on": "2026-11-21",
-          "text": "Lead assigned by Master Admin to Ravi Kumar"
-        }
-      ]
-    },
-    {
-      "leadId": 4284,
-      "bde": "Ravi Kumar",
-      "assignedOn": "2026-11-23",
-      "stage": "interested",
-      "unlocked": true,
-      "followUp": {
-        "on": "2026-11-28",
-        "note": "Campus placement coordinator requested corporate presentation",
         "done": false
       },
       "activity": [
@@ -77931,6 +77959,42 @@
         {
           "on": "2026-11-18",
           "text": "Contact unlocked (1 credit)"
+        },
+        {
+          "on": "2026-11-18",
+          "text": "Contact unlocked (1 credit)"
+        }
+      ]
+    },
+    {
+      "leadId": 2,
+      "bde": "Ravi Kumar",
+      "assignedOn": "2026-11-22",
+      "stage": "New",
+      "unlocked": false,
+      "followUp": null,
+      "activity": [
+        {
+          "on": "2026-11-22",
+          "text": "Lead assigned by Master Admin to Ravi Kumar"
+        }
+      ]
+    },
+    {
+      "leadId": 4284,
+      "bde": "Ravi Kumar",
+      "assignedOn": "2026-11-22",
+      "stage": "interested",
+      "unlocked": true,
+      "followUp": {
+        "on": "2026-11-25",
+        "note": "Client requested quotation",
+        "done": false
+      },
+      "activity": [
+        {
+          "on": "2026-11-22",
+          "text": "Lead assigned by Master Admin to Ravi Kumar"
         },
         {
           "on": "2026-11-18",
@@ -77945,7 +78009,7 @@
     {
       "leadId": 4283,
       "bde": "Ravi Kumar",
-      "assignedOn": "2026-11-23",
+      "assignedOn": "2026-11-22",
       "stage": "New",
       "unlocked": false,
       "followUp": null,
@@ -77960,28 +78024,6 @@
   "dateRange": "Last 30 Days",
   "nextId": 4287,
   "creditLog": [
-    {
-      "on": "2026-11-18",
-      "bde": "Ravi Kumar",
-      "kind": "Requested",
-      "amount": 250,
-      "note": "Quarterly college admissions outreach sprint"
-    },
-    {
-      "on": "2026-11-18",
-      "bde": "Ravi Kumar",
-      "kind": "Used",
-      "amount": 1,
-      "leadId": 4284,
-      "note": "Unlocked sathava"
-    },
-    {
-      "on": "2026-11-18",
-      "bde": "Ravi Kumar",
-      "kind": "Allocation",
-      "amount": 50,
-      "note": "Master Admin allocated 50 credits"
-    },
     {
       "on": "2026-11-18",
       "bde": "Ravi Kumar",
@@ -78047,24 +78089,38 @@
       "kind": "Allocation",
       "amount": 100,
       "note": "Master Admin allocated 100 credits"
+    },
+    {
+      "on": "2026-11-18",
+      "bde": "Ravi Kumar",
+      "kind": "Requested",
+      "amount": 200,
+      "note": "High-volume hospital campaign"
+    },
+    {
+      "on": "2026-11-18",
+      "bde": "Ravi Kumar",
+      "kind": "Used",
+      "amount": 1,
+      "leadId": 1,
+      "note": "Unlocked Osmania University CSE"
+    },
+    {
+      "on": "2026-11-18",
+      "bde": "Ravi Kumar",
+      "kind": "Allocation",
+      "amount": 100,
+      "note": "Master Admin allocated 100 credits"
     }
   ],
   "creditRequests": [
     {
-      "id": 1795430535626,
-      "bde": "Ravi Kumar",
-      "amount": 250,
-      "reason": "Quarterly college admissions outreach sprint",
-      "status": "pending",
-      "requestedOn": "2026-11-23"
-    },
-    {
-      "id": 1795430528369,
+      "id": 1795340634436,
       "bde": "Ravi Kumar",
       "amount": 200,
       "reason": "High-volume hospital campaign",
-      "status": "approved",
-      "requestedOn": "2026-11-23"
+      "status": "pending",
+      "requestedOn": "2026-11-22"
     },
     {
       "id": 1795337099451,
@@ -78086,14 +78142,14 @@
   "settings": {
     "general": {
       "workspaceName": "Lead Generation Software",
-      "orgDomain": "arahinfotech.com",
-      "contactEmail": "sriram@arahinfotech.com",
+      "orgDomain": "leadgen.pro",
+      "contactEmail": "admin@leadgen.pro",
       "timezone": "Asia/Kolkata",
       "currency": "INR"
     },
     "credits": {
-      "costPerUnlock": 12,
-      "defaultMonthlyQuota": 600,
+      "costPerUnlock": 10,
+      "defaultMonthlyQuota": 500,
       "lowCreditThreshold": 50,
       "autoDebitOnUnlock": true,
       "requireApprovalForTopup": false

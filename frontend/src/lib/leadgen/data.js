@@ -6,24 +6,48 @@ export const LEAD_SOURCES = [
   "Cold Call",
 ];
 export const LEAD_CATEGORIES = [
-  "Students / Education",
-  "IT & Upskilling",
-  "Corporate Training",
-  "Healthcare & Pharma",
-  "General Enquiries",
+  "Student/Corporate training",
+  "Health/Insurance",
+  "Corporate firm",
+  "Others",
 ];
 export const BDE_CATEGORIES = {
-  "Ravi Kumar": "Students / Education",
-  "Anitha Reddy": "IT & Upskilling",
-  "Kiran Varma": "Corporate Training",
-  "Megha S": "Healthcare & Pharma",
+  "Ravi Kumar": "Student/Corporate training",
+  "Anitha Reddy": "Health/Insurance",
+  "Kiran Varma": "Corporate firm",
+  "Megha S": "Health/Insurance",
 };
 export const RESEARCHER_CATEGORIES = {
-  "Priya M": ["Healthcare & Pharma", "Students / Education"],
-  "Arjun K": ["IT & Upskilling", "Healthcare & Pharma"],
-  "Neha R": ["Corporate Training", "IT & Upskilling"],
-  "Sneha T": ["Healthcare & Pharma", "General Enquiries"],
-  "Rahul P": ["Students / Education", "General Enquiries"],
+  "Priya M": [
+    "Student/Corporate training",
+    "Health/Insurance",
+    "Corporate firm",
+    "Others",
+  ],
+  "Arjun K": [
+    "Student/Corporate training",
+    "Health/Insurance",
+    "Corporate firm",
+    "Others",
+  ],
+  "Neha R": [
+    "Student/Corporate training",
+    "Health/Insurance",
+    "Corporate firm",
+    "Others",
+  ],
+  "Sneha T": [
+    "Student/Corporate training",
+    "Health/Insurance",
+    "Corporate firm",
+    "Others",
+  ],
+  "Rahul P": [
+    "Student/Corporate training",
+    "Health/Insurance",
+    "Corporate firm",
+    "Others",
+  ],
 };
 export function getResearcherCategories(researcher = CURRENT_RA) {
   return RESEARCHER_CATEGORIES[researcher] ?? LEAD_CATEGORIES;
@@ -546,7 +570,8 @@ export const SEED_TEAM = [
     email: "priya.m@leadgen.pro",
     phone: "+91 90000 11111",
     role: "Research Analyst",
-    department: "Market Research",
+    category: "Health/Insurance",
+    department: "Health/Insurance",
     status: "Active",
   },
   {
@@ -554,7 +579,8 @@ export const SEED_TEAM = [
     email: "arjun.k@leadgen.pro",
     phone: "+91 90000 22222",
     role: "Research Analyst",
-    department: "Lead Generation",
+    category: "Corporate firm",
+    department: "Corporate firm",
     status: "Active",
   },
   {
@@ -562,7 +588,8 @@ export const SEED_TEAM = [
     email: "neha.r@leadgen.pro",
     phone: "+91 90000 33333",
     role: "Research Analyst",
-    department: "Market Research",
+    category: "Student/Corporate training",
+    department: "Student/Corporate training",
     status: "Active",
   },
   {
@@ -570,7 +597,8 @@ export const SEED_TEAM = [
     email: "ravi.kumar@leadgen.pro",
     phone: "+91 90000 44444",
     role: "BDE",
-    department: "Business Development",
+    category: "Student/Corporate training",
+    department: "Student/Corporate training",
     status: "Active",
   },
   {
@@ -578,7 +606,8 @@ export const SEED_TEAM = [
     email: "anitha.reddy@leadgen.pro",
     phone: "+91 90000 55555",
     role: "BDE",
-    department: "Sales & Outreach",
+    category: "Health/Insurance",
+    department: "Health/Insurance",
     status: "Active",
   },
   {
@@ -586,7 +615,8 @@ export const SEED_TEAM = [
     email: "kiran.varma@leadgen.pro",
     phone: "+91 90000 66666",
     role: "BDE",
-    department: "Business Development",
+    category: "Corporate firm",
+    department: "Corporate firm",
     status: "Active",
   },
   {
@@ -594,7 +624,8 @@ export const SEED_TEAM = [
     email: "megha.s@leadgen.pro",
     phone: "+91 90000 77777",
     role: "BDE",
-    department: "Client Acquisition",
+    category: "Student/Corporate training",
+    department: "Student/Corporate training",
     status: "Active",
   },
 ];
