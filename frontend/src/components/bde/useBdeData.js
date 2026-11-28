@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { CURRENT_BDE, followUpBucket, selectBdeKpis } from "@/lib/leadgen/bde";
-import { BDE_CATEGORIES } from "@/lib/leadgen/data";
+import { BDE_CATEGORIES, TODAY } from "@/lib/leadgen/data";
 
 /** Assigned leads, follow-ups and credits for the signed-in BDE. */
 export function useBdeData() {
