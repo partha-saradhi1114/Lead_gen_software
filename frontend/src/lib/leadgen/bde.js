@@ -155,12 +155,23 @@ export function bdeReducer(state, action) {
         };
       }
       if (row.allocated - row.used < UNLOCK_COST) return state;
+      const unlockNow = new Date();
+      const unlockTime = unlockNow.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
       const s = touch(state, a.leadId, a.bde, (x) => ({
         ...x,
         unlocked: true,
         activity: [
           ...x.activity,
-          { on: TODAY, text: `Contact unlocked (${UNLOCK_COST} credit)` },
+          {
+            on: TODAY,
+            time: unlockTime,
+            timestamp: unlockNow.toISOString(),
+            text: `Contact unlocked (${UNLOCK_COST} credit)`,
+          },
         ],
       }));
       const bdeExists = state.bdes.some(

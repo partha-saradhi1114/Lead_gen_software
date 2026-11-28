@@ -509,10 +509,17 @@ class LeadGenStore {
       this.state.assignments.push(assignment);
     }
     if (assignment) {
+      const now = new Date();
       assignment.unlocked = true;
       assignment.activity = assignment.activity || [];
       assignment.activity.push({
         on: TODAY,
+        time: now.toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        }),
+        timestamp: now.toISOString(),
         text: `Contact unlocked (${UNLOCK_COST} credit)`,
       });
     }

@@ -20,6 +20,13 @@ export default function BdeLeads() {
   const [industry, setIndustry] = useState("all");
   const [editId, setEditId] = useState(null);
   const [viewedOpenIds, setViewedOpenIds] = useState(() => new Set());
+  const [viewTimes, setViewTimes] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("leadgen_view_times") || "{}");
+    } catch {
+      return {};
+    }
+  });
   const editing = rows.find((r) => r.leadId === editId) ?? null;
 
   const toggleViewed = (leadId) => {
@@ -29,6 +36,21 @@ export default function BdeLeads() {
         next.delete(leadId);
       } else {
         next.add(leadId);
+        setViewTimes((old) => {
+          if (old[leadId]) return old;
+          const nowTime = new Date().toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+          });
+          const updated = { ...old, [leadId]: nowTime };
+          try {
+            localStorage.setItem("leadgen_view_times", JSON.stringify(updated));
+          } catch {
+            // ignore storage errors
+          }
+          return updated;
+        });
       }
       return next;
     });
@@ -49,24 +71,42 @@ export default function BdeLeads() {
       viewerName = typeof first === "object" ? (first.name || "Unknown") : String(first);
     }
 
-    // Viewed date: from activity entry containing "unlocked" or "Contact unlocked"
+    // Viewed date & time: from activity entry containing "unlocked" or "Contact unlocked"
     const acts = Array.isArray(r.activity) ? r.activity : [];
     const unlockAct = acts.find(
       (a) => a.text && (a.text.includes("Contact unlocked") || a.text.toLowerCase().includes("unlocked"))
     );
-    const rawDate = unlockAct?.on || r.assignedOn || r.lead?.assignedOn || "";
+    const rawDate = unlockAct?.timestamp || unlockAct?.on || r.unlockedAt || r.assignedOn || r.lead?.assignedOn || "";
     let viewedDate = "";
+    let viewedTime = unlockAct?.time || viewTimes[r.leadId] || "";
+
     if (rawDate) {
       try {
-        viewedDate = new Date(rawDate).toLocaleDateString("en-GB", {
-          day: "2-digit", month: "short", year: "numeric",
-        });
+        const parsed = new Date(rawDate);
+        if (!isNaN(parsed.getTime())) {
+          viewedDate = parsed.toLocaleDateString("en-GB", {
+            day: "2-digit", month: "short", year: "numeric",
+          });
+          if (!viewedTime && typeof rawDate === "string" && (rawDate.includes("T") || rawDate.includes(":"))) {
+            viewedTime = parsed.toLocaleTimeString("en-US", {
+              hour: "2-digit", minute: "2-digit", hour12: true,
+            });
+          }
+        } else {
+          viewedDate = String(rawDate);
+        }
       } catch {
-        viewedDate = rawDate;
+        viewedDate = String(rawDate);
       }
     }
 
-    return { viewerName, viewedDate };
+    if (!viewedTime) {
+      viewedTime = new Date().toLocaleTimeString("en-US", {
+        hour: "2-digit", minute: "2-digit", hour12: true,
+      });
+    }
+
+    return { viewerName, viewedDate, viewedTime };
   };
 
   const shouldShowContactDetails = (r) => {
@@ -198,7 +238,7 @@ export default function BdeLeads() {
 
               if (isLeadViewedMode(r)) {
                 const isEyeOpen = viewedOpenIds.has(r.leadId);
-                const { viewerName, viewedDate } = getViewerInfo(r);
+                const { viewerName, viewedDate, viewedTime } = getViewerInfo(r);
                 return (
                   <div className="flex flex-col items-end gap-0.5">
                     <div className="flex items-center gap-1.5">
@@ -232,8 +272,10 @@ export default function BdeLeads() {
                     {isEyeOpen && (
                       <div className="text-[10px] text-muted-foreground leading-tight text-right">
                         <span>Recently viewed by: <strong>{viewerName}</strong></span>
-                        {viewedDate && (
-                          <span className="ml-1">· {viewedDate}</span>
+                        {(viewedDate || viewedTime) && (
+                          <span className="ml-1">
+                            · {[viewedDate, viewedTime].filter(Boolean).join(", ")}
+                          </span>
                         )}
                       </div>
                     )}
