@@ -103,39 +103,51 @@ const touch = (state, leadId, bde, fn) => {
 };
 
 export function bdeReducer(state, action) {
+  const targetBde = (action.bde || "").toLowerCase();
   const list = state.assignments ?? [];
   let a = list.find(
-    (x) => String(x.leadId) === String(action.leadId) && x.bde === action.bde,
+    (x) =>
+      String(x.leadId) === String(action.leadId) &&
+      (x.bde || "").toLowerCase() === targetBde,
   );
 
   if (!a) {
     const lead = (state.leads || []).find(
       (l) => String(l.id) === String(action.leadId),
     );
-    if (lead && (lead.assignedName === action.bde || lead.assignedTo === action.bde || (Array.isArray(lead.assignedBdes) && lead.assignedBdes.includes(action.bde)))) {
-      const isUnlocked = Array.isArray(lead.unlockedBy)
-        ? lead.unlockedBy.includes(action.bde)
-        : Boolean(lead.unlocked);
-      a = {
-        leadId: lead.id,
-        bde: action.bde,
-        assignedOn: lead.assignedOn || TODAY,
-        stage: lead.stage || "New",
-        unlocked: isUnlocked,
-        followUp: lead.followUpDate
-          ? {
-              on: lead.followUpDate,
-              note: lead.notes || "Follow up",
-              done: false,
-            }
-          : null,
-        activity: [
-          {
-            on: TODAY,
-            text: `Lead assigned by Master Admin to ${action.bde}`,
-          },
-        ],
-      };
+    if (lead) {
+      const isAssigned =
+        !targetBde ||
+        (lead.assignedName && lead.assignedName.toLowerCase() === targetBde) ||
+        (lead.assignedTo && String(lead.assignedTo).toLowerCase() === targetBde) ||
+        (Array.isArray(lead.assignedBdes) &&
+          lead.assignedBdes.some((b) => String(b).toLowerCase() === targetBde)) ||
+        lead.adminReminded;
+      if (isAssigned) {
+        const isUnlocked = Array.isArray(lead.unlockedBy)
+          ? lead.unlockedBy.some((u) => String(u).toLowerCase() === targetBde)
+          : Boolean(lead.unlocked);
+        a = {
+          leadId: lead.id,
+          bde: action.bde,
+          assignedOn: lead.assignedOn || TODAY,
+          stage: lead.stage || "New",
+          unlocked: isUnlocked,
+          followUp: lead.followUpDate
+            ? {
+                on: lead.followUpDate,
+                note: lead.notes || "Follow up",
+                done: false,
+              }
+            : null,
+          activity: [
+            {
+              on: TODAY,
+              text: `Lead assigned by Master Admin to ${action.bde}`,
+            },
+          ],
+        };
+      }
     }
   }
 
@@ -350,37 +362,59 @@ export function bdeReducer(state, action) {
       };
     }
     case "bdeCompleteFollowUp": {
-      if (!a?.followUp || a.followUp.done) return state;
+      const leadIdStr = String(action.leadId);
       try {
         if (typeof window !== "undefined" && window.localStorage) {
           const remindedLeads = JSON.parse(
             localStorage.getItem("leadgen_admin_reminded_leads") || "{}",
           );
-          delete remindedLeads[String(action.leadId)];
-          localStorage.setItem(
-            "leadgen_admin_reminded_leads",
-            JSON.stringify(remindedLeads),
-          );
+          if (remindedLeads[leadIdStr]) {
+            delete remindedLeads[leadIdStr];
+            localStorage.setItem(
+              "leadgen_admin_reminded_leads",
+              JSON.stringify(remindedLeads),
+            );
+          }
         }
       } catch (_e) {}
-      const s = touch(state, a.leadId, a.bde, (x) => ({
+
+      const s = touch(state, action.leadId, a?.bde || action.bde, (x) => ({
         ...x,
         adminReminded: false,
-        followUp: { ...x.followUp, done: true, doneOn: TODAY },
+        followUp: { ...(x.followUp || {}), done: true, doneOn: TODAY },
         activity: [
-          ...x.activity,
+          ...(x.activity || []),
           {
             on: TODAY,
             text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
           },
         ],
       }));
+
+      // Ensure any matching assignments for this leadId have done=true and adminReminded=false
+      const updatedAssignments = (s.assignments || []).map((asgn) => {
+        if (String(asgn.leadId) === leadIdStr) {
+          return {
+            ...asgn,
+            adminReminded: false,
+            followUp: {
+              ...(asgn.followUp || {}),
+              done: true,
+              doneOn: TODAY,
+            },
+          };
+        }
+        return asgn;
+      });
+
       return {
         ...s,
+        assignments: updatedAssignments,
         leads: (state.leads || []).map((l) =>
-          String(l.id) === String(action.leadId)
+          String(l.id) === leadIdStr
             ? {
                 ...l,
+                adminReminded: false,
                 followUpDone: true,
                 followUpDate: undefined,
               }

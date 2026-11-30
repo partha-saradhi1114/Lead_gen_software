@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { StageBadge } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
-import { formatDate } from "@/lib/leadgen/data";
+import { formatDate, TODAY } from "@/lib/leadgen/data";
 
 const LABEL = {
   overdue: "Overdue",
@@ -22,6 +22,19 @@ export default function BdeFollowUps() {
   const { rows, dispatch, bde } = useBdeData();
   const [searchParams] = useSearchParams();
   const targetLeadId = searchParams.get("leadId");
+
+  // Keep track of follow-ups locked after pressing Done once
+  const [lockedLeadIds, setLockedLeadIds] = useState(() => {
+    try {
+      const bdeKey = (bde || "").toLowerCase();
+      const stored = JSON.parse(
+        localStorage.getItem(`leadgen_bde_locked_followups_${bdeKey}`) || "[]",
+      );
+      return new Set(Array.isArray(stored) ? stored.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  });
 
   const targetRow = useMemo(() => {
     if (!targetLeadId) return null;
@@ -51,48 +64,127 @@ export default function BdeFollowUps() {
   const [editId, setEditId] = useState(null);
 
   const withFu = useMemo(() => {
-    const base = rows.filter((r) => r.followUp);
-    if (targetRow && !base.some((r) => String(r.leadId) === String(targetLeadId))) {
+    const base = rows
+      .map((r) => {
+        const isLocked =
+          lockedLeadIds.has(String(r.leadId)) || Boolean(r.followUp?.done);
+        if (isLocked) {
+          return {
+            ...r,
+            adminReminded: false,
+            followUp: {
+              ...(r.followUp || {}),
+              done: true,
+              doneOn: r.followUp?.doneOn || TODAY,
+            },
+            bucket: "done",
+          };
+        }
+        return r;
+      })
+      .filter((r) => r.followUp);
+
+    if (
+      targetRow &&
+      !base.some((r) => String(r.leadId) === String(targetLeadId))
+    ) {
+      const isTargetLocked =
+        lockedLeadIds.has(String(targetLeadId)) ||
+        Boolean(targetRow.followUp?.done);
       const enrichedTarget = {
         ...targetRow,
-        followUp: targetRow.followUp || {
-          on: targetRow.lead?.followUpDate || "2026-11-28",
-          note: targetRow.lead?.notes || "Admin Reminder: Immediate action required!",
-          done: false,
+        adminReminded: isTargetLocked ? false : targetRow.adminReminded,
+        followUp: {
+          on: targetRow.lead?.followUpDate || TODAY,
+          note:
+            targetRow.lead?.notes ||
+            "Admin Reminder: Immediate action required!",
+          done: Boolean(isTargetLocked),
+          doneOn: isTargetLocked ? TODAY : undefined,
         },
-        bucket: targetRow.bucket || "today",
+        bucket: isTargetLocked ? "done" : targetRow.bucket || "today",
       };
       return [enrichedTarget, ...base];
     }
     return base;
-  }, [rows, targetRow, targetLeadId]);
+  }, [rows, targetRow, targetLeadId, lockedLeadIds]);
 
   const list = useMemo(
     () =>
       withFu
-        .filter(
-          (r) =>
-            (targetLeadId && String(r.leadId) === String(targetLeadId)) ||
-            (r.adminReminded && (tab === "today" || tab === "overdue")) ||
-            r.bucket === tab,
-        )
+        .filter((r) => {
+          const isDone =
+            Boolean(r.followUp?.done) || lockedLeadIds.has(String(r.leadId));
+          if (tab === "done") {
+            return isDone;
+          }
+          if (isDone) {
+            return false;
+          }
+          if (targetLeadId && String(r.leadId) === String(targetLeadId))
+            return true;
+          if (r.adminReminded && (tab === "today" || tab === "overdue"))
+            return true;
+          return r.bucket === tab;
+        })
         .sort((a, b) => {
-          if (targetLeadId && String(a.leadId) === String(targetLeadId)) return -1;
-          if (targetLeadId && String(b.leadId) === String(targetLeadId)) return 1;
+          if (targetLeadId && String(a.leadId) === String(targetLeadId))
+            return -1;
+          if (targetLeadId && String(b.leadId) === String(targetLeadId))
+            return 1;
           if (a.adminReminded && !b.adminReminded) return -1;
           if (!a.adminReminded && b.adminReminded) return 1;
-          return a.followUp.on < b.followUp.on ? -1 : 1;
+          return (a.followUp?.on || "") < (b.followUp?.on || "") ? -1 : 1;
         }),
-    [withFu, tab, targetLeadId],
+    [withFu, tab, targetLeadId, lockedLeadIds],
   );
   const editing = rows.find((r) => r.leadId === editId) ?? null;
 
   const done = (r) => {
+    const leadKey = String(r.leadId);
+    // Lock after pressing 1 time: if already locked or completed, ignore subsequent presses!
+    if (lockedLeadIds.has(leadKey) || r.followUp?.done) {
+      return;
+    }
+
+    // 1. Immediately lock the button so multiple clicks cannot fire
+    setLockedLeadIds((prev) => {
+      const next = new Set(prev);
+      next.add(leadKey);
+      try {
+        const bdeKey = (bde || "").toLowerCase();
+        localStorage.setItem(
+          `leadgen_bde_locked_followups_${bdeKey}`,
+          JSON.stringify(Array.from(next)),
+        );
+      } catch {}
+      return next;
+    });
+
+    // 2. Clear from admin reminded map if present
+    try {
+      const remindedMap = JSON.parse(
+        localStorage.getItem("leadgen_admin_reminded_leads") || "{}",
+      );
+      if (remindedMap[leadKey]) {
+        delete remindedMap[leadKey];
+        localStorage.setItem(
+          "leadgen_admin_reminded_leads",
+          JSON.stringify(remindedMap),
+        );
+      }
+    } catch {}
+
+    // 3. Dispatch to state and backend
     dispatch({ type: "bdeCompleteFollowUp", bde, leadId: r.leadId });
     toast.success(`Follow-up with ${r.lead.company} marked done`);
   };
 
   const activeFollowUp = targetRow && targetRow.followUp ? targetRow : null;
+  const isActiveDone =
+    Boolean(activeFollowUp) &&
+    (Boolean(activeFollowUp.followUp?.done) ||
+      lockedLeadIds.has(String(activeFollowUp.leadId)));
 
   return (
     <Panel>
@@ -161,11 +253,17 @@ export default function BdeFollowUps() {
               </Button>
               <Button
                 size="sm"
-                variant="success-soft"
-                className="gap-1.5 text-xs"
+                variant={isActiveDone ? "outline" : "success-soft"}
+                className={`gap-1.5 text-xs ${
+                  isActiveDone
+                    ? "opacity-60 cursor-not-allowed border-emerald-300 text-emerald-800 bg-emerald-50 dark:bg-emerald-950/20"
+                    : "cursor-pointer"
+                }`}
+                disabled={isActiveDone}
                 onClick={() => done(activeFollowUp)}
               >
-                <Check className="size-3.5" /> Mark Done
+                <Check className="size-3.5" />
+                {isActiveDone ? "Completed" : "Mark Done"}
               </Button>
             </div>
           </div>
@@ -265,25 +363,50 @@ export default function BdeFollowUps() {
             key: "x",
             header: "Action",
             align: "right",
-            render: (r) =>
-              tab === "done" ? null : (
+            render: (r) => {
+              const isDone =
+                Boolean(r.followUp?.done) ||
+                lockedLeadIds.has(String(r.leadId));
+              if (tab === "done") {
+                return (
+                  <div className="flex justify-end">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={true}
+                      className="opacity-75 cursor-not-allowed border-emerald-300 text-emerald-800 bg-emerald-50 dark:bg-emerald-950/20 gap-1 text-xs"
+                    >
+                      <Check className="size-3" /> Completed
+                    </Button>
+                  </div>
+                );
+              }
+              return (
                 <div className="flex justify-end gap-1.5">
                   <Button
                     size="xs"
-                    variant="success-soft"
+                    variant={isDone ? "outline" : "success-soft"}
+                    disabled={isDone}
+                    className={
+                      isDone
+                        ? "opacity-60 cursor-not-allowed border-emerald-300 text-emerald-800 bg-emerald-50 dark:bg-emerald-950/20 gap-1"
+                        : "cursor-pointer"
+                    }
                     onClick={() => done(r)}
                   >
-                    <Check /> Done
+                    <Check className="size-3" />
+                    {isDone ? "Completed" : "Done"}
                   </Button>
                   <Button
                     size="xs"
                     variant="soft"
                     onClick={() => setEditId(r.leadId)}
                   >
-                    <Pencil /> Update
+                    <Pencil className="size-3" /> Update
                   </Button>
                 </div>
-              ),
+              );
+            },
           },
         ]}
       />

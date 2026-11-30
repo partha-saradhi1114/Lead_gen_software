@@ -50,4 +50,17 @@ describe("Role-based notifications scoping", () => {
     expect(anithaNotifs.some((n) => n.title.includes("100 bonus credits"))).toBe(true);
     expect(anithaNotifs.some((n) => n.title.includes("84% credits used"))).toBe(false);
   });
+
+  it("decreases unread notifications count when opening an admin notification", () => {
+    const { markNotificationsAsRead, getStoredReadNotificationIds } = require("./data");
+    const adminNotifs = getNotificationsForUser("admin", "Sriram");
+    const latestNotif = adminNotifs[0]; // The latest notification (e.g. 48 leads uploaded by Priya M)
+
+    // Mark latest notification as read (simulating opening it)
+    const readSet = markNotificationsAsRead([latestNotif.id]);
+    expect(readSet.has(String(latestNotif.id))).toBe(true);
+
+    const remainingUnread = adminNotifs.filter((n) => !readSet.has(String(n.id))).length;
+    expect(remainingUnread).toBe(adminNotifs.length - 1);
+  });
 });
