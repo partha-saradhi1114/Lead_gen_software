@@ -33,7 +33,7 @@ function mapLead(l) {
     description: obj.description || obj.notes || "",
     uploadedOn: obj.uploadedOn ? new Date(obj.uploadedOn).toISOString().split("T")[0] : "",
     reviewedOn: obj.reviewedOn ? new Date(obj.reviewedOn).toISOString().split("T")[0] : null,
-<<<<<<< HEAD
+
     followUpDate: obj.followUpDate ? new Date(obj.followUpDate).toISOString().split("T")[0] : undefined,
     unlockedBy: Array.isArray(obj.unlockedBy)
       ? obj.unlockedBy.map((u) => {
@@ -48,8 +48,7 @@ function mapLead(l) {
       : obj.assignedName
         ? [obj.assignedName]
         : [],
-=======
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
+
   };
 }
 

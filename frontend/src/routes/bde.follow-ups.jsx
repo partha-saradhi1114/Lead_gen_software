@@ -23,7 +23,6 @@ export default function BdeFollowUps() {
   const [searchParams] = useSearchParams();
   const targetLeadId = searchParams.get("leadId");
 
-<<<<<<< HEAD
   // Keep track of follow-ups locked after pressing Done once
   const [lockedLeadIds, setLockedLeadIds] = useState(() => {
     try {
@@ -37,8 +36,6 @@ export default function BdeFollowUps() {
     }
   });
 
-=======
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   const targetRow = useMemo(() => {
     if (!targetLeadId) return null;
     return rows.find((r) => String(r.leadId) === String(targetLeadId)) ?? null;
@@ -67,7 +64,6 @@ export default function BdeFollowUps() {
   const [editId, setEditId] = useState(null);
 
   const withFu = useMemo(() => {
-<<<<<<< HEAD
     const base = rows
       .map((r) => {
         const isLocked =
@@ -107,32 +103,15 @@ export default function BdeFollowUps() {
           doneOn: isTargetLocked ? TODAY : undefined,
         },
         bucket: isTargetLocked ? "done" : targetRow.bucket || "today",
-=======
-    const base = rows.filter((r) => r.followUp);
-    if (targetRow && !base.some((r) => String(r.leadId) === String(targetLeadId))) {
-      const enrichedTarget = {
-        ...targetRow,
-        followUp: targetRow.followUp || {
-          on: targetRow.lead?.followUpDate || "2026-11-28",
-          note: targetRow.lead?.notes || "Admin Reminder: Immediate action required!",
-          done: false,
-        },
-        bucket: targetRow.bucket || "today",
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
       };
       return [enrichedTarget, ...base];
     }
     return base;
-<<<<<<< HEAD
   }, [rows, targetRow, targetLeadId, lockedLeadIds]);
-=======
-  }, [rows, targetRow, targetLeadId]);
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
 
   const list = useMemo(
     () =>
       withFu
-<<<<<<< HEAD
         .filter((r) => {
           const isDone =
             Boolean(r.followUp?.done) || lockedLeadIds.has(String(r.leadId));
@@ -158,22 +137,6 @@ export default function BdeFollowUps() {
           return (a.followUp?.on || "") < (b.followUp?.on || "") ? -1 : 1;
         }),
     [withFu, tab, targetLeadId, lockedLeadIds],
-=======
-        .filter(
-          (r) =>
-            (targetLeadId && String(r.leadId) === String(targetLeadId)) ||
-            (r.adminReminded && (tab === "today" || tab === "overdue")) ||
-            r.bucket === tab,
-        )
-        .sort((a, b) => {
-          if (targetLeadId && String(a.leadId) === String(targetLeadId)) return -1;
-          if (targetLeadId && String(b.leadId) === String(targetLeadId)) return 1;
-          if (a.adminReminded && !b.adminReminded) return -1;
-          if (!a.adminReminded && b.adminReminded) return 1;
-          return a.followUp.on < b.followUp.on ? -1 : 1;
-        }),
-    [withFu, tab, targetLeadId],
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   );
   const editing = rows.find((r) => r.leadId === editId) ?? null;
 
@@ -218,13 +181,10 @@ export default function BdeFollowUps() {
   };
 
   const activeFollowUp = targetRow && targetRow.followUp ? targetRow : null;
-<<<<<<< HEAD
   const isActiveDone =
     Boolean(activeFollowUp) &&
     (Boolean(activeFollowUp.followUp?.done) ||
-      lockedLeadIds.has(String(activeFollowUp.leadId)));
-=======
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
+      lockedLeadIds.has(String(activeFollowUp?.leadId)));
 
   return (
     <Panel>
@@ -293,7 +253,6 @@ export default function BdeFollowUps() {
               </Button>
               <Button
                 size="sm"
-<<<<<<< HEAD
                 variant={isActiveDone ? "outline" : "success-soft"}
                 className={`gap-1.5 text-xs ${
                   isActiveDone
@@ -305,13 +264,6 @@ export default function BdeFollowUps() {
               >
                 <Check className="size-3.5" />
                 {isActiveDone ? "Completed" : "Mark Done"}
-=======
-                variant="success-soft"
-                className="gap-1.5 text-xs"
-                onClick={() => done(activeFollowUp)}
-              >
-                <Check className="size-3.5" /> Mark Done
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
               </Button>
             </div>
           </div>

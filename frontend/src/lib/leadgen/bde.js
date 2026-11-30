@@ -240,7 +240,6 @@ export function bdeReducer(state, action) {
     const lead = (state.leads || []).find(
       (l) => String(l.id) === String(action.leadId),
     );
-<<<<<<< HEAD
     if (lead) {
       const isAssigned =
         !targetBde ||
@@ -274,32 +273,6 @@ export function bdeReducer(state, action) {
           ],
         };
       }
-=======
-    if (lead && (lead.assignedName === action.bde || lead.assignedTo === action.bde || (Array.isArray(lead.assignedBdes) && lead.assignedBdes.includes(action.bde)))) {
-      const isUnlocked = Array.isArray(lead.unlockedBy)
-        ? lead.unlockedBy.includes(action.bde)
-        : Boolean(lead.unlocked);
-      a = {
-        leadId: lead.id,
-        bde: action.bde,
-        assignedOn: lead.assignedOn || TODAY,
-        stage: lead.stage || "New",
-        unlocked: isUnlocked,
-        followUp: lead.followUpDate
-          ? {
-              on: lead.followUpDate,
-              note: lead.notes || "Follow up",
-              done: false,
-            }
-          : null,
-        activity: [
-          {
-            on: TODAY,
-            text: `Lead assigned by Master Admin to ${action.bde}`,
-          },
-        ],
-      };
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
     }
   }
 
@@ -496,7 +469,6 @@ export function bdeReducer(state, action) {
       } catch (_e) {}
 
       const s = touch(state, action.leadId, bdeTarget, (x) => ({
-<<<<<<< HEAD
         ...x,
         adminReminded: true,
         adminRemindedAt: new Date().toISOString(),
@@ -505,64 +477,6 @@ export function bdeReducer(state, action) {
           note: action.notes || "Admin Reminder: Immediate action required!",
           done: false,
         },
-=======
-        ...x,
-        adminReminded: true,
-        adminRemindedAt: new Date().toISOString(),
-        followUp: x.followUp || {
-          on: action.followUpDate || TODAY,
-          note: action.notes || "Admin Reminder: Immediate action required!",
-          done: false,
-        },
-        activity: [
-          ...(x.activity || []),
-          {
-            on: TODAY,
-            text: "Admin follow-up reminder sent. Immediate action required!",
-          },
-        ],
-      }));
-
-      // Deduplicate state notifications as well
-      const cleanNotifications = (state.notifications || []).filter(
-        (n) => String(n.leadId) !== leadIdStr && String(n.id) !== notifId,
-      );
-
-      return {
-        ...s,
-        leads: (state.leads || []).map((l) =>
-          String(l.id) === leadIdStr
-            ? {
-                ...l,
-                adminReminded: true,
-                adminRemindedAt: new Date().toISOString(),
-                adminRemindNote: "Immediate action required!",
-                followUpDate: l.followUpDate || action.followUpDate || TODAY,
-              }
-            : l,
-        ),
-        notifications: [newNotif, ...cleanNotifications],
-      };
-    }
-    case "bdeCompleteFollowUp": {
-      if (!a?.followUp || a.followUp.done) return state;
-      try {
-        if (typeof window !== "undefined" && window.localStorage) {
-          const remindedLeads = JSON.parse(
-            localStorage.getItem("leadgen_admin_reminded_leads") || "{}",
-          );
-          delete remindedLeads[String(action.leadId)];
-          localStorage.setItem(
-            "leadgen_admin_reminded_leads",
-            JSON.stringify(remindedLeads),
-          );
-        }
-      } catch (_e) {}
-      const s = touch(state, a.leadId, a.bde, (x) => ({
-        ...x,
-        adminReminded: false,
-        followUp: { ...x.followUp, done: true, doneOn: TODAY },
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
         activity: [
           ...(x.activity || []),
           {

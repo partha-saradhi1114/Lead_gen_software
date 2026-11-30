@@ -20,8 +20,6 @@ export default function BdeLeads() {
   const [industry, setIndustry] = useState("all");
   const [editId, setEditId] = useState(null);
   const [viewedOpenIds, setViewedOpenIds] = useState(() => new Set());
-<<<<<<< HEAD
-=======
   const [viewTimes, setViewTimes] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("leadgen_view_times") || "{}");
@@ -29,7 +27,6 @@ export default function BdeLeads() {
       return {};
     }
   });
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   const editing = rows.find((r) => r.leadId === editId) ?? null;
 
   const toggleViewed = (leadId) => {
@@ -39,8 +36,6 @@ export default function BdeLeads() {
         next.delete(leadId);
       } else {
         next.add(leadId);
-<<<<<<< HEAD
-=======
         setViewTimes((old) => {
           if (old[leadId]) return old;
           const nowTime = new Date().toLocaleTimeString("en-US", {
@@ -56,7 +51,6 @@ export default function BdeLeads() {
           }
           return updated;
         });
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
       }
       return next;
     });
@@ -77,30 +71,11 @@ export default function BdeLeads() {
       viewerName = typeof first === "object" ? (first.name || "Unknown") : String(first);
     }
 
-<<<<<<< HEAD
-    // Viewed date: from activity entry containing "unlocked" or "Contact unlocked"
-=======
     // Viewed date & time: from activity entry containing "unlocked" or "Contact unlocked"
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
     const acts = Array.isArray(r.activity) ? r.activity : [];
     const unlockAct = acts.find(
       (a) => a.text && (a.text.includes("Contact unlocked") || a.text.toLowerCase().includes("unlocked"))
     );
-<<<<<<< HEAD
-    const rawDate = unlockAct?.on || r.assignedOn || r.lead?.assignedOn || "";
-    let viewedDate = "";
-    if (rawDate) {
-      try {
-        viewedDate = new Date(rawDate).toLocaleDateString("en-GB", {
-          day: "2-digit", month: "short", year: "numeric",
-        });
-      } catch {
-        viewedDate = rawDate;
-      }
-    }
-
-    return { viewerName, viewedDate };
-=======
     const rawDate = unlockAct?.timestamp || unlockAct?.on || r.unlockedAt || r.assignedOn || r.lead?.assignedOn || "";
     let viewedDate = "";
     let viewedTime = unlockAct?.time || viewTimes[r.leadId] || "";
@@ -132,7 +107,6 @@ export default function BdeLeads() {
     }
 
     return { viewerName, viewedDate, viewedTime };
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   };
 
   const shouldShowContactDetails = (r) => {
@@ -266,11 +240,7 @@ export default function BdeLeads() {
 
               if (isLeadViewedMode(r)) {
                 const isEyeOpen = viewedOpenIds.has(r.leadId);
-<<<<<<< HEAD
-                const { viewerName, viewedDate } = getViewerInfo(r);
-=======
                 const { viewerName, viewedDate, viewedTime } = getViewerInfo(r);
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                 return (
                   <div className="flex flex-col items-end gap-0.5">
                     <div className="flex items-center gap-1.5">
@@ -304,15 +274,10 @@ export default function BdeLeads() {
                     {isEyeOpen && (
                       <div className="text-[10px] text-muted-foreground leading-tight text-right">
                         <span>Recently viewed by: <strong>{viewerName}</strong></span>
-<<<<<<< HEAD
-                        {viewedDate && (
-                          <span className="ml-1">· {viewedDate}</span>
-=======
                         {(viewedDate || viewedTime) && (
                           <span className="ml-1">
                             · {[viewedDate, viewedTime].filter(Boolean).join(", ")}
                           </span>
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                         )}
                       </div>
                     )}

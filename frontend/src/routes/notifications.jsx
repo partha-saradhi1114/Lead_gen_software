@@ -1,9 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-<<<<<<< HEAD
 import { Link, useNavigate } from "react-router-dom";
-=======
-import { Link } from "react-router-dom";
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
 import {
   Bell,
   CheckCircle2,
@@ -14,12 +10,9 @@ import {
   Users,
   ShieldAlert,
   ArrowRight,
-<<<<<<< HEAD
   ExternalLink,
   Eye,
   CheckCheck,
-=======
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
 } from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
@@ -27,7 +20,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TabPills, Toolbar } from "@/components/common/Toolbar";
 import {
-<<<<<<< HEAD
   Dialog,
   DialogContent,
   DialogDescription,
@@ -39,10 +31,6 @@ import {
   getNotificationsForUser,
   getStoredReadNotificationIds,
   saveStoredReadNotificationIds,
-=======
-  getNotificationsForUser,
-  getStoredReadNotificationIds,
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   markNotificationsAsRead,
 } from "@/lib/leadgen/data";
 
@@ -53,7 +41,6 @@ const TONE_CLASSES = {
   green: "border-emerald-200 bg-emerald-50/60 text-emerald-900 dark:bg-emerald-950/20",
 };
 
-<<<<<<< HEAD
 function getAdminNotificationMeta(n) {
   if (!n) return null;
   const title = n.title || "";
@@ -129,11 +116,6 @@ export default function AdminNotificationsPage() {
   const [tab, setTab] = useState("all");
   const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
   const [selectedNotification, setSelectedNotification] = useState(null);
-=======
-export default function AdminNotificationsPage() {
-  const [tab, setTab] = useState("all");
-  const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
 
   const notifications = useMemo(() => {
     return getNotificationsForUser("admin", "Sriram");
@@ -173,7 +155,6 @@ export default function AdminNotificationsPage() {
     toast.success("All admin notifications marked as read");
   };
 
-<<<<<<< HEAD
   const markOneRead = (id, showToast = false) => {
     const updated = markNotificationsAsRead([id]);
     setReadSet(new Set(updated));
@@ -214,13 +195,6 @@ export default function AdminNotificationsPage() {
         selectedNotification.title.toLowerCase().includes("immediate"))
     : false;
 
-=======
-  const markOneRead = (id) => {
-    const updated = markNotificationsAsRead([id]);
-    setReadSet(new Set(updated));
-  };
-
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   return (
     <Panel>
       <PanelHeader
@@ -283,15 +257,11 @@ export default function AdminNotificationsPage() {
               n.tone === "red" ||
               n.urgent ||
               (n.title && n.title.toLowerCase().includes("immediate"));
-<<<<<<< HEAD
             const meta = getAdminNotificationMeta(n);
-=======
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
 
             return (
               <div
                 key={n.id}
-<<<<<<< HEAD
                 role="button"
                 tabIndex={0}
                 onClick={() => handleOpenNotification(n)}
@@ -302,18 +272,11 @@ export default function AdminNotificationsPage() {
                   }
                 }}
                 className={`group relative rounded-xl border p-4 transition-all shadow-xs cursor-pointer select-none hover:shadow-md hover:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20 ${
-=======
-                className={`relative rounded-xl border p-4 transition-all shadow-xs ${
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                   isUrgent
                     ? "border-red-300 bg-red-50/70 dark:bg-red-950/20"
                     : isRead
                       ? "border-border/60 bg-muted/20 opacity-80"
-<<<<<<< HEAD
                       : "border-border bg-card hover:bg-muted/10"
-=======
-                      : "border-border bg-card"
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                 }`}
               >
                 <div className="flex items-start justify-between gap-4">
@@ -338,11 +301,7 @@ export default function AdminNotificationsPage() {
 
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-<<<<<<< HEAD
                         <span className="text-sm font-bold text-foreground leading-snug group-hover:text-primary transition-colors">
-=======
-                        <span className="text-sm font-bold text-foreground leading-snug">
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                           {n.title}
                         </span>
 
@@ -353,7 +312,6 @@ export default function AdminNotificationsPage() {
                         )}
 
                         {!isRead && (
-<<<<<<< HEAD
                           <span className="size-2 rounded-full bg-destructive animate-pulse" />
                         )}
                       </div>
@@ -361,34 +319,19 @@ export default function AdminNotificationsPage() {
                       <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
                         {meta.description}
                       </p>
-=======
-                          <span className="size-2 rounded-full bg-destructive" />
-                        )}
-                      </div>
-
-                      {n.message && (
-                        <p className="text-xs text-muted-foreground leading-relaxed">
-                          {n.message}
-                        </p>
-                      )}
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
 
                       <div className="flex items-center gap-2 text-[11px] text-muted-foreground/80 pt-1">
                         <Clock className="size-3" />
                         <span>{n.time || "Recent"}</span>
-<<<<<<< HEAD
                         <span>·</span>
                         <span className="font-medium text-foreground/70">
                           {meta.category}
                         </span>
-=======
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-<<<<<<< HEAD
                     <Button
                       size="xs"
                       variant={isRead ? "outline" : "default"}
@@ -421,17 +364,6 @@ export default function AdminNotificationsPage() {
                       >
                         Read
                       </Badge>
-=======
-                    {!isRead && (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => markOneRead(n.id)}
-                        className="text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        Dismiss
-                      </Button>
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                     )}
                   </div>
                 </div>
@@ -440,7 +372,6 @@ export default function AdminNotificationsPage() {
           })
         )}
       </div>
-<<<<<<< HEAD
 
       {/* Notification Details Dialog (Opens when clicking any notification) */}
       <Dialog
@@ -542,8 +473,6 @@ export default function AdminNotificationsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-=======
->>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
     </Panel>
   );
 }
