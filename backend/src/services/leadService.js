@@ -33,6 +33,22 @@ function mapLead(l) {
     description: obj.description || obj.notes || "",
     uploadedOn: obj.uploadedOn ? new Date(obj.uploadedOn).toISOString().split("T")[0] : "",
     reviewedOn: obj.reviewedOn ? new Date(obj.reviewedOn).toISOString().split("T")[0] : null,
+
+    followUpDate: obj.followUpDate ? new Date(obj.followUpDate).toISOString().split("T")[0] : undefined,
+    unlockedBy: Array.isArray(obj.unlockedBy)
+      ? obj.unlockedBy.map((u) => {
+          if (u && typeof u === "object") {
+            return u.name || u._id?.toString() || String(u);
+          }
+          return String(u);
+        })
+      : [],
+    assignedBdes: Array.isArray(obj.assignedBdes)
+      ? obj.assignedBdes
+      : obj.assignedName
+        ? [obj.assignedName]
+        : [],
+
   };
 }
 

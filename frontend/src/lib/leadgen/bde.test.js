@@ -126,4 +126,31 @@ describe("BDE rules", () => {
     const idNotifs = s.notifications.filter((n) => n.leadId === id);
     expect(idNotifs.length).toBe(1);
   });
+  it("completes follow-up and locks it as done with bdeCompleteFollowUp", () => {
+    let s = seed();
+    const id = firstNew(s).leadId;
+    s = leadGenReducer(s, { type: "bdeUnlock", bde: CURRENT_BDE, leadId: id });
+    s = leadGenReducer(s, {
+      type: "bdeRemindCall",
+      leadId: id,
+      bde: CURRENT_BDE,
+      company: "Test Corp",
+      contact: "John Doe",
+    });
+
+    // Mark done
+    s = leadGenReducer(s, {
+      type: "bdeCompleteFollowUp",
+      bde: CURRENT_BDE,
+      leadId: id,
+    });
+
+    const lead = s.leads.find((l) => l.id === id);
+    expect(lead.followUpDone).toBe(true);
+    expect(lead.adminReminded).toBe(false);
+
+    const assignment = s.assignments.find((a) => a.leadId === id);
+    expect(assignment.followUp?.done).toBe(true);
+    expect(assignment.adminReminded).toBe(false);
+  });
 });
