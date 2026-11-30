@@ -126,6 +126,7 @@ describe("BDE rules", () => {
     const idNotifs = s.notifications.filter((n) => n.leadId === id);
     expect(idNotifs.length).toBe(1);
   });
+<<<<<<< HEAD
 
   it("completes follow-up and locks it as done with bdeCompleteFollowUp", () => {
     let s = seed();
@@ -154,4 +155,6 @@ describe("BDE rules", () => {
     expect(assignment.followUp?.done).toBe(true);
     expect(assignment.adminReminded).toBe(false);
   });
+=======
+>>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
 });

@@ -11,13 +11,12 @@ export function BrandLogo({
     <div className={`flex items-center gap-2.5 ${className}`}>
       {/* LeadGen Pro Outreach & Target Radar Emblem */}
       <div
-        className={`relative flex ${
-          isSm
+        className={`relative flex ${isSm
             ? "size-8 rounded-lg"
             : isLg
               ? "size-11 rounded-xl"
               : "size-9 rounded-lg"
-        } shrink-0 items-center justify-center bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 shadow-sm shadow-blue-500/25 ring-1 ring-white/20`}
+          } shrink-0 items-center justify-center bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 shadow-sm shadow-blue-500/25 ring-1 ring-white/20`}
       >
         <svg
           viewBox="0 0 24 24"
@@ -56,9 +55,8 @@ export function BrandLogo({
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           <span
-            className={`font-bold tracking-tight ${
-              light ? "text-white" : "text-foreground"
-            } ${isLg ? "text-xl" : isSm ? "text-sm" : "text-[16px]"}`}
+            className={`font-bold tracking-tight ${light ? "text-white" : "text-foreground"
+              } ${isLg ? "text-xl" : isSm ? "text-sm" : "text-[16px]"}`}
           >
             LeadGen{" "}
             <span className="bg-gradient-to-r from-blue-500 to-cyan-400 bg-clip-text text-transparent font-extrabold">
@@ -69,9 +67,8 @@ export function BrandLogo({
 
         {subtitle && (
           <div
-            className={`truncate leading-tight ${
-              light ? "text-slate-400" : "text-muted-foreground"
-            } ${isSm ? "text-[10px]" : "text-[11px]"}`}
+            className={`truncate leading-tight ${light ? "text-slate-400" : "text-muted-foreground"
+              } ${isSm ? "text-[10px]" : "text-[11px]"}`}
           >
             Enterprise Lead Operations
           </div>

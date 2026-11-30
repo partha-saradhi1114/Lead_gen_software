@@ -8,7 +8,7 @@ import { StageBadge, mask } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { useUnlock } from "@/components/bde/useUnlock";
-import { BDE_STAGES, UNLOCK_COST } from "@/lib/leadgen/bde";
+import { BDE_STAGES, UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
 import { INDUSTRIES, fmt, formatDate } from "@/lib/leadgen/data";
 
 export default function BdeLeads() {
@@ -20,6 +20,16 @@ export default function BdeLeads() {
   const [industry, setIndustry] = useState("all");
   const [editId, setEditId] = useState(null);
   const [viewedOpenIds, setViewedOpenIds] = useState(() => new Set());
+<<<<<<< HEAD
+=======
+  const [viewTimes, setViewTimes] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("leadgen_view_times") || "{}");
+    } catch {
+      return {};
+    }
+  });
+>>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   const editing = rows.find((r) => r.leadId === editId) ?? null;
 
   const toggleViewed = (leadId) => {
@@ -29,6 +39,24 @@ export default function BdeLeads() {
         next.delete(leadId);
       } else {
         next.add(leadId);
+<<<<<<< HEAD
+=======
+        setViewTimes((old) => {
+          if (old[leadId]) return old;
+          const nowTime = new Date().toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+          });
+          const updated = { ...old, [leadId]: nowTime };
+          try {
+            localStorage.setItem("leadgen_view_times", JSON.stringify(updated));
+          } catch {
+            // ignore storage errors
+          }
+          return updated;
+        });
+>>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
       }
       return next;
     });
@@ -49,11 +77,16 @@ export default function BdeLeads() {
       viewerName = typeof first === "object" ? (first.name || "Unknown") : String(first);
     }
 
+<<<<<<< HEAD
     // Viewed date: from activity entry containing "unlocked" or "Contact unlocked"
+=======
+    // Viewed date & time: from activity entry containing "unlocked" or "Contact unlocked"
+>>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
     const acts = Array.isArray(r.activity) ? r.activity : [];
     const unlockAct = acts.find(
       (a) => a.text && (a.text.includes("Contact unlocked") || a.text.toLowerCase().includes("unlocked"))
     );
+<<<<<<< HEAD
     const rawDate = unlockAct?.on || r.assignedOn || r.lead?.assignedOn || "";
     let viewedDate = "";
     if (rawDate) {
@@ -67,6 +100,39 @@ export default function BdeLeads() {
     }
 
     return { viewerName, viewedDate };
+=======
+    const rawDate = unlockAct?.timestamp || unlockAct?.on || r.unlockedAt || r.assignedOn || r.lead?.assignedOn || "";
+    let viewedDate = "";
+    let viewedTime = unlockAct?.time || viewTimes[r.leadId] || "";
+
+    if (rawDate) {
+      try {
+        const parsed = new Date(rawDate);
+        if (!isNaN(parsed.getTime())) {
+          viewedDate = parsed.toLocaleDateString("en-GB", {
+            day: "2-digit", month: "short", year: "numeric",
+          });
+          if (!viewedTime && typeof rawDate === "string" && (rawDate.includes("T") || rawDate.includes(":"))) {
+            viewedTime = parsed.toLocaleTimeString("en-US", {
+              hour: "2-digit", minute: "2-digit", hour12: true,
+            });
+          }
+        } else {
+          viewedDate = String(rawDate);
+        }
+      } catch {
+        viewedDate = String(rawDate);
+      }
+    }
+
+    if (!viewedTime) {
+      viewedTime = new Date().toLocaleTimeString("en-US", {
+        hour: "2-digit", minute: "2-digit", hour12: true,
+      });
+    }
+
+    return { viewerName, viewedDate, viewedTime };
+>>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
   };
 
   const shouldShowContactDetails = (r) => {
@@ -79,7 +145,9 @@ export default function BdeLeads() {
     const s = q.trim().toLowerCase();
     return rows.filter(
       (r) =>
-        (stage === "all" || r.stage === stage) &&
+        (stage === "all" ||
+          r.stage === stage ||
+          normalizeStage(r.stage) === stage) &&
         (industry === "all" || r.lead.industry === industry) &&
         (!s ||
           (r.lead?.company || "").toLowerCase().includes(s) ||
@@ -198,7 +266,11 @@ export default function BdeLeads() {
 
               if (isLeadViewedMode(r)) {
                 const isEyeOpen = viewedOpenIds.has(r.leadId);
+<<<<<<< HEAD
                 const { viewerName, viewedDate } = getViewerInfo(r);
+=======
+                const { viewerName, viewedDate, viewedTime } = getViewerInfo(r);
+>>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                 return (
                   <div className="flex flex-col items-end gap-0.5">
                     <div className="flex items-center gap-1.5">
@@ -232,8 +304,15 @@ export default function BdeLeads() {
                     {isEyeOpen && (
                       <div className="text-[10px] text-muted-foreground leading-tight text-right">
                         <span>Recently viewed by: <strong>{viewerName}</strong></span>
+<<<<<<< HEAD
                         {viewedDate && (
                           <span className="ml-1">· {viewedDate}</span>
+=======
+                        {(viewedDate || viewedTime) && (
+                          <span className="ml-1">
+                            · {[viewedDate, viewedTime].filter(Boolean).join(", ")}
+                          </span>
+>>>>>>> e171b60749ae04f1c0eeda05c40d21d39f2b061d
                         )}
                       </div>
                     )}
