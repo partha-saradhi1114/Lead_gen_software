@@ -21,7 +21,6 @@ import {
   Filter,
   GitBranch,
   Layers,
-  Lock,
   Search,
   Sparkles,
   TrendingUp,
@@ -45,10 +44,6 @@ import { ClientOnly } from "@/components/common/ClientOnly";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { exportRows } from "@/lib/leadgen/excel";
 import { LEAD_CATEGORIES, fmt, pct, formatDate } from "@/lib/leadgen/data";
-import {
-  ExportApprovalDialog,
-  useExportPermission,
-} from "@/components/common/ExportApprovalDialog";
 
 const RANGES = ["Last 7 Days", "Last 14 Days", "Last 30 Days", "All Time"];
 
@@ -59,13 +54,6 @@ export default function ReportsPage() {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [exporting, setExporting] = useState(false);
-  const {
-    isSupportAdmin: supportAdmin,
-    approvedRequest,
-    pendingRequest,
-    guardExport,
-    dialogProps,
-  } = useExportPermission("Reports & Analytics");
 
   // Filtered leads
   const filteredLeads = useMemo(() => {
@@ -107,50 +95,36 @@ export default function ReportsPage() {
   }, []);
 
   const handleExportExcel = async () => {
-    const filterSummary = [
-      statusFilter !== "all" ? `Status: ${statusFilter}` : "All statuses",
-      categoryFilter !== "all" ? `Category: ${categoryFilter}` : "All categories",
-      search ? `Search: ${search}` : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    try {
+      setExporting(true);
+      const rows = filteredLeads.map((l) => ({
+        "Lead ID": l.id,
+        Company: l.company || "N/A",
+        "Contact Person": l.contact || "N/A",
+        Designation: l.designation || "N/A",
+        Email: l.email || "N/A",
+        Phone: l.phone || "N/A",
+        Category: l.category || "Students / Education",
+        City: l.city || "N/A",
+        Industry: l.industry || "N/A",
+        Source: l.source || "Web",
+        Status: (l.status || "").toUpperCase(),
+        "Rejection Reason": l.rejectionReason || "None",
+        "Assigned BDE": l.assignedName || "Unassigned",
+        Stage: l.stage || "uploaded",
+        "Uploaded By": l.researcher || "Research Team",
+        "Uploaded On": l.uploadedOn || "2026-04-10",
+      }));
 
-    await guardExport({
-      recordCount: filteredLeads.length,
-      filterSummary,
-      onApprovedExport: async () => {
-        try {
-          setExporting(true);
-          const rows = filteredLeads.map((l) => ({
-            "Lead ID": l.id,
-            Company: l.company || "N/A",
-            "Contact Person": l.contact || "N/A",
-            Designation: l.designation || "N/A",
-            Email: l.email || "N/A",
-            Phone: l.phone || "N/A",
-            Category: l.category || "Students / Education",
-            City: l.city || "N/A",
-            Industry: l.industry || "N/A",
-            Source: l.source || "Web",
-            Status: (l.status || "").toUpperCase(),
-            "Rejection Reason": l.rejectionReason || "None",
-            "Assigned BDE": l.assignedName || "Unassigned",
-            Stage: l.stage || "uploaded",
-            "Uploaded By": l.researcher || "Research Team",
-            "Uploaded On": l.uploadedOn || "2026-04-10",
-          }));
-
-          await exportRows("LeadGenPro_Analytics_Report.xlsx", "Leads", rows);
-          toast.success("Excel report exported successfully", {
-            description: `Exported ${rows.length} rows to LeadGenPro_Analytics_Report.xlsx`,
-          });
-        } catch (err) {
-          toast.error("Failed to export Excel report: " + err.message);
-        } finally {
-          setExporting(false);
-        }
-      },
-    });
+      await exportRows("LeadGenPro_Analytics_Report.xlsx", "Leads", rows);
+      toast.success("Excel report exported successfully", {
+        description: `Exported ${rows.length} rows to LeadGenPro_Analytics_Report.xlsx`,
+      });
+    } catch (err) {
+      toast.error("Failed to export Excel report: " + err.message);
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -185,26 +159,10 @@ export default function ReportsPage() {
           <Button
             onClick={handleExportExcel}
             disabled={exporting}
-            className={
-              supportAdmin && !approvedRequest
-                ? "gap-2 bg-amber-600 hover:bg-amber-700 text-white"
-                : "gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
-            }
+            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
           >
-            {supportAdmin && !approvedRequest ? (
-              <Lock className="size-4" />
-            ) : (
-              <FileSpreadsheet className="size-4" />
-            )}
-            {exporting
-              ? "Generating..."
-              : supportAdmin
-                ? approvedRequest
-                  ? "Download Approved (.xlsx · 1-Time)"
-                  : pendingRequest
-                    ? "Awaiting Master Approval..."
-                    : "Request Export Permission"
-                : "Export to Excel (.xlsx)"}
+            <FileSpreadsheet className="size-4" />
+            {exporting ? "Generating..." : "Export to Excel (.xlsx)"}
           </Button>
         </div>
       </div>
@@ -391,12 +349,7 @@ export default function ReportsPage() {
                 onClick={handleExportExcel}
                 className="gap-1.5"
               >
-                <Download className="size-3.5" />{" "}
-                {supportAdmin && !approvedRequest
-                  ? "Request Export"
-                  : supportAdmin && approvedRequest
-                    ? "Download (1-Time)"
-                    : "Export View"}
+                <Download className="size-3.5" /> Export View
               </Button>
             </div>
           }
@@ -539,7 +492,6 @@ export default function ReportsPage() {
           )}
         </div>
       </Panel>
-      <ExportApprovalDialog {...dialogProps} />
     </div>
   );
 }

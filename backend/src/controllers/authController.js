@@ -150,15 +150,12 @@ export const login = async (req, res) => {
         });
       }
 
-      const rawRole = (candidate.role || "").toLowerCase();
       const roleSlug =
-        rawRole === "support_admin" || rawRole.includes("support")
-          ? "support_admin"
-          : candidate.role === "Master Admin" || rawRole === "admin" || rawRole.includes("admin")
-            ? "admin"
-            : candidate.role === "Research Analyst" || rawRole === "ra" || rawRole.includes("analyst")
-              ? "ra"
-              : "bde";
+        candidate.role === "Master Admin" || candidate.role === "admin"
+          ? "admin"
+          : candidate.role === "Research Analyst" || candidate.role === "ra"
+          ? "ra"
+          : "bde";
 
       const bdeInfo = leadStore.getBdes().find((b) => b.name === candidate.name);
       const credits = bdeInfo ? Math.max(0, bdeInfo.allocated - bdeInfo.used) : (candidate.credits ?? 500);

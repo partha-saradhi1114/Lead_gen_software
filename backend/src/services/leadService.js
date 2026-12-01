@@ -5,7 +5,6 @@ import { Lead } from "../models/Lead.js";
 import { Batch } from "../models/Batch.js";
 import { User } from "../models/User.js";
 import { CreditTransaction } from "../models/CreditTransaction.js";
-import { DownloadRequest } from "../models/DownloadRequest.js";
 
 // Helper to convert Mongo document into standard frontend shape
 function mapLead(l) {
@@ -429,14 +428,7 @@ export const leadService = {
         name: u.name,
         email: u.email,
         phone: u.phone || "+91 90000 00000",
-        role:
-          u.role === "admin"
-            ? "Master Admin"
-            : u.role === "support_admin"
-              ? "Support Admin"
-              : u.role === "ra"
-                ? "Research Analyst"
-                : "BDE",
+        role: u.role === "admin" ? "Master Admin" : u.role === "ra" ? "Research Analyst" : "BDE",
         credits: u.credits,
         creditsUsed: u.creditsUsed,
         active: u.active,
@@ -450,15 +442,11 @@ export const leadService = {
     const storeMember = leadStore.addTeamMember(member);
     if (getDbStatus()) {
       try {
-        const lowerRole = (member.role || "").toLowerCase();
-        const roleSlug =
-          lowerRole === "support_admin" || lowerRole.includes("support")
-            ? "support_admin"
-            : lowerRole.includes("admin")
-              ? "admin"
-              : lowerRole.includes("ra") || lowerRole.includes("analyst") || lowerRole.includes("research")
-                ? "ra"
-                : "bde";
+        const roleSlug = member.role.toLowerCase().includes("admin")
+          ? "admin"
+          : member.role.toLowerCase().includes("ra") || member.role.toLowerCase().includes("analyst")
+            ? "ra"
+            : "bde";
 
         await User.create({
           name: member.name,
@@ -475,9 +463,7 @@ export const leadService = {
             member.category ||
             (roleSlug === "bde"
               ? "Business Development"
-              : roleSlug === "support_admin"
-                ? "Operations Administration"
-                : "Market Research"),
+              : "Market Research"),
           active: (member.status || "Active").toLowerCase() === "active",
           credits: roleSlug === "bde" ? 500 : 0,
         });
@@ -592,145 +578,6 @@ export const leadService = {
     return leadStore.requestCredits(bdeName, amount, reason);
   },
 
-  async getDownloadRequests() {
-    if (getDbStatus()) {
-      try {
-        const docs = await DownloadRequest.find().sort({ createdAt: -1 }).lean();
-        if (docs.length > 0) {
-          return docs.map((d) => ({
-            ...d,
-            id: d._id.toString(),
-          }));
-        }
-      } catch (err) {
-        console.warn("[leadService.getDownloadRequests] Mongo error:", err.message);
-      }
-    }
-    return leadStore.getDownloadRequests();
-  },
-
-  async createDownloadRequest(payload) {
-    const storeReq = leadStore.createDownloadRequest(payload);
-    if (getDbStatus()) {
-      try {
-        const doc = await DownloadRequest.create({
-          ...payload,
-          status: "pending",
-          requestedOn: storeReq.requestedOn,
-        });
-        return { ...doc.toObject(), id: doc._id.toString() };
-      } catch (err) {
-        console.warn("[leadService.createDownloadRequest] Mongo error:", err.message);
-      }
-    }
-    return storeReq;
-  },
-
-  async approveDownloadRequest(requestId, reviewedBy = "Master Admin") {
-    let storeReq = null;
-    try {
-      storeReq = leadStore.approveDownloadRequest(requestId, reviewedBy);
-    } catch {
-      // May exist only in Mongo
-    }
-
-    if (getDbStatus() && mongoose.Types.ObjectId.isValid(requestId)) {
-      try {
-        const doc = await DownloadRequest.findByIdAndUpdate(
-          requestId,
-          {
-            $set: {
-              status: "approved",
-              reviewedBy,
-              reviewedOn: new Date().toISOString().slice(0, 10),
-            },
-          },
-          { new: true },
-        );
-        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
-      } catch (err) {
-        console.warn("[leadService.approveDownloadRequest] Mongo error:", err.message);
-      }
-    }
-
-    if (!storeReq) {
-      throw Object.assign(new Error("Download request not found"), { statusCode: 404 });
-    }
-    return storeReq;
-  },
-
-  async rejectDownloadRequest(
-    requestId,
-    reviewedBy = "Master Admin",
-    rejectionReason = "Declined by Master Admin",
-  ) {
-    let storeReq = null;
-    try {
-      storeReq = leadStore.rejectDownloadRequest(requestId, reviewedBy, rejectionReason);
-    } catch {
-      // May exist only in Mongo
-    }
-
-    if (getDbStatus() && mongoose.Types.ObjectId.isValid(requestId)) {
-      try {
-        const doc = await DownloadRequest.findByIdAndUpdate(
-          requestId,
-          {
-            $set: {
-              status: "rejected",
-              reviewedBy,
-              reviewedOn: new Date().toISOString().slice(0, 10),
-              rejectionReason: rejectionReason || "Declined by Master Admin",
-            },
-          },
-          { new: true },
-        );
-        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
-      } catch (err) {
-        console.warn("[leadService.rejectDownloadRequest] Mongo error:", err.message);
-      }
-    }
-
-    if (!storeReq) {
-      throw Object.assign(new Error("Download request not found"), { statusCode: 404 });
-    }
-    return storeReq;
-  },
-
-  async consumeDownloadRequest(requestId) {
-    let storeReq = null;
-    try {
-      storeReq = leadStore.consumeDownloadRequest(requestId);
-    } catch {
-      // May exist only in Mongo
-    }
-
-    if (getDbStatus() && mongoose.Types.ObjectId.isValid(requestId)) {
-      try {
-        const doc = await DownloadRequest.findByIdAndUpdate(
-          requestId,
-          {
-            $set: {
-              status: "consumed",
-              consumedOn: new Date().toISOString(),
-            },
-          },
-          { new: true },
-        );
-        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
-      } catch (err) {
-        console.warn("[leadService.consumeDownloadRequest] Mongo error:", err.message);
-      }
-    }
-
-    if (!storeReq) {
-      throw Object.assign(new Error("Download request not found or not approved"), {
-        statusCode: 400,
-      });
-    }
-    return storeReq;
-  },
-
   async getFullState() {
     const state = leadStore.getState();
 
@@ -776,17 +623,8 @@ export const leadService = {
             name: u.name,
             email: u.email,
             phone: u.phone || seedPhones[u.name] || "+91 90000 00000",
-            role:
-              u.role === "admin"
-                ? "Master Admin"
-                : u.role === "support_admin"
-                  ? "Support Admin"
-                  : u.role === "ra"
-                    ? "Research Analyst"
-                    : "BDE",
+            role: u.role === "admin" ? "Master Admin" : u.role === "ra" ? "Research Analyst" : "BDE",
           }));
-
-          const downloadRequests = await this.getDownloadRequests();
 
           return {
             leads: leads.map(mapLead),
@@ -809,7 +647,6 @@ export const leadService = {
             team,
             assignments: state.assignments,
             creditLog: state.creditLog,
-            downloadRequests,
             settings: state.settings,
           };
         }

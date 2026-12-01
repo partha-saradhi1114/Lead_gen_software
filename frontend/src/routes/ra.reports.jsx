@@ -30,10 +30,6 @@ import { FilterSelect } from "@/components/common/Toolbar";
 import { useRaData } from "@/components/ra/useRaData";
 import { TODAY, fmt, formatDate, isoDaysBefore, pct } from "@/lib/leadgen/data";
 import { exportRows } from "@/lib/leadgen/excel";
-import {
-  ExportApprovalDialog,
-  useExportPermission,
-} from "@/components/common/ExportApprovalDialog";
 
 const RANGES = ["Last 14 Days", "Last 30 Days", "Last 60 Days"];
 const tooltipStyle = {
@@ -57,12 +53,6 @@ function ChartBox({ children }) {
 export default function Reports() {
   const { leads, batches } = useRaData();
   const [range, setRange] = useState("Last 30 Days");
-  const {
-    isSupportAdmin: supportAdmin,
-    approvedRequest,
-    guardExport,
-    dialogProps,
-  } = useExportPermission("RA Reports");
   const days =
     range === "Last 14 Days" ? 14 : range === "Last 60 Days" ? 60 : 30;
   const start = isoDaysBefore(TODAY, days - 1);
@@ -116,27 +106,21 @@ export default function Reports() {
   }, [leads, batches, days, start]);
 
   const doExport = async () => {
-    await guardExport({
-      recordCount: data.daily.length,
-      filterSummary: `Period: ${range}`,
-      onApprovedExport: async () => {
-        try {
-          await exportRows(
-            `ra_report_${range.replace(/\s/g, "_").toLowerCase()}.xlsx`,
-            "Daily",
-            data.daily.map((d) => ({
-              Date: formatDate(d.iso),
-              Uploaded: d.uploaded,
-              Approved: d.approved,
-              Rejected: d.rejected,
-            })),
-          );
-          toast.success("Report exported");
-        } catch {
-          toast.error("Export failed. Please try again.");
-        }
-      },
-    });
+    try {
+      await exportRows(
+        `ra_report_${range.replace(/\s/g, "_").toLowerCase()}.xlsx`,
+        "Daily",
+        data.daily.map((d) => ({
+          Date: formatDate(d.iso),
+          Uploaded: d.uploaded,
+          Approved: d.approved,
+          Rejected: d.rejected,
+        })),
+      );
+      toast.success("Report exported");
+    } catch {
+      toast.error("Export failed. Please try again.");
+    }
   };
 
   return (
@@ -150,12 +134,7 @@ export default function Reports() {
           label="Report period"
         />
         <Button size="sm" variant="outline" onClick={doExport}>
-          <Download />{" "}
-          {supportAdmin && !approvedRequest
-            ? "Request Export"
-            : supportAdmin && approvedRequest
-              ? "Download (1-Time)"
-              : "Export report"}
+          <Download /> Export report
         </Button>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
@@ -306,7 +285,6 @@ export default function Reports() {
           </BarChart>
         </ChartBox>
       </Panel>
-      <ExportApprovalDialog {...dialogProps} />
     </div>
   );
 }

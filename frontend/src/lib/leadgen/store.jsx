@@ -122,22 +122,6 @@ export function loadStoredTeam() {
   });
 }
 
-export function loadStoredDownloadRequests() {
-  try {
-    const raw =
-      typeof window !== "undefined"
-        ? localStorage.getItem("leadgen_download_requests")
-        : null;
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore
-  }
-  return [];
-}
-
 function initState() {
   const leads = buildSeedLeads();
   return {
@@ -150,7 +134,6 @@ function initState() {
     nextId: leads.length + 1,
     assignments: buildSeedAssignments(leads, SEED_BDES),
     creditLog: [],
-    downloadRequests: loadStoredDownloadRequests(),
     settings: loadStoredSettings(),
   };
 }
@@ -306,9 +289,6 @@ export function LeadGenProvider({ children }) {
               leads: sanitizedLeads,
               ...(sanitizedBatches ? { batches: sanitizedBatches } : {}),
               ...(sanitizedTeam ? { team: sanitizedTeam } : {}),
-              ...(Array.isArray(serverState.downloadRequests)
-                ? { downloadRequests: serverState.downloadRequests }
-                : {}),
               settings: mergedSettings,
             },
           });
@@ -381,43 +361,7 @@ export function LeadGenProvider({ children }) {
     }
   }, [state.team]);
 
-  // Synchronize download requests to localStorage
-  useEffect(() => {
-    if (Array.isArray(state.downloadRequests)) {
-      try {
-        localStorage.setItem(
-          "leadgen_download_requests",
-          JSON.stringify(state.downloadRequests),
-        );
-      } catch (_e) {
-        // ignore
-      }
-    }
-  }, [state.downloadRequests]);
-
   const dispatch = (action) => {
-    if (action.type === "requestDownload") {
-      const tempId = action.request?.id || `dlreq-${Date.now()}`;
-      const enrichedAction = {
-        ...action,
-        request: { ...action.request, id: tempId },
-      };
-      localDispatch(enrichedAction);
-      api
-        .createDownloadRequest?.(enrichedAction.request)
-        .then((res) => {
-          if (res?.request) {
-            localDispatch({
-              type: "syncDownloadRequest",
-              tempId,
-              request: res.request,
-            });
-          }
-        })
-        .catch(() => {});
-      return;
-    }
-
     // Immediate responsive local state update
     localDispatch(action);
 
@@ -481,23 +425,6 @@ export function LeadGenProvider({ children }) {
         break;
       case "updateSettings":
         api.updateSettings?.(action.section, action.values).catch(() => {});
-        break;
-      case "approveDownload":
-        api
-          .approveDownloadRequest?.(action.requestId, action.reviewedBy)
-          .catch(() => {});
-        break;
-      case "rejectDownload":
-        api
-          .rejectDownloadRequest?.(
-            action.requestId,
-            action.reviewedBy,
-            action.rejectionReason,
-          )
-          .catch(() => {});
-        break;
-      case "consumeDownload":
-        api.consumeDownloadRequest?.(action.requestId).catch(() => {});
         break;
       default:
         break;

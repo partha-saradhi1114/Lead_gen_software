@@ -83,9 +83,6 @@ class LeadGenStore {
                 ? "Students / Education"
                 : LEAD_CATS[i % LEAD_CATS.length]),
           }));
-          parsed.downloadRequests = Array.isArray(parsed.downloadRequests)
-            ? parsed.downloadRequests
-            : [];
           return parsed;
         }
       }
@@ -105,7 +102,6 @@ class LeadGenStore {
       nextId: leads.length + 1,
       creditLog: [],
       creditRequests: [],
-      downloadRequests: [],
       settings: {
         general: {
           workspaceName: "Lead Generation Software",
@@ -380,11 +376,8 @@ class LeadGenStore {
         member.category ||
         (member.role === "BDE"
           ? "Business Development"
-          : (member.role || "").toLowerCase().includes("support")
-            ? "Operations Administration"
-            : "Market Research"),
+          : "Market Research"),
       status: member.status || "Active",
-      password: member.password || "Password@123",
       credits: member.role === "BDE" ? 500 : 0,
       creditsUsed: 0,
       active: (member.status || "Active").toLowerCase() === "active",
@@ -594,92 +587,6 @@ class LeadGenStore {
       note: reason || "Credit top-up request",
     });
 
-    this.persistState();
-    return req;
-  }
-
-  getDownloadRequests() {
-    this.state.downloadRequests = this.state.downloadRequests || [];
-    return this.state.downloadRequests;
-  }
-
-  createDownloadRequest({
-    requestedBy,
-    requestedByEmail = "",
-    requestedByRole = "support_admin",
-    sourcePage = "Reports & Analytics",
-    recordCount = 0,
-    filterSummary = "",
-    reason = "",
-  }) {
-    const todayLocal = new Date().toISOString().slice(0, 10);
-    this.state.downloadRequests = this.state.downloadRequests || [];
-    const req = {
-      id: `dlreq-${Date.now()}`,
-      requestedBy: requestedBy || "Support Admin",
-      requestedByEmail,
-      requestedByRole,
-      sourcePage,
-      recordCount: Number(recordCount) || 0,
-      filterSummary,
-      reason: (reason || "").trim() || "Lead data export request",
-      status: "pending",
-      requestedOn: todayLocal,
-      createdAt: new Date().toISOString(),
-    };
-    this.state.downloadRequests.unshift(req);
-    this.persistState();
-    return req;
-  }
-
-  approveDownloadRequest(requestId, reviewedBy = "Master Admin") {
-    this.state.downloadRequests = this.state.downloadRequests || [];
-    const req = this.state.downloadRequests.find(
-      (r) => String(r.id) === String(requestId),
-    );
-    if (!req) throw new Error("Download request not found");
-    if (req.status !== "pending") {
-      throw new Error(`Cannot approve request with status '${req.status}'`);
-    }
-    req.status = "approved";
-    req.reviewedBy = reviewedBy;
-    req.reviewedOn = new Date().toISOString().slice(0, 10);
-    this.persistState();
-    return req;
-  }
-
-  rejectDownloadRequest(
-    requestId,
-    reviewedBy = "Master Admin",
-    rejectionReason = "Declined by Master Admin",
-  ) {
-    this.state.downloadRequests = this.state.downloadRequests || [];
-    const req = this.state.downloadRequests.find(
-      (r) => String(r.id) === String(requestId),
-    );
-    if (!req) throw new Error("Download request not found");
-    if (req.status !== "pending") {
-      throw new Error(`Cannot reject request with status '${req.status}'`);
-    }
-    req.status = "rejected";
-    req.reviewedBy = reviewedBy;
-    req.reviewedOn = new Date().toISOString().slice(0, 10);
-    req.rejectionReason = rejectionReason || "Declined by Master Admin";
-    this.persistState();
-    return req;
-  }
-
-  consumeDownloadRequest(requestId) {
-    this.state.downloadRequests = this.state.downloadRequests || [];
-    const req = this.state.downloadRequests.find(
-      (r) => String(r.id) === String(requestId),
-    );
-    if (!req) throw new Error("Download request not found");
-    if (req.status !== "approved") {
-      throw new Error("Download request is not approved or already consumed");
-    }
-    req.status = "consumed";
-    req.consumedOn = new Date().toISOString();
     this.persistState();
     return req;
   }
