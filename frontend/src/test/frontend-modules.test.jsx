@@ -201,7 +201,10 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: /Manual Single Lead Entry/i }));
+      const manualBtn = screen.getByRole("button", {
+        name: /Manual Lead Entry/i,
+      });
+      fireEvent.click(manualBtn);
 
       const categoryTrigger = screen.getByRole("combobox", { name: /Category/i });
       fireEvent.click(categoryTrigger);

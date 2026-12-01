@@ -56,7 +56,14 @@ export function leadGenReducer(state, action) {
         ...state,
         leads: state.leads.map((l) =>
           (ids.has(l.id) || ids.has(String(l.id))) && l.status === "pending"
-            ? { ...l, status: "approved", reviewedOn: currentDate() }
+            ? {
+                ...l,
+                status: "approved",
+                reviewedOn: currentDate(),
+                approvedBy: action.approvedBy || l.approvedBy || "Sriram",
+                approvedAt:
+                  action.approvedAt || l.approvedAt || new Date().toISOString(),
+              }
             : l,
         ),
       };
@@ -78,9 +85,67 @@ export function leadGenReducer(state, action) {
               status: "rejected",
               rejectionReason: reason,
               reviewedOn: currentDate(),
+              rejectedBy: action.rejectedBy || l.rejectedBy || "Sriram",
+              rejectedAt:
+                action.rejectedAt || l.rejectedAt || new Date().toISOString(),
             }
             : l,
         ),
+      };
+    }
+    case "changeReviewStatus": {
+      const nextStatus = action.status;
+      if (!["pending", "approved", "rejected"].includes(nextStatus)) {
+        return state;
+      }
+      const reason = action.reason?.trim();
+      if (nextStatus === "rejected" && !reason) return state;
+      const ids = new Set(
+        action.ids.map((id) =>
+          typeof id === "string" && !isNaN(Number(id)) ? Number(id) : id,
+        ),
+      );
+      const actor = action.reviewedBy || "Sriram";
+      const timestamp = action.reviewedAt || new Date().toISOString();
+      return {
+        ...state,
+        leads: state.leads.map((l) => {
+          if (!ids.has(l.id) && !ids.has(String(l.id))) return l;
+          if (nextStatus === "approved") {
+            return {
+              ...l,
+              status: "approved",
+              reviewedOn: currentDate(),
+              approvedBy: actor,
+              approvedAt: timestamp,
+              rejectionReason: undefined,
+              rejectedBy: undefined,
+              rejectedAt: undefined,
+            };
+          }
+          if (nextStatus === "rejected") {
+            return {
+              ...l,
+              status: "rejected",
+              rejectionReason: reason,
+              reviewedOn: currentDate(),
+              rejectedBy: actor,
+              rejectedAt: timestamp,
+              approvedBy: undefined,
+              approvedAt: undefined,
+            };
+          }
+          return {
+            ...l,
+            status: "pending",
+            reviewedOn: undefined,
+            rejectionReason: undefined,
+            approvedBy: undefined,
+            approvedAt: undefined,
+            rejectedBy: undefined,
+            rejectedAt: undefined,
+          };
+        }),
       };
     }
     case "upload": {
