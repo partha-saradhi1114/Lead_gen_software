@@ -373,6 +373,21 @@ export function LeadGenProvider({ children }) {
       case "reject":
         api.rejectLeads(action.ids, action.reason).catch(() => {});
         break;
+      case "changeReviewStatus":
+        for (const id of action.ids || []) {
+          api
+            .updateLead(id, {
+              status: action.status,
+              rejectionReason:
+                action.status === "rejected" ? action.reason : null,
+              reviewedOn:
+                action.status === "pending"
+                  ? null
+                  : new Date().toISOString().split("T")[0],
+            })
+            .catch(() => {});
+        }
+        break;
       case "allocate":
         api.allocateCredits(action.bde, action.amount).catch(() => {});
         break;

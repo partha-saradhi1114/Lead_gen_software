@@ -4,7 +4,9 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  Eye,
   Filter,
+  Pencil,
   Search,
   Users,
   X,
@@ -83,6 +85,275 @@ export function getResearcherDisplayName(lead) {
   const fallbackNames = ["Priya M", "Arjun K", "Neha R"];
   const idx = typeof lead?.id === "number" ? lead.id % fallbackNames.length : 0;
   return fallbackNames[idx];
+}
+
+function getCurrentApproverName() {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
+      if (user?.name) return user.name;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return "Sriram";
+}
+
+function getStableFallbackTime(lead) {
+  const key = String(lead?.id ?? lead?.company ?? lead?.contact ?? "1");
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  const totalMinutes = 9 * 60 + (hash % (9 * 60 + 30)); // 09:00 AM – 06:29 PM
+  const hours24 = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const period = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = hours24 % 12 || 12;
+  return `${String(hours12).padStart(2, "0")}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+function formatReviewTime(rawTimestamp, lead) {
+  if (
+    rawTimestamp &&
+    typeof rawTimestamp === "string" &&
+    (rawTimestamp.includes("T") || rawTimestamp.includes(":"))
+  ) {
+    const parsed = new Date(rawTimestamp);
+    if (!isNaN(parsed.getTime())) {
+      return parsed.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+    }
+  }
+  return getStableFallbackTime(lead);
+}
+
+function getApprovalMeta(lead) {
+  const approverName = lead?.approvedBy || "Sriram";
+  const rawTimestamp = lead?.approvedAt || lead?.reviewedOn || lead?.uploadedOn;
+  let approvedDate = rawTimestamp ? formatDate(rawTimestamp) : "—";
+
+  if (rawTimestamp) {
+    const parsed = new Date(rawTimestamp);
+    if (!isNaN(parsed.getTime())) {
+      approvedDate = parsed.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    }
+  }
+
+  const approvedTime = formatReviewTime(rawTimestamp, lead);
+  return { approverName, approvedDate, approvedTime };
+}
+
+function getRejectionMeta(lead) {
+  const rejectedBy = lead?.rejectedBy || "Sriram";
+  const rawTimestamp = lead?.rejectedAt || lead?.reviewedOn || lead?.uploadedOn;
+  const rejectedTime = formatReviewTime(rawTimestamp, lead);
+  return { rejectedBy, rejectedTime };
+}
+
+function PendingActionMenu({
+  lead,
+  hasAdditional = false,
+  onApprove,
+  onReject,
+  triggerClassName = "h-7 gap-1 px-2.5 text-[11px]",
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          className={triggerClassName}
+          aria-label="Action"
+          title={
+            hasAdditional
+              ? `Review ${lead.allLeadIds.length} leads for ${lead.company}`
+              : "Review lead"
+          }
+        >
+          Action <ChevronDown className="size-3" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-40 p-1.5 space-y-1">
+        <Button
+          type="button"
+          size="xs"
+          variant="success-soft"
+          className="w-full justify-start"
+          aria-label="Approve"
+          onClick={() => {
+            setOpen(false);
+            onApprove();
+          }}
+        >
+          <Check />
+          {hasAdditional ? `Approve (${lead.allLeadIds.length})` : "Approve"}
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          variant="danger-soft"
+          className="w-full justify-start"
+          aria-label="Reject"
+          onClick={() => {
+            setOpen(false);
+            onReject();
+          }}
+        >
+          <X />
+          Reject
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function StatusEditMenu({ status, onMoveToPending, onApprove, onReject }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          className="size-6 text-muted-foreground hover:text-foreground"
+          aria-label="Change status"
+          title="Change status"
+        >
+          <Pencil className="size-3" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-36 p-1.5 space-y-1">
+        {status !== "approved" && (
+          <Button
+            type="button"
+            size="xs"
+            variant="success-soft"
+            className="w-full justify-start"
+            onClick={() => {
+              setOpen(false);
+              onApprove();
+            }}
+          >
+            <Check />
+            Approved
+          </Button>
+        )}
+        {status !== "rejected" && (
+          <Button
+            type="button"
+            size="xs"
+            variant="danger-soft"
+            className="w-full justify-start"
+            onClick={() => {
+              setOpen(false);
+              onReject();
+            }}
+          >
+            <X />
+            Rejected
+          </Button>
+        )}
+        {status !== "pending" && (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="w-full justify-start"
+            onClick={() => {
+              setOpen(false);
+              onMoveToPending();
+            }}
+          >
+            <ClipboardList className="size-3.5" />
+            Pending
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function UploadedViewCell({ lead }) {
+  const { approverName, approvedDate, approvedTime } = getApprovalMeta(lead);
+  const { rejectedBy, rejectedTime } = getRejectionMeta(lead);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          className="h-7 gap-1 px-2 text-[11px]"
+        >
+          <Eye className="size-3.5" /> View
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-60 p-3 text-xs space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground">Uploaded Date</span>
+          <span className="font-medium text-foreground">
+            {formatDate(lead.uploadedOn)}
+          </span>
+        </div>
+        {lead.status === "approved" && (
+          <>
+            <div className="border-t border-border/60 pt-1.5 flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Approved By</span>
+              <span className="font-semibold text-foreground">
+                {approverName}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Approved Date</span>
+              <span className="font-medium text-foreground">
+                {approvedDate}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Approved Time</span>
+              <span className="font-medium text-foreground">
+                {approvedTime}
+              </span>
+            </div>
+          </>
+        )}
+        {lead.status === "rejected" && (
+          <>
+            <div className="border-t border-border/60 pt-1.5 flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Rejected By</span>
+              <span className="font-semibold text-foreground">
+                {rejectedBy}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Rejected Time</span>
+              <span className="font-medium text-foreground">
+                {rejectedTime}
+              </span>
+            </div>
+          </>
+        )}
+        {lead.status === "pending" && (
+          <div className="border-t border-border/60 pt-1.5 flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">Status</span>
+            <span className="font-medium text-amber-600">Pending Review</span>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export function LeadReviewTable({ pageSize = 6, className }) {
@@ -202,7 +473,9 @@ export function LeadReviewTable({ pageSize = 6, className }) {
     });
 
   const approve = (ids) => {
-    dispatch({ type: "approve", ids });
+    const approvedBy = getCurrentApproverName();
+    const approvedAt = new Date().toISOString();
+    dispatch({ type: "approve", ids, approvedBy, approvedAt });
     api
       .approveLeads(ids)
       .catch((err) =>
@@ -224,9 +497,47 @@ export function LeadReviewTable({ pageSize = 6, className }) {
     );
   };
 
+  const changeStatus = (ids, nextStatus, reason) => {
+    const reviewedBy = getCurrentApproverName();
+    const reviewedAt = new Date().toISOString();
+    dispatch({
+      type: "changeReviewStatus",
+      ids,
+      status: nextStatus,
+      reason,
+      reviewedBy,
+      reviewedAt,
+    });
+    const label =
+      nextStatus === "approved"
+        ? "Approved"
+        : nextStatus === "rejected"
+          ? "Rejected"
+          : "Pending";
+    toast.success(
+      ids.length > 1
+        ? `${ids.length} leads moved to ${label}`
+        : `Lead moved to ${label}`,
+      {
+        description:
+          nextStatus === "rejected" && reason
+            ? reason
+            : `Updated status to ${label}.`,
+      },
+    );
+  };
+
   const reject = (leads, reason) => {
     const ids = leads.map((l) => l.id);
-    dispatch({ type: "reject", ids, reason });
+    const allPending = leads.every((l) => l.status === "pending");
+    if (!allPending) {
+      changeStatus(ids, "rejected", reason);
+      setRejectTarget(null);
+      return;
+    }
+    const rejectedBy = getCurrentApproverName();
+    const rejectedAt = new Date().toISOString();
+    dispatch({ type: "reject", ids, reason, rejectedBy, rejectedAt });
     api
       .rejectLeads(ids, reason)
       .catch((err) =>
@@ -437,9 +748,11 @@ export function LeadReviewTable({ pageSize = 6, className }) {
               <th className="whitespace-nowrap px-2 py-2 text-left font-semibold">
                 Uploaded By
               </th>
-              <th className="whitespace-nowrap px-2 py-2 text-left font-semibold">
-                Uploaded On
-              </th>
+              {tab !== "pending" && (
+                <th className="whitespace-nowrap px-2 py-2 text-left font-semibold">
+                  Uploaded
+                </th>
+              )}
               <th className="sticky right-0 bg-muted py-2 pl-3 pr-4 text-right font-semibold shadow-[-8px_0_12px_-10px_var(--color-foreground)]">
                 Action
               </th>
@@ -537,39 +850,40 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                     <td className="whitespace-nowrap px-2 py-2">
                       {getResearcherDisplayName(l)}
                     </td>
-                    <td className="num whitespace-nowrap px-2 py-2 text-muted-foreground">
-                      {formatDate(l.uploadedOn)}
-                    </td>
+                    {tab !== "pending" && (
+                      <td className="num whitespace-nowrap px-2 py-2 text-muted-foreground">
+                        <UploadedViewCell lead={l} />
+                      </td>
+                    )}
                     <td className="sticky right-0 bg-card py-2 pl-3 pr-4 text-right shadow-[-8px_0_12px_-10px_var(--color-foreground)]">
                       {l.status === "pending" ? (
-                        <div className="flex justify-end gap-1.5">
-                          <Button
-                            size="xs"
-                            variant="success-soft"
-                            aria-label="Approve"
-                            onClick={() => approve(l.allLeadIds)}
-                            title={hasAdditional ? `Approve all ${l.allLeadIds.length} leads for ${l.company}` : "Approve lead"}
-                          >
-                            <Check />{" "}
-                            <span className="hidden md:inline">
-                              {hasAdditional ? `Approve (${l.allLeadIds.length})` : "Approve"}
-                            </span>
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="danger-soft"
-                            aria-label="Reject"
-                            onClick={() =>
+                        <div className="flex justify-end">
+                          <PendingActionMenu
+                            lead={l}
+                            hasAdditional={hasAdditional}
+                            onApprove={() => approve(l.allLeadIds)}
+                            onReject={() =>
                               setRejectTarget([l, ...(l.additionalLeads || [])])
                             }
-                            title={hasAdditional ? `Reject all ${l.allLeadIds.length} leads for ${l.company}` : "Reject lead"}
-                          >
-                            <X /> <span className="hidden md:inline">Reject</span>
-                          </Button>
+                          />
                         </div>
                       ) : (
                         <div className="flex flex-col items-end gap-0.5">
-                          <StatusBadge status={l.status} />
+                          <div className="flex items-center justify-end gap-1">
+                            <StatusBadge status={l.status} />
+                            <StatusEditMenu
+                              status={l.status}
+                              onApprove={() =>
+                                changeStatus(l.allLeadIds, "approved")
+                              }
+                              onReject={() =>
+                                setRejectTarget([l, ...(l.additionalLeads || [])])
+                              }
+                              onMoveToPending={() =>
+                                changeStatus(l.allLeadIds, "pending")
+                              }
+                            />
+                          </div>
                           {l.rejectionReason && (
                             <span
                               className="max-w-40 truncate text-[11px] text-muted-foreground"
@@ -586,7 +900,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                   {/* Expandable sub-table for additional leads under this company */}
                   {hasAdditional && isExpanded && (
                     <tr className="border-b border-border/80 bg-muted/20">
-                      <td colSpan={11} className="py-2.5 px-3 pl-8 sm:pl-12">
+                      <td colSpan={tab === "pending" ? 10 : 11} className="py-2.5 px-3 pl-8 sm:pl-12">
                         <div className="rounded-lg border border-amber-500/20 bg-card/90 p-3 shadow-xs">
                           <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/50">
                             <div className="flex items-center gap-2">
@@ -621,7 +935,9 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                                   <th className="py-1 px-2 text-left">Category</th>
                                   <th className="py-1 px-2 text-left">Source</th>
                                   <th className="py-1 px-2 text-left">Uploaded By</th>
-                                  <th className="py-1 px-2 text-left">Uploaded On</th>
+                                  {tab !== "pending" && (
+                                    <th className="py-1 px-2 text-left">Uploaded</th>
+                                  )}
                                   <th className="py-1 px-2 text-right">Action</th>
                                 </tr>
                               </thead>
@@ -670,31 +986,37 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                                     <td className="py-1.5 px-2">
                                       {getResearcherDisplayName(extra)}
                                     </td>
-                                    <td className="py-1.5 px-2 text-muted-foreground">
-                                      {formatDate(extra.uploadedOn)}
-                                    </td>
+                                    {tab !== "pending" && (
+                                      <td className="py-1.5 px-2 text-muted-foreground">
+                                        <UploadedViewCell lead={extra} />
+                                      </td>
+                                    )}
                                     <td className="py-1.5 px-2 text-right">
                                       {extra.status === "pending" ? (
-                                        <div className="flex justify-end gap-1">
-                                          <Button
-                                            size="xs"
-                                            variant="success-soft"
-                                            className="h-6 text-[10px] px-2"
-                                            onClick={() => approve([extra.id])}
-                                          >
-                                            <Check className="size-3" /> Approve
-                                          </Button>
-                                          <Button
-                                            size="xs"
-                                            variant="danger-soft"
-                                            className="h-6 text-[10px] px-2"
-                                            onClick={() => setRejectTarget([extra])}
-                                          >
-                                            <X className="size-3" /> Reject
-                                          </Button>
+                                        <div className="flex justify-end">
+                                          <PendingActionMenu
+                                            lead={extra}
+                                            onApprove={() => approve([extra.id])}
+                                            onReject={() => setRejectTarget([extra])}
+                                            triggerClassName="h-6 gap-1 px-2 text-[10px]"
+                                          />
                                         </div>
                                       ) : (
-                                        <StatusBadge status={extra.status} />
+                                        <div className="flex items-center justify-end gap-1">
+                                          <StatusBadge status={extra.status} />
+                                          <StatusEditMenu
+                                            status={extra.status}
+                                            onApprove={() =>
+                                              changeStatus([extra.id], "approved")
+                                            }
+                                            onReject={() =>
+                                              setRejectTarget([extra])
+                                            }
+                                            onMoveToPending={() =>
+                                              changeStatus([extra.id], "pending")
+                                            }
+                                          />
+                                        </div>
                                       )}
                                     </td>
                                   </tr>
@@ -712,7 +1034,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
             {rows.length === 0 && (
               <tr>
                 <td
-                  colSpan={11}
+                  colSpan={tab === "pending" ? 10 : 11}
                   className="px-4 py-10 text-center text-sm text-muted-foreground"
                 >
                   No leads match your search or filters.

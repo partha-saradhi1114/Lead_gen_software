@@ -202,7 +202,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
 
       const manualBtn = screen.getByRole("button", {
-        name: /Manual Single Lead Entry/i,
+        name: /Manual Lead Entry/i,
       });
       fireEvent.click(manualBtn);
 

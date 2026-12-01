@@ -308,7 +308,7 @@ export function UploadWizard() {
             )}
           >
             <PlusCircle className="size-4" />
-            Manual Single Lead Entry
+            Manual Lead Entry
           </button>
         </div>
 
@@ -1526,7 +1526,7 @@ function ManualLeadForm({
               onClick={onSwitchToBulk}
               disabled={submitting}
             >
-              Cancel & Switch to Bulk
+              BACK
             </Button>
             <Button type="submit" size="sm" disabled={submitting}>
               {submitting ? (
