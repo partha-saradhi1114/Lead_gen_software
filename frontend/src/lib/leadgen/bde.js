@@ -475,7 +475,80 @@ export function bdeReducer(state, action) {
           done: false,
         },
         activity: [
-          ...x.activity,
+          ...(x.activity || []),
+          {
+            on: TODAY,
+            text: "Admin follow-up reminder sent. Immediate action required!",
+          },
+        ],
+      }));
+
+      // Deduplicate state notifications as well
+      const cleanNotifications = (state.notifications || []).filter(
+        (n) => String(n.leadId) !== leadIdStr && String(n.id) !== notifId,
+      );
+
+      return {
+        ...s,
+        leads: (state.leads || []).map((l) =>
+          String(l.id) === leadIdStr
+            ? {
+                ...l,
+                adminReminded: true,
+                adminRemindedAt: new Date().toISOString(),
+                adminRemindNote: "Immediate action required!",
+                followUpDate: l.followUpDate || action.followUpDate || TODAY,
+              }
+            : l,
+        ),
+        notifications: [newNotif, ...cleanNotifications],
+      };
+    }
+    case "bdeCompleteFollowUp": {
+      const leadIdStr = String(action.leadId);
+      try {
+        if (typeof window !== "undefined" && window.localStorage) {
+          const remindedLeads = JSON.parse(
+            localStorage.getItem("leadgen_admin_reminded_leads") || "{}",
+          );
+          if (remindedLeads[leadIdStr]) {
+            delete remindedLeads[leadIdStr];
+            localStorage.setItem(
+              "leadgen_admin_reminded_leads",
+              JSON.stringify(remindedLeads),
+            );
+          }
+
+          // Update any custom urgent notification for this lead so it is no longer red/urgent
+          const storedNotifs = JSON.parse(
+            localStorage.getItem("leadgen_custom_notifications") || "[]",
+          );
+          if (Array.isArray(storedNotifs) && storedNotifs.length > 0) {
+            const updatedNotifs = storedNotifs.map((n) =>
+              String(n.leadId) === leadIdStr || String(n.id) === `remind_${leadIdStr}`
+                ? {
+                    ...n,
+                    tone: "green",
+                    urgent: false,
+                    completed: true,
+                    title: `Completed: Follow up with ${n.company || "lead"}`,
+                  }
+                : n,
+            );
+            localStorage.setItem(
+              "leadgen_custom_notifications",
+              JSON.stringify(updatedNotifs),
+            );
+          }
+        }
+      } catch (_e) {}
+
+      const s = touch(state, action.leadId, a?.bde || action.bde, (x) => ({
+        ...x,
+        adminReminded: false,
+        followUp: { ...(x.followUp || {}), done: true, doneOn: TODAY },
+        activity: [
+          ...(x.activity || []),
           {
             on: TODAY,
             text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
@@ -492,6 +565,17 @@ export function bdeReducer(state, action) {
                 followUpDate: undefined,
               }
             : l,
+        ),
+        notifications: (s.notifications || []).map((n) =>
+          String(n.leadId) === leadIdStr || String(n.id) === `remind_${leadIdStr}`
+            ? {
+                ...n,
+                tone: "green",
+                urgent: false,
+                completed: true,
+                title: `Completed: Follow up with ${n.company || "lead"}`,
+              }
+            : n,
         ),
       };
     }

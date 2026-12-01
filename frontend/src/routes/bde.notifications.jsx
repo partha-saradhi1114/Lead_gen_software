@@ -29,14 +29,48 @@ const TONE_CLASSES = {
   green: "border-emerald-200 bg-emerald-50/60 text-emerald-900",
 };
 
+const ACK_STORAGE_KEY = "leadgen_acknowledged_notifications";
+
+function getStoredAcknowledgedIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ACK_STORAGE_KEY) || "[]");
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
 export default function BdeNotifications() {
-  const { bde } = useBdeData();
+  const { bde, rows } = useBdeData();
   const [tab, setTab] = useState("all");
   const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
+  const [ackSet, setAckSet] = useState(() => getStoredAcknowledgedIds());
+
+  // Set of leadIds whose follow-up is already completed (from state or localStorage)
+  const completedLeadIds = useMemo(() => {
+    const set = new Set();
+    for (const r of rows || []) {
+      if (r.followUp?.done || r.lead?.followUpDone) {
+        set.add(String(r.leadId));
+      }
+    }
+    try {
+      const bdeKey = (bde || "").toLowerCase();
+      const locked = JSON.parse(
+        localStorage.getItem(`leadgen_bde_locked_followups_${bdeKey}`) || "[]",
+      );
+      if (Array.isArray(locked)) {
+        locked.forEach((id) => set.add(String(id)));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return set;
+  }, [rows, bde]);
 
   const notifications = useMemo(() => {
     return getNotificationsForUser("bde", bde);
-  }, [bde]);
+  }, [bde, rows]);
 
   // When opening the notification panel, mark current notifications as read
   // so previous numbers decrease to 0, and new unread notifications will start counting afresh!
@@ -63,27 +97,53 @@ export default function BdeNotifications() {
     };
   }, []);
 
+  const isNotifCompleted = (n) =>
+    Boolean(n.completed) ||
+    (n.leadId != null && completedLeadIds.has(String(n.leadId)));
+
+  const isNotifUrgent = (n) => {
+    if (isNotifCompleted(n) || ackSet.has(String(n.id))) return false;
+    return (
+      n.tone === "red" ||
+      n.urgent ||
+      (n.title && n.title.toLowerCase().includes("immediate"))
+    );
+  };
+
   const filtered = useMemo(() => {
     return notifications.filter((n) => {
-      const isUrgent =
-        n.tone === "red" ||
-        n.urgent ||
-        (n.title && n.title.toLowerCase().includes("immediate"));
-      if (tab === "urgent") return isUrgent;
-      if (tab === "unread") return !readSet.has(String(n.id));
+      if (tab === "urgent") return isNotifUrgent(n);
+      if (tab === "unread")
+        return !readSet.has(String(n.id)) && !isNotifCompleted(n);
       return true;
     });
-  }, [notifications, tab, readSet]);
+  }, [notifications, tab, readSet, ackSet, completedLeadIds]);
+
+  const saveAcknowledged = (ids) => {
+    setAckSet((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => next.add(String(id)));
+      try {
+        localStorage.setItem(ACK_STORAGE_KEY, JSON.stringify(Array.from(next)));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const markAllRead = () => {
-    const updated = markNotificationsAsRead(notifications.map((n) => n.id));
+    const allIds = notifications.map((n) => n.id);
+    const updated = markNotificationsAsRead(allIds);
     setReadSet(new Set(updated));
+    saveAcknowledged(allIds);
     toast.success("All notifications marked as read");
   };
 
   const markOneRead = (id) => {
     const updated = markNotificationsAsRead([id]);
     setReadSet(new Set(updated));
+    saveAcknowledged([id]);
   };
 
   return (
@@ -118,17 +178,14 @@ export default function BdeNotifications() {
             {
               key: "urgent",
               label: "Urgent Reminders",
-              count: notifications.filter(
-                (n) =>
-                  n.tone === "red" ||
-                  n.urgent ||
-                  (n.title && n.title.toLowerCase().includes("immediate")),
-              ).length,
+              count: notifications.filter((n) => isNotifUrgent(n)).length,
             },
             {
               key: "unread",
               label: "Unread",
-              count: notifications.filter((n) => !readSet.has(String(n.id))).length,
+              count: notifications.filter(
+                (n) => !readSet.has(String(n.id)) && !isNotifCompleted(n),
+              ).length,
             },
           ]}
         />
@@ -142,33 +199,38 @@ export default function BdeNotifications() {
           </div>
         ) : (
           filtered.map((n) => {
-            const isRead = readSet.has(String(n.id));
-            const isUrgent =
-              n.tone === "red" ||
-              n.urgent ||
-              (n.title && n.title.toLowerCase().includes("immediate"));
+            const isCompleted = isNotifCompleted(n);
+            const isAcknowledged = ackSet.has(String(n.id));
+            const isRead = readSet.has(String(n.id)) || isCompleted || isAcknowledged;
+            const isUrgent = isNotifUrgent(n);
 
             return (
               <div
                 key={n.id}
                 className={`relative rounded-xl border p-4 transition-all shadow-xs ${
-                  isUrgent
-                    ? "border-red-300 bg-red-50/70 dark:bg-red-950/20 shadow-red-100"
-                    : isRead
-                      ? "border-border/60 bg-muted/20 opacity-75"
-                      : "border-border bg-card"
+                  isCompleted
+                    ? "border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/10 opacity-85"
+                    : isUrgent
+                      ? "border-red-300 bg-red-50/70 dark:bg-red-950/20 shadow-red-100"
+                      : isRead
+                        ? "border-border/60 bg-muted/20 opacity-75"
+                        : "border-border bg-card"
                 }`}
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
                     <div
                       className={`flex size-8 shrink-0 items-center justify-center rounded-lg mt-0.5 ${
-                        isUrgent
-                          ? "bg-red-600 text-white shadow-xs"
-                          : "bg-primary/10 text-primary"
+                        isCompleted
+                          ? "bg-emerald-600/15 text-emerald-700"
+                          : isUrgent
+                            ? "bg-red-600 text-white shadow-xs"
+                            : "bg-primary/10 text-primary"
                       }`}
                     >
-                      {isUrgent ? (
+                      {isCompleted ? (
+                        <CheckCircle2 className="size-4" />
+                      ) : isUrgent ? (
                         <PhoneCall className="size-4" />
                       ) : (
                         <Bell className="size-4" />
@@ -181,10 +243,16 @@ export default function BdeNotifications() {
                           {n.title}
                         </span>
 
-                        {isUrgent && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 border border-red-300 px-2 py-0.5 text-[10px] font-bold text-red-700 shadow-xs">
-                            ⚠️ Immediate action required!
+                        {isCompleted ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                            <Check className="size-3" /> Completed
                           </span>
+                        ) : (
+                          isUrgent && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-100 border border-red-300 px-2 py-0.5 text-[10px] font-bold text-red-700 shadow-xs">
+                              ⚠️ Immediate action required!
+                            </span>
+                          )
                         )}
 
                         {!isRead && (
@@ -233,7 +301,7 @@ export default function BdeNotifications() {
                       </Button>
                     )}
 
-                    {!isRead && (
+                    {isUrgent && (
                       <Button
                         variant="ghost"
                         size="xs"

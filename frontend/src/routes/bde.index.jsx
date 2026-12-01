@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlarmClock,
@@ -18,13 +19,77 @@ import { useBdeData } from "@/components/bde/useBdeData";
 import { BDE_STAGES, normalizeStage } from "@/lib/leadgen/bde";
 import { fmt, formatDate, pct } from "@/lib/leadgen/data";
 
+function getLockedFollowUpIds(bde) {
+  try {
+    const bdeKey = (bde || "").toLowerCase();
+    const raw = JSON.parse(
+      localStorage.getItem(`leadgen_bde_locked_followups_${bdeKey}`) || "[]",
+    );
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function getAcknowledgedNotificationIds() {
+  try {
+    const raw = JSON.parse(
+      localStorage.getItem("leadgen_acknowledged_notifications") || "[]",
+    );
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
 export default function BdeDashboard() {
   const { kpis, rows, category, bde } = useBdeData();
+  const [lockedLeadIds, setLockedLeadIds] = useState(() =>
+    getLockedFollowUpIds(bde),
+  );
+  const [ackIds, setAckIds] = useState(() => getAcknowledgedNotificationIds());
+
+  useEffect(() => {
+    setLockedLeadIds(getLockedFollowUpIds(bde));
+    setAckIds(getAcknowledgedNotificationIds());
+
+    const syncState = () => {
+      setLockedLeadIds(getLockedFollowUpIds(bde));
+      setAckIds(getAcknowledgedNotificationIds());
+    };
+    window.addEventListener("leadgen_notifications_read_change", syncState);
+    window.addEventListener("storage", syncState);
+    return () => {
+      window.removeEventListener(
+        "leadgen_notifications_read_change",
+        syncState,
+      );
+      window.removeEventListener("storage", syncState);
+    };
+  }, [bde]);
+
+  const isCompletedRow = (r) =>
+    Boolean(r.followUp?.done) ||
+    Boolean(r.lead?.followUpDone) ||
+    lockedLeadIds.has(String(r.leadId));
+
+  const isRemindedRow = (r) =>
+    Boolean(r.adminReminded) &&
+    !isCompletedRow(r) &&
+    !ackIds.has(`remind_${String(r.leadId)}`);
+
   const due = rows
-    .filter((r) => r.adminReminded || r.bucket === "overdue" || r.bucket === "today")
+    .filter((r) => {
+      if (isCompletedRow(r)) return false;
+      return (
+        isRemindedRow(r) || r.bucket === "overdue" || r.bucket === "today"
+      );
+    })
     .sort((a, b) => {
-      if (a.adminReminded && !b.adminReminded) return -1;
-      if (!a.adminReminded && b.adminReminded) return 1;
+      const aRem = isRemindedRow(a);
+      const bRem = isRemindedRow(b);
+      if (aRem && !bRem) return -1;
+      if (!aRem && bRem) return 1;
       const aDate = a.followUp?.on || "9999";
       const bDate = b.followUp?.on || "9999";
       return aDate < bDate ? -1 : 1;
@@ -128,7 +193,7 @@ export default function BdeDashboard() {
           />
           <ul className="divide-y px-4 pb-3">
             {due.map((r) => {
-              const isReminded = Boolean(r.adminReminded);
+              const isReminded = isRemindedRow(r);
               return (
                 <li
                   key={r.leadId}
@@ -175,7 +240,7 @@ export default function BdeDashboard() {
                       variant="destructive"
                       className="h-6 text-[11px] px-2 gap-1 font-semibold"
                     >
-                      <Link to="/bde/follow-ups">
+                      <Link to={`/bde/follow-ups?leadId=${r.leadId}`}>
                         <PhoneCall className="size-3" /> Call
                       </Link>
                     </Button>
