@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { StageBadge } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
-import { formatDate } from "@/lib/leadgen/data";
+import { TODAY, formatDate } from "@/lib/leadgen/data";
 
 const LABEL = {
   overdue: "Overdue",

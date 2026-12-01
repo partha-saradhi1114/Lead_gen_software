@@ -228,9 +228,12 @@ const touch = (state, leadId, bde, fn) => {
 };
 
 export function bdeReducer(state, action) {
+  const targetBde = (action.bde || "").toLowerCase();
   const list = state.assignments ?? [];
   let a = list.find(
-    (x) => String(x.leadId) === String(action.leadId) && x.bde === action.bde,
+    (x) =>
+      String(x.leadId) === String(action.leadId) &&
+      (x.bde === action.bde || (x.bde || "").toLowerCase() === targetBde),
   );
 
   if (!a) {
@@ -255,13 +258,14 @@ export function bdeReducer(state, action) {
           assignedOn: lead.assignedOn || TODAY,
           stage: lead.stage || "New",
           unlocked: isUnlocked,
-          followUp: lead.followUpDate
-            ? {
-                on: lead.followUpDate,
-                note: lead.notes || "Follow up",
-                done: false,
-              }
-            : null,
+          followUp:
+            lead.followUpDate || lead.adminReminded
+              ? {
+                  on: lead.followUpDate || TODAY,
+                  note: lead.notes || "Follow up",
+                  done: Boolean(lead.followUpDone),
+                }
+              : null,
           activity: [
             {
               on: TODAY,
@@ -465,9 +469,15 @@ export function bdeReducer(state, action) {
         }
       } catch (_e) {}
 
+      const existingNotifs = state.notifications ?? [];
+      const dedupedNotifs = existingNotifs.filter(
+        (n) => String(n.leadId) !== leadIdStr && String(n.id) !== notifId,
+      );
+
       const s = touch(state, action.leadId, bdeTarget, (x) => ({
         ...x,
         adminReminded: true,
+        adminRemindNote: "Immediate action required!",
         adminRemindedAt: new Date().toISOString(),
         followUp: x.followUp || {
           on: action.followUpDate || TODAY,
@@ -478,16 +488,64 @@ export function bdeReducer(state, action) {
           ...x.activity,
           {
             on: TODAY,
-            text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
+            text: "Admin reminder: Immediate action required!",
           },
         ],
       }));
       return {
         ...s,
+        notifications: [newNotif, ...dedupedNotifs],
         leads: (state.leads || []).map((l) =>
-          String(l.id) === String(action.leadId)
+          String(l.id) === leadIdStr
             ? {
                 ...l,
+                adminReminded: true,
+                adminRemindNote: "Immediate action required!",
+                followUpDate: l.followUpDate || action.followUpDate || TODAY,
+              }
+            : l,
+        ),
+      };
+    }
+    case "bdeCompleteFollowUp": {
+      if (!a?.followUp || a.followUp.done) return state;
+      const leadIdStr = String(action.leadId);
+      const s = touch(state, a.leadId, a.bde, (x) => ({
+        ...x,
+        adminReminded: false,
+        followUp: { ...x.followUp, done: true, doneOn: TODAY },
+        activity: [
+          ...x.activity,
+          {
+            on: TODAY,
+            text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
+          },
+        ],
+      }));
+      try {
+        if (typeof window !== "undefined" && window.localStorage) {
+          const bdeKey = (action.bde || "").toLowerCase();
+          const stored = JSON.parse(
+            localStorage.getItem(`leadgen_bde_locked_followups_${bdeKey}`) ||
+              "[]",
+          );
+          const nextLocked = Array.isArray(stored) ? [...stored] : [];
+          if (!nextLocked.map(String).includes(leadIdStr)) {
+            nextLocked.push(leadIdStr);
+            localStorage.setItem(
+              `leadgen_bde_locked_followups_${bdeKey}`,
+              JSON.stringify(nextLocked),
+            );
+          }
+        }
+      } catch (_e) {}
+      return {
+        ...s,
+        leads: (state.leads || []).map((l) =>
+          String(l.id) === leadIdStr
+            ? {
+                ...l,
+                adminReminded: false,
                 followUpDone: true,
                 followUpDate: undefined,
               }
