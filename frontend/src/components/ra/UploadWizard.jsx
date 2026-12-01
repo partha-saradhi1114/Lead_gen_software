@@ -56,11 +56,11 @@ import {
   TEMPLATE_FIELDS,
   checkFile,
   isValidEmail,
-  isValidPhone,
   phoneDigits,
   rowsFromSheet,
   sampleSheet,
   summarize,
+  validateLeadPhone,
   validateRows,
 } from "@/lib/leadgen/validation";
 import { cn } from "@/lib/utils";
@@ -807,7 +807,8 @@ function ManualLeadForm({
   const { state, dispatch } = useLeadGen();
   const categoryOptions = [
     "Student/Corporate training",
-    "Health/Insurance",
+    "Health camp",
+    "Health insurance",
     "Corporate firm",
     "Others",
   ];
@@ -944,9 +945,9 @@ function ManualLeadForm({
   };
 
   const phoneDuplicate = useMemo(() => {
-    if (!formData.phone || formData.phone.trim().length < 7) return null;
-    const digits = phoneDigits(formData.phone);
-    return leads.find((l) => l.phone && phoneDigits(l.phone) === digits);
+    const clean = String(formData.phone ?? "").trim();
+    if (!/^\d{10}$/.test(clean)) return null;
+    return leads.find((l) => l.phone && phoneDigits(l.phone) === clean) ?? null;
   }, [formData.phone, leads]);
 
   const emailDuplicate = useMemo(() => {
@@ -987,9 +988,10 @@ function ManualLeadForm({
     }
     if (!formData.contact.trim()) errs.contact = "Contact Person is mandatory";
     if (!formData.country.trim()) errs.country = "Country is mandatory";
-    if (!formData.phone.trim()) errs.phone = "Phone Number is mandatory";
-    else if (!isValidPhone(formData.phone))
-      errs.phone = "Enter a valid phone number (e.g. 10-digit mobile)";
+    const phoneCheck = validateLeadPhone(formData.phone, leads, {
+      allowCountryCode: false,
+    });
+    if (!phoneCheck.valid) errs.phone = phoneCheck.error;
 
     if (formData.email.trim() && !isValidEmail(formData.email)) {
       errs.email =
@@ -1029,6 +1031,7 @@ function ManualLeadForm({
       contact: formData.contact.trim(),
       email: formData.email.trim() || "",
       phone: formData.phone.trim(),
+      countryCode: "+91",
       website: formData.website.trim() || undefined,
       country: formData.country.trim(),
       stateCity: formData.stateCity.trim() || undefined,
@@ -1386,34 +1389,109 @@ function ManualLeadForm({
                 Phone Number (Valid number){" "}
                 <span className="text-destructive">*</span>
               </Label>
-              <Input
-                id="phone-number"
-                placeholder="e.g. +91 98480 12345"
-                value={formData.phone}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setFormData({ ...formData, phone: val });
-                  if (val.trim() && !isValidPhone(val)) {
-                    setErrors((prev) => ({
-                      ...prev,
-                      phone:
-                        "Invalid phone number (enter a valid 10-digit mobile number)",
-                    }));
-                  } else {
-                    setErrors((prev) => {
-                      const { phone: _removed, ...rest } = prev;
-                      return rest;
+              <div className="flex items-stretch">
+                <span
+                  className="inline-flex items-center rounded-l-md border border-r-0 border-input bg-muted px-2.5 text-xs font-semibold text-muted-foreground select-none"
+                  title="Country code (+91)"
+                >
+                  +91
+                </span>
+                <Input
+                  id="phone-number"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="e.g. 9876543210"
+                  value={formData.phone}
+                  onKeyDown={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
+                    const allowedKeys = [
+                      "Backspace",
+                      "Delete",
+                      "Tab",
+                      "Escape",
+                      "Enter",
+                      "ArrowLeft",
+                      "ArrowRight",
+                      "ArrowUp",
+                      "ArrowDown",
+                      "Home",
+                      "End",
+                    ];
+                    if (allowedKeys.includes(e.key)) return;
+                    if (e.key === " ") {
+                      e.preventDefault();
+                      setErrors((prev) => ({
+                        ...prev,
+                        phone: "Spaces are not allowed in the phone number",
+                      }));
+                      return;
+                    }
+                    if (/[a-zA-Z]/.test(e.key)) {
+                      e.preventDefault();
+                      setErrors((prev) => ({
+                        ...prev,
+                        phone: "Letters are not allowed in the phone number",
+                      }));
+                      return;
+                    }
+                    if (!/^\d$/.test(e.key)) {
+                      e.preventDefault();
+                      setErrors((prev) => ({
+                        ...prev,
+                        phone:
+                          "Special characters are not allowed in the phone number",
+                      }));
+                      return;
+                    }
+                    const selectionLen =
+                      (e.currentTarget.selectionEnd ?? 0) -
+                      (e.currentTarget.selectionStart ?? 0);
+                    if (formData.phone.length - selectionLen >= 10) {
+                      e.preventDefault();
+                      setErrors((prev) => ({
+                        ...prev,
+                        phone: "Mobile number must be exactly 10 digits",
+                      }));
+                    }
+                  }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFormData({ ...formData, phone: val });
+                    if (!val) {
+                      setErrors((prev) => {
+                        const { phone: _removed, ...rest } = prev;
+                        return rest;
+                      });
+                      return;
+                    }
+                    const check = validateLeadPhone(val, leads, {
+                      allowCountryCode: false,
                     });
-                  }
-                }}
-                className={cn(errors.phone && "border-destructive")}
-              />
+                    if (!check.valid) {
+                      setErrors((prev) => ({ ...prev, phone: check.error }));
+                    } else {
+                      setErrors((prev) => {
+                        const { phone: _removed, ...rest } = prev;
+                        return rest;
+                      });
+                    }
+                  }}
+                  className={cn(
+                    "rounded-l-none",
+                    errors.phone && "border-destructive",
+                  )}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                10 digits starting with 6–9 · No spaces, letters, or special
+                characters
+              </p>
               {errors.phone && (
                 <p className="text-[11px] text-destructive font-medium">
                   {errors.phone}
                 </p>
               )}
-              {phoneDuplicate && (
+              {phoneDuplicate && !errors.phone && (
                 <div className="flex items-center gap-1 text-[11px] font-medium text-amber-600">
                   <AlertTriangle className="size-3.5 shrink-0" />
                   Warning: Phone exists in Lead #{phoneDuplicate.id} (

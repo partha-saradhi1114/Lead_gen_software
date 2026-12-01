@@ -31,8 +31,8 @@ export const TEMPLATE_FIELDS = [
     key: "phone",
     label: "Phone Number",
     required: true,
-    requirement: "Valid number",
-    example: "+91 98765 43210",
+    requirement: "10 digits (starts 6-9)",
+    example: "9876543210",
   },
   {
     key: "website",
@@ -201,13 +201,88 @@ export const phoneDigits = (p) =>
     .replace(/\D/g, "")
     .replace(/^(91|0)(?=\d{10}$)/, "");
 
-export const isValidPhone = (p) => {
-  const clean = String(p ?? "").trim();
-  if (!clean) return false;
-  if (/[a-zA-Z]/.test(clean)) return false;
-  const stripped = phoneDigits(clean);
-  return /^[6-9]\d{9}$/.test(stripped);
-};
+/**
+ * Validate a lead phone number against strict mobile format & duplicate rules:
+ * - Country code: +91 optional (when allowCountryCode is true, without spaces)
+ * - No spaces allowed
+ * - No letters allowed
+ * - No special characters allowed in the number field
+ * - Mobile number length: exactly 10 digits
+ * - First digit: 6, 7, 8, or 9
+ * - Duplicate check against existingLeads (optional)
+ */
+export function validateLeadPhone(
+  phone,
+  existingLeads = [],
+  { allowCountryCode = true, excludeId = null } = {},
+) {
+  const raw = String(phone ?? "");
+  if (!raw.trim()) {
+    return { valid: false, error: "Phone Number is mandatory" };
+  }
+  if (/\s/.test(raw)) {
+    return { valid: false, error: "Spaces are not allowed in the phone number" };
+  }
+  if (/[a-zA-Z]/.test(raw)) {
+    return {
+      valid: false,
+      error: "Letters are not allowed in the phone number",
+    };
+  }
+
+  let core = raw;
+  if (allowCountryCode && core.startsWith("+91")) {
+    core = core.slice(3);
+  }
+
+  if (/[^0-9]/.test(core)) {
+    return {
+      valid: false,
+      error: "Special characters are not allowed in the phone number",
+    };
+  }
+  if (core.length !== 10) {
+    return {
+      valid: false,
+      error: `Mobile number must be exactly 10 digits (currently ${core.length})`,
+      digits: core,
+    };
+  }
+  if (!/^[6-9]/.test(core)) {
+    return {
+      valid: false,
+      error: "Mobile number must start with 6, 7, 8, or 9",
+      digits: core,
+    };
+  }
+
+  if (Array.isArray(existingLeads) && existingLeads.length > 0) {
+    const dup = existingLeads.find(
+      (l) =>
+        l &&
+        (excludeId == null || String(l.id) !== String(excludeId)) &&
+        l.phone &&
+        phoneDigits(l.phone) === core,
+    );
+    if (dup) {
+      return {
+        valid: false,
+        duplicate: dup,
+        digits: core,
+        error: `Duplicate phone number: already exists in Lead #${dup.id}${dup.company ? ` (${dup.company})` : ""}`,
+      };
+    }
+  }
+
+  return {
+    valid: true,
+    digits: core,
+    formatted: `+91${core}`,
+  };
+}
+
+export const isValidPhone = (p) =>
+  validateLeadPhone(p, [], { allowCountryCode: true }).valid;
 
 export const isValidEmail = (e) =>
   /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/i.test(String(e ?? "").trim()) &&
@@ -357,8 +432,13 @@ export function validateRows(rows, existing, allowedCategories = null) {
       }
     }
 
-    if (v.phone && !isValidPhone(v.phone)) {
-      errors.push("Invalid phone number");
+    if (v.phone) {
+      const phoneCheck = validateLeadPhone(v.phone, [], {
+        allowCountryCode: true,
+      });
+      if (!phoneCheck.valid) {
+        errors.push(`Invalid phone number (${phoneCheck.error})`);
+      }
     }
 
     if (v.email && !isValidEmail(v.email)) {
@@ -431,7 +511,7 @@ export function sampleSheet() {
       "Healthcare & Pharma",
       "Dr. Anil Menon",
       "anil@sunshinehospital.in",
-      "+91 98480 11223",
+      "9848011223",
       "https://sunshinehospital.in",
       "India",
       "Telangana / Hyderabad",
@@ -444,7 +524,7 @@ export function sampleSheet() {
       "Healthcare & Pharma",
       "Ms. Kavitha Rao",
       "kavitha@medicoverdx.in",
-      "+91 90001 22334",
+      "9000122334",
       "https://medicoverdx.in",
       "India",
       "Karnataka / Bengaluru",
@@ -457,7 +537,7 @@ export function sampleSheet() {
       "Healthcare & Pharma",
       "Mr. Rajesh Kumar",
       "rajesh@abchospitals.com",
-      "+91 98765 43210",
+      "9876543210",
       "https://abchospitals.com",
       "India",
       "Telangana / Hyderabad",
@@ -470,7 +550,7 @@ export function sampleSheet() {
       "Students / Education",
       "Prof. Arvind Sharma",
       "arvind@edutechhub.org",
-      "+91 98490 22334",
+      "9849022334",
       "https://edutechhub.org",
       "India",
       "Telangana / Hyderabad",
@@ -483,7 +563,7 @@ export function sampleSheet() {
       "Healthcare & Pharma",
       "Dr. Pooja Shah",
       "pooja@smiledental", // invalid email
-      "+91 98490 33445",
+      "9849033445",
       "https://smiledental.in",
       "India",
       "Maharashtra / Pune",
@@ -509,7 +589,7 @@ export function sampleSheet() {
       "Healthcare & Pharma",
       "Ms. Ritu Agarwal",
       "ritu@greenfieldpharma.com",
-      "+91 97012 55667",
+      "9701255667",
       "",
       "", // missing country (Mandatory)
       "Gujarat / Ahmedabad",
@@ -522,7 +602,7 @@ export function sampleSheet() {
       "Healthcare & Pharma",
       "Ms. Kavitha Rao",
       "",
-      "+91 90001 99887",
+      "9000199887",
       "",
       "India",
       "Karnataka / Bengaluru",
@@ -535,7 +615,7 @@ export function sampleSheet() {
       "Students / Education",
       "Mr. Harsha Vardhan",
       "harsha@cityclinic.in",
-      "+91 93910 77889",
+      "9391077889",
       "",
       "India",
       "Andhra Pradesh / Vijayawada",
@@ -548,7 +628,7 @@ export function sampleSheet() {
       "Healthcare & Pharma",
       "Ms. Meera Nair",
       "meera@lifelinewellness.in",
-      "+91 98480 11223", // duplicate phone (same as row 1)
+      "9848011223", // duplicate phone (same as row 1)
       "https://lifelinewellness.in",
       "India",
       "Tamil Nadu / Chennai",
@@ -588,7 +668,7 @@ export function sampleSheet() {
       cat,
       `Mr./Ms. ${n}`.replace("Mr./Ms.", i % 2 ? "Ms." : "Mr."),
       `${first}@${company.toLowerCase().replace(/[^a-z0-9]/g, "")}.in`,
-      `+91 9${String(810000000 + i * 7919).slice(0, 4)} ${String(10000 + i * 313).slice(0, 5)}`,
+      `9${String(810000000 + i * 7919).slice(0, 4)}${String(10000 + i * 313).slice(0, 5)}`,
       `https://www.${company.toLowerCase().replace(/[^a-z0-9]/g, "")}.in`,
       "India",
       cities[i % cities.length] ?? "Pune",

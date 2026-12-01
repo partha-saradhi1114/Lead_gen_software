@@ -191,7 +191,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
     });
 
-    it("renders RA Upload (/ra/upload)", () => {
+    it("renders RA Upload (/ra/upload) and enforces strict phone validation in Manual Lead Entry", () => {
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/ra/upload"]}>
@@ -201,15 +201,34 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
 
-      const manualBtn = screen.getByRole("button", {
-        name: /Manual Single Lead Entry/i,
-      });
-      fireEvent.click(manualBtn);
+      fireEvent.click(screen.getByRole("button", { name: /Manual Single Lead Entry/i }));
 
-      expect(screen.getByText("Single Lead Entry Form")).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: /Auto-fill from File/i }),
-      ).toBeInTheDocument();
+      const categoryTrigger = screen.getByRole("combobox", { name: /Category/i });
+      fireEvent.click(categoryTrigger);
+      expect(screen.getByRole("option", { name: "Health camp" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "Health insurance" })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Health/Insurance" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("option", { name: "Health camp" }));
+
+      const phoneInput = screen.getByLabelText(/Phone Number/i);
+
+      fireEvent.change(phoneInput, { target: { value: "1234567890" } });
+      expect(screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i)).toBeInTheDocument();
+
+      fireEvent.change(phoneInput, { target: { value: "987654321" } });
+      expect(screen.getByText(/Mobile number must be exactly 10 digits/i)).toBeInTheDocument();
+
+      fireEvent.change(phoneInput, { target: { value: "98765abc10" } });
+      expect(screen.getByText(/Letters are not allowed in the phone number/i)).toBeInTheDocument();
+
+      fireEvent.change(phoneInput, { target: { value: "98765 43210" } });
+      expect(screen.getByText(/Spaces are not allowed in the phone number/i)).toBeInTheDocument();
+
+      fireEvent.change(phoneInput, { target: { value: "98765-43210" } });
+      expect(screen.getByText(/Special characters are not allowed in the phone number/i)).toBeInTheDocument();
+
+      fireEvent.change(phoneInput, { target: { value: "9876543210" } });
+      expect(screen.queryByText(/not allowed|exactly 10 digits|start with 6, 7, 8, or 9/i)).not.toBeInTheDocument();
     });
 
     it("renders RA Uploads history (/ra/uploads)", () => {
