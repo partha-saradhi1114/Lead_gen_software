@@ -478,7 +478,6 @@ export function bdeReducer(state, action) {
           done: false,
         },
         activity: [
-<<<<<<< HEAD
           ...(x.activity || []),
           {
             on: TODAY,
@@ -522,6 +521,28 @@ export function bdeReducer(state, action) {
               JSON.stringify(remindedLeads),
             );
           }
+
+          // Update any custom urgent notification for this lead so it is no longer red/urgent
+          const storedNotifs = JSON.parse(
+            localStorage.getItem("leadgen_custom_notifications") || "[]",
+          );
+          if (Array.isArray(storedNotifs) && storedNotifs.length > 0) {
+            const updatedNotifs = storedNotifs.map((n) =>
+              String(n.leadId) === leadIdStr || String(n.id) === `remind_${leadIdStr}`
+                ? {
+                    ...n,
+                    tone: "green",
+                    urgent: false,
+                    completed: true,
+                    title: `Completed: Follow up with ${n.company || "lead"}`,
+                  }
+                : n,
+            );
+            localStorage.setItem(
+              "leadgen_custom_notifications",
+              JSON.stringify(updatedNotifs),
+            );
+          }
         }
       } catch (_e) {}
 
@@ -531,9 +552,6 @@ export function bdeReducer(state, action) {
         followUp: { ...(x.followUp || {}), done: true, doneOn: TODAY },
         activity: [
           ...(x.activity || []),
-=======
-          ...x.activity,
->>>>>>> 4772c3d01f8895288987248c6f74d4e3c629da07
           {
             on: TODAY,
             text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
@@ -569,6 +587,17 @@ export function bdeReducer(state, action) {
                 followUpDate: undefined,
               }
             : l,
+        ),
+        notifications: (s.notifications || []).map((n) =>
+          String(n.leadId) === leadIdStr || String(n.id) === `remind_${leadIdStr}`
+            ? {
+                ...n,
+                tone: "green",
+                urgent: false,
+                completed: true,
+                title: `Completed: Follow up with ${n.company || "lead"}`,
+              }
+            : n,
         ),
       };
     }

@@ -10,11 +10,24 @@
       "location": "India",
       "source": "Manual Entry",
       "id": 4288,
-      "status": "pending",
+      "status": "approved",
       "uploadedBy": "vamshika",
       "uploaderName": "vamshika",
       "uploadedOn": "2026-11-18",
-      "batchId": "BT-261118-V-2"
+      "batchId": "BT-261118-V-2",
+      "reviewedOn": "2026-11-18",
+      "assignedTo": "Ravi Kumar",
+      "assignedName": "Ravi Kumar",
+      "assignedBdes": [
+        "Ravi Kumar"
+      ],
+      "assignedOn": "2026-12-01",
+      "unlockedBy": [
+        "Ravi Kumar"
+      ],
+      "stage": "interested",
+      "notes": "Client requested quotation",
+      "followUpDate": "2026-11-25"
     },
     {
       "company": "Arahinfotech",
@@ -26,11 +39,18 @@
       "location": "India",
       "source": "Manual Entry",
       "id": 4287,
-      "status": "pending",
+      "status": "approved",
       "uploadedBy": "vamshika",
       "uploaderName": "vamshika",
       "uploadedOn": "2026-11-18",
-      "batchId": "BT-261118-V-2"
+      "batchId": "BT-261118-V-2",
+      "reviewedOn": "2026-11-18",
+      "assignedTo": "Ravi Kumar",
+      "assignedName": "Ravi Kumar",
+      "assignedBdes": [
+        "Ravi Kumar"
+      ],
+      "assignedOn": "2026-12-01"
     },
     {
       "company": "Arahinfotech",
@@ -42,11 +62,13 @@
       "location": "India",
       "source": "Manual Entry",
       "id": 4286,
-      "status": "pending",
+      "status": "rejected",
       "uploadedBy": "Ramesh",
       "uploaderName": "Ramesh",
       "uploadedOn": "2026-11-18",
-      "batchId": "BT-261118-R-2"
+      "batchId": "BT-261118-R-2",
+      "rejectionReason": "Invalid phone number format",
+      "reviewedOn": "2026-11-18"
     },
     {
       "company": "Arahinfotech",
@@ -72512,8 +72534,8 @@
   "bdes": [
     {
       "name": "Ravi Kumar",
-      "allocated": 500,
-      "used": 420,
+      "allocated": 600,
+      "used": 421,
       "connected": 152,
       "interested": 98
     },
@@ -72621,11 +72643,18 @@
       "used": 2,
       "connected": 0,
       "interested": 0
+    },
+    {
+      "name": "Suresh Reddy",
+      "allocated": 500,
+      "used": 0,
+      "connected": 0,
+      "interested": 0
     }
   ],
   "credits": {
-    "allocated": 3500,
-    "used": 1344
+    "allocated": 4100,
+    "used": 1345
   },
   "team": [
     {
@@ -72813,6 +72842,19 @@
       "department": "Market Research",
       "status": "Active",
       "credits": 0,
+      "creditsUsed": 0,
+      "active": true
+    },
+    {
+      "id": "1796108724923",
+      "name": "Suresh Reddy",
+      "email": "suresh.r@leadgen.pro",
+      "phone": "+91 99887 76655",
+      "role": "BDE",
+      "category": "Student/Corporate training",
+      "department": "Business Development",
+      "status": "Active",
+      "credits": 500,
       "creditsUsed": 0,
       "active": true
     }
@@ -78334,11 +78376,113 @@
           "text": "Contact unlocked (1 credit)"
         }
       ]
+    },
+    {
+      "leadId": 4288,
+      "bde": "Ravi Kumar",
+      "assignedOn": "2026-12-01",
+      "stage": "interested",
+      "unlocked": true,
+      "followUp": {
+        "on": "2026-11-25",
+        "note": "Client requested quotation",
+        "done": false
+      },
+      "activity": [
+        {
+          "on": "2026-12-01",
+          "text": "Lead assigned by Master Admin to Ravi Kumar"
+        },
+        {
+          "on": "2026-11-18",
+          "time": "12:35 PM",
+          "timestamp": "2026-12-01T07:05:24.858Z",
+          "text": "Contact unlocked (1 credit)"
+        }
+      ]
+    },
+    {
+      "leadId": 4287,
+      "bde": "Ravi Kumar",
+      "assignedOn": "2026-12-01",
+      "stage": "New",
+      "unlocked": false,
+      "followUp": null,
+      "activity": [
+        {
+          "on": "2026-12-01",
+          "text": "Lead assigned by Master Admin to Ravi Kumar"
+        }
+      ]
+    },
+    {
+      "leadId": "6b0d3b33824c9f248939d8eb",
+      "bde": "giri",
+      "assignedOn": "2026-12-01",
+      "stage": "New",
+      "unlocked": false,
+      "followUp": null,
+      "activity": [
+        {
+          "on": "2026-12-01",
+          "text": "Lead assigned by Master Admin to giri"
+        }
+      ]
+    },
+    {
+      "leadId": "6b0d3b33824c9f248939d8e6",
+      "bde": "giri",
+      "assignedOn": "2026-12-01",
+      "stage": "New",
+      "unlocked": false,
+      "followUp": null,
+      "activity": [
+        {
+          "on": "2026-12-01",
+          "text": "Lead assigned by Master Admin to giri"
+        }
+      ]
+    },
+    {
+      "leadId": "6b0d3b33824c9f248939d8e7",
+      "bde": "giri",
+      "assignedOn": "2026-12-01",
+      "stage": "New",
+      "unlocked": false,
+      "followUp": null,
+      "activity": [
+        {
+          "on": "2026-12-01",
+          "text": "Lead assigned by Master Admin to giri"
+        }
+      ]
     }
   ],
   "dateRange": "Last 30 Days",
   "nextId": 4289,
   "creditLog": [
+    {
+      "on": "2026-12-01",
+      "bde": "Ravi Kumar",
+      "kind": "Requested",
+      "amount": 200,
+      "note": "High-volume hospital campaign"
+    },
+    {
+      "on": "2026-11-18",
+      "bde": "Ravi Kumar",
+      "kind": "Used",
+      "amount": 1,
+      "leadId": 4288,
+      "note": "Unlocked Arahinfotech"
+    },
+    {
+      "on": "2026-12-01",
+      "bde": "Ravi Kumar",
+      "kind": "Allocation",
+      "amount": 100,
+      "note": "Master Admin allocated 100 credits"
+    },
     {
       "on": "2026-11-18",
       "bde": "gouri",
@@ -78540,6 +78684,14 @@
     }
   ],
   "creditRequests": [
+    {
+      "id": 1796108724910,
+      "bde": "Ravi Kumar",
+      "amount": 200,
+      "reason": "High-volume hospital campaign",
+      "status": "pending",
+      "requestedOn": "2026-12-01"
+    },
     {
       "id": 1795690934520,
       "bde": "madhu",
