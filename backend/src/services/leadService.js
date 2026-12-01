@@ -475,53 +475,103 @@ export const leadService = {
   },
 
   async unlockLead(leadId, bdeName) {
-    const storeLead = leadStore.unlockLead(leadId, bdeName);
-
-    if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
-      try {
-        const lead = await Lead.findById(leadId);
-        const user = await User.findOne({ name: bdeName, role: "bde" });
-        if (lead && user && user.credits >= 1) {
-          user.credits -= 1;
-          user.creditsUsed += 1;
-          await user.save();
-
-          if (!lead.unlockedBy.includes(user._id)) {
-            lead.unlockedBy.push(user._id);
-            await lead.save();
-          }
-
-          await CreditTransaction.create({
-            bdeId: user._id,
-            bdeName: user.name,
-            amount: -1,
-            type: "unlock",
-            balanceAfter: user.credits,
-            leadId: lead._id,
-            leadCompany: lead.company,
-            description: `Unlocked lead ${lead.company} (-1 credit)`,
-          });
-        }
-      } catch (err) {
-        console.warn("[leadService.unlockLead] Mongo error:", err.message);
+    let storeLead = null;
+    try {
+      storeLead = leadStore.unlockLead(leadId, bdeName);
+    } catch (err) {
+      if (err.message !== "Lead not found") {
+        throw Object.assign(err, { statusCode: 400 });
       }
     }
 
-    return storeLead;
+    let mongoLead = null;
+    if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
+      const lead = await Lead.findById(leadId);
+      const escapedBde = String(bdeName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const user = await User.findOne({
+        name: new RegExp(`^${escapedBde}$`, "i"),
+        role: "bde",
+      });
+
+      if (lead) {
+        if (user) {
+          lead.unlockedBy = lead.unlockedBy || [];
+          const userIdStr = user._id.toString();
+          const alreadyUnlocked = lead.unlockedBy.some(
+            (u) => (u._id ? u._id.toString() : u.toString()) === userIdStr
+          );
+
+          if (!alreadyUnlocked) {
+            if ((user.credits || 0) < 1) {
+              throw Object.assign(new Error("Insufficient credits to unlock contact."), {
+                statusCode: 400,
+              });
+            }
+            user.credits -= 1;
+            user.creditsUsed = (user.creditsUsed || 0) + 1;
+            await user.save();
+
+            lead.unlockedBy.push(user._id);
+            await lead.save();
+
+            await CreditTransaction.create({
+              bdeId: user._id,
+              bdeName: user.name,
+              amount: -1,
+              type: "unlock",
+              balanceAfter: user.credits,
+              leadId: lead._id,
+              leadCompany: lead.company,
+              description: `Unlocked lead ${lead.company} (-1 credit)`,
+            });
+          }
+        }
+        const populated = await Lead.findById(leadId).populate("unlockedBy", "name email");
+        mongoLead = mapLead(populated || lead);
+      }
+    }
+
+    if (!storeLead && !mongoLead) {
+      throw Object.assign(new Error("Lead not found"), { statusCode: 404 });
+    }
+
+    return storeLead || mongoLead;
   },
 
   async updateLead(leadId, updates) {
-    const storeLead = leadStore.updateLead(leadId, updates);
-
-    if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
-      try {
-        await Lead.findByIdAndUpdate(leadId, { $set: updates }, { new: true });
-      } catch (err) {
-        console.warn("[leadService.updateLead] Mongo error:", err.message);
+    let storeLead = null;
+    try {
+      storeLead = leadStore.updateLead(leadId, updates);
+    } catch (err) {
+      if (err.message !== "Lead not found") {
+        throw err;
       }
     }
 
-    return storeLead;
+    const cleanUpdates = {};
+    for (const [k, v] of Object.entries(updates || {})) {
+      if (v !== undefined && k !== "_id" && k !== "id") {
+        cleanUpdates[k] = v;
+      }
+    }
+
+    let mongoLead = null;
+    if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
+      const updated = await Lead.findByIdAndUpdate(
+        leadId,
+        { $set: cleanUpdates },
+        { new: true }
+      ).populate("unlockedBy", "name email");
+      if (updated) {
+        mongoLead = mapLead(updated);
+      }
+    }
+
+    if (!storeLead && !mongoLead) {
+      throw Object.assign(new Error("Lead not found"), { statusCode: 404 });
+    }
+
+    return storeLead || mongoLead;
   },
 
   async requestCredits(bdeName, amount, reason) {

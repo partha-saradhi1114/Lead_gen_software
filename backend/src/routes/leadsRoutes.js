@@ -160,7 +160,7 @@ leadsRouter.post("/:id/unlock", async (req, res) => {
     const result = await leadService.unlockLead(req.params.id, bde);
     res.json({ message: "Lead unlocked successfully", lead: result });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Failed to unlock lead" });
+    res.status(err.statusCode || 500).json({ error: err.message || "Failed to unlock lead" });
   }
 });
 
@@ -170,6 +170,6 @@ leadsRouter.patch("/:id", async (req, res) => {
     const result = await leadService.updateLead(req.params.id, req.body);
     res.json({ message: "Lead updated successfully", lead: result });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Failed to update lead" });
+    res.status(err.statusCode || 500).json({ error: err.message || "Failed to update lead" });
   }
 });
