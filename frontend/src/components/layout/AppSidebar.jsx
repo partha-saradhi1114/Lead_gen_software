@@ -30,6 +30,7 @@ const ROLE_FOOT = {
   bde: "BDE Workspace",
 };
 import { CURRENT_RA } from "@/lib/leadgen/data";
+import { isMasterAdmin, isSupportAdmin } from "@/lib/leadgen/roles";
 
 export function AppSidebar() {
   const location = useLocation();
@@ -83,7 +84,12 @@ export function AppSidebar() {
   const bdeUnreadCount = bdeNotifs.filter((n) => !readIds.has(String(n.id))).length;
   const adminNotifs =
     role === "admin" ? getNotificationsForUser("admin", "Sriram") : [];
-  const adminUnreadCount = adminNotifs.filter((n) => !readIds.has(String(n.id))).length;
+  const pendingDownloads = isMasterAdmin(storedUser)
+    ? (state.downloadRequests || []).filter((r) => r.status === "pending").length
+    : 0;
+  const adminUnreadCount =
+    adminNotifs.filter((n) => !readIds.has(String(n.id))).length +
+    pendingDownloads;
   const activeUrl = findNavItem(pathname)?.url;
   const raRejected = ra
     ? state.leads.filter(
@@ -171,7 +177,10 @@ export function AppSidebar() {
               "Lead Generation Software"}
           </div>
           <div className="mt-0.5 text-[11px] text-sidebar-muted">
-            v1.0 · {ROLE_FOOT[role]}
+            v1.0 ·{" "}
+            {role === "admin" && isSupportAdmin(storedUser)
+              ? "Support Admin Console"
+              : ROLE_FOOT[role]}
           </div>
         </div>
       </SidebarFooter>

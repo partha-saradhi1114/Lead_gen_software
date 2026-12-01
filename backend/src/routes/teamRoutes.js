@@ -1,7 +1,22 @@
 import { Router } from "express";
+import jwt from "jsonwebtoken";
 import { leadService } from "../services/leadService.js";
 
 export const teamRouter = Router();
+
+function getJwtRole(req) {
+  const auth = req.headers.authorization;
+  if (!auth || !auth.startsWith("Bearer ")) return null;
+  try {
+    const decoded = jwt.verify(
+      auth.split(" ")[1],
+      process.env.JWT_SECRET || "leadgen_pro_jwt_secret_key_change_me",
+    );
+    return decoded?.role || null;
+  } catch {
+    return null;
+  }
+}
 
 teamRouter.get("/", async (_req, res) => {
   try {
@@ -17,6 +32,15 @@ teamRouter.post("/", async (req, res) => {
     const { name, email, role, phone, password, department, category, status } = req.body;
     if (!name || !email || !role) {
       return res.status(400).json({ error: "name, email, and role are required" });
+    }
+
+    const callerRole = getJwtRole(req);
+    const targetIsAdmin =
+      role.toLowerCase().includes("support") || role.toLowerCase().includes("admin");
+    if (targetIsAdmin && callerRole && callerRole !== "admin") {
+      return res.status(403).json({
+        error: "Only Master Admin can create Support Admin accounts.",
+      });
     }
 
     // Validate email format

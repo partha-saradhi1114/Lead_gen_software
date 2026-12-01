@@ -10,12 +10,14 @@ import {
 } from "@/components/dashboard/PerformanceTable";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { getMemberCategory } from "@/lib/leadgen/data";
+import { isMasterAdmin } from "@/lib/leadgen/roles";
 import { cn } from "@/lib/utils";
 
 export default function TeamPage() {
   const { state } = useLeadGen();
   const [open, setOpen] = useState(false);
   const [roleTab, setRoleTab] = useState("bde");
+  const masterAdmin = isMasterAdmin();
 
   const bdeTeam = useMemo(
     () =>
@@ -25,32 +27,59 @@ export default function TeamPage() {
     [state.team],
   );
 
-  const raTeam = useMemo(
+  const supportAdminTeam = useMemo(
     () =>
-      (state.team || []).filter(
-        (m) =>
-          (m.role || "").toLowerCase().includes("research") ||
-          (m.role || "").trim().toUpperCase() === "RA" ||
-          (m.role || "").trim().toUpperCase() !== "BDE",
+      (state.team || []).filter((m) =>
+        (m.role || "").toLowerCase().includes("support"),
       ),
     [state.team],
   );
 
-  const displayedTeam = roleTab === "bde" ? bdeTeam : raTeam;
+  const raTeam = useMemo(
+    () =>
+      (state.team || []).filter((m) => {
+        const lower = (m.role || "").toLowerCase();
+        return (
+          lower !== "bde" &&
+          !lower.includes("admin") &&
+          !lower.includes("support")
+        );
+      }),
+    [state.team],
+  );
+
+  const displayedTeam =
+    roleTab === "bde"
+      ? bdeTeam
+      : roleTab === "support_admin"
+        ? supportAdminTeam
+        : raTeam;
 
   const nameCol = { key: "n", header: "Name", render: (m) => <PersonCell name={m.name} /> };
   const roleCol = {
     key: "r",
     header: "Role",
-    render: (m) => (
-      <span
-        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-          m.role === "BDE"
-            ? "bg-tint-violet text-tint-violet-foreground"
-            : "bg-tint-blue text-tint-blue-foreground"
-        }`}
-      >
-        {m.role}
+    render: (m) => {
+      const lower = (m.role || "").toLowerCase();
+      const tone =
+        m.role === "BDE"
+          ? "bg-tint-violet text-tint-violet-foreground"
+          : lower.includes("support")
+            ? "bg-tint-amber text-tint-amber-foreground"
+            : "bg-tint-blue text-tint-blue-foreground";
+      return (
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>
+          {m.role}
+        </span>
+      );
+    },
+  };
+  const scopeCol = {
+    key: "scope",
+    header: "Permissions",
+    render: () => (
+      <span className="inline-flex items-center rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+        RA + BDE Admin · Download requires Master approval
       </span>
     ),
   };
@@ -86,9 +115,10 @@ export default function TeamPage() {
     },
   };
 
-  // BDE tab: show Category column; RA tab: no Category column
+  // BDE tab: show Category column; RA tab: no Category column; Support Admin tab: Permissions scope
   const bdeColumns = [nameCol, roleCol, categoryCol, emailCol, phoneCol, statusCol];
   const raColumns = [nameCol, roleCol, emailCol, phoneCol, statusCol];
+  const supportAdminColumns = [nameCol, roleCol, scopeCol, emailCol, phoneCol, statusCol];
 
   return (
     <Panel className="h-full">
@@ -102,7 +132,9 @@ export default function TeamPage() {
           subtitle={
             roleTab === "bde"
               ? "Business Development Executives (BDE)"
-              : "Research Analysts (RA)"
+              : roleTab === "support_admin"
+                ? "Support Admins (RA + BDE Operations · Download approval required)"
+                : "Research Analysts (RA)"
           }
           icon={
             <div className="flex size-8 items-center justify-center rounded-lg bg-tint-green text-tint-green-foreground">
@@ -126,6 +158,15 @@ export default function TeamPage() {
                 >
                   Research Analyst
                 </TabsTrigger>
+                {(masterAdmin || supportAdminTeam.length > 0) && (
+                  <TabsTrigger
+                    value="support_admin"
+                    onClick={() => setRoleTab("support_admin")}
+                    className="px-3 text-xs"
+                  >
+                    Support Admin
+                  </TabsTrigger>
+                )}
               </TabsList>
               <Button size="sm" onClick={() => setOpen(true)} className="gap-1.5">
                 <UserPlus className="size-4" /> Add Team Member
@@ -147,14 +188,35 @@ export default function TeamPage() {
             columns={raColumns}
           />
         </TabsContent>
+        {(masterAdmin || supportAdminTeam.length > 0) && (
+          <TabsContent value="support_admin" className="mt-0 flex-1">
+            <PerformanceTable
+              rows={supportAdminTeam}
+              rowKey={(m) => m.email}
+              columns={supportAdminColumns}
+            />
+          </TabsContent>
+        )}
       </Tabs>
       <div className="h-2" />
       <AddMemberDialog
         open={open}
         onOpenChange={setOpen}
-        defaultRole={roleTab === "ra" ? "Research Analyst" : "BDE"}
+        defaultRole={
+          roleTab === "ra"
+            ? "Research Analyst"
+            : roleTab === "support_admin" && masterAdmin
+              ? "Support Admin"
+              : "BDE"
+        }
         onMemberAdded={(newRole) => {
-          setRoleTab(newRole === "Research Analyst" ? "ra" : "bde");
+          setRoleTab(
+            newRole === "Research Analyst"
+              ? "ra"
+              : newRole === "Support Admin"
+                ? "support_admin"
+                : "bde",
+          );
         }}
       />
     </Panel>

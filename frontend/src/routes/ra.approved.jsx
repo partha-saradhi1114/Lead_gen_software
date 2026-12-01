@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { useRaData } from "@/components/ra/useRaData";
 import { INDUSTRIES, LEAD_SOURCES, fmt, formatDate } from "@/lib/leadgen/data";
 import { exportRows } from "@/lib/leadgen/excel";
+import {
+  ExportApprovalDialog,
+  useExportPermission,
+} from "@/components/common/ExportApprovalDialog";
 
 export default function ApprovedLeads() {
   const { leads, batches } = useRaData();
@@ -16,6 +20,12 @@ export default function ApprovedLeads() {
   const [source, setSource] = useState("all");
   const [batch, setBatch] = useState("all");
   const [exporting, setExporting] = useState(false);
+  const {
+    isSupportAdmin: supportAdmin,
+    approvedRequest,
+    guardExport,
+    dialogProps,
+  } = useExportPermission("RA Approved Leads");
   const approved = useMemo(
     () => leads.filter((l) => l.status === "approved"),
     [leads],
@@ -42,30 +52,42 @@ export default function ApprovedLeads() {
   const doExport = async () => {
     if (rows.length === 0)
       return void toast.error("Nothing to export with the current filters");
-    setExporting(true);
-    try {
-      await exportRows(
-        `approved_leads_${new Date().toISOString().slice(0, 10)}.xlsx`,
-        "Approved Leads",
-        rows.map((l) => ({
-          Company: l.company,
-          "Contact Person": l.contact,
-          Designation: l.designation ?? "",
-          Industry: l.industry ?? "",
-          Location: l.location ?? "",
-          Phone: l.phone,
-          Email: l.email,
-          Source: l.source,
-          "Batch ID": l.batchId ?? "",
-          "Approval Date": l.reviewedOn ? formatDate(l.reviewedOn) : "",
-        })),
-      );
-      toast.success(`Exported ${fmt(rows.length)} approved leads`);
-    } catch {
-      toast.error("Export failed. Please try again.");
-    } finally {
-      setExporting(false);
-    }
+    await guardExport({
+      recordCount: rows.length,
+      filterSummary: [
+        industry !== "all" ? `Industry: ${industry}` : "",
+        source !== "all" ? `Source: ${source}` : "",
+        batch !== "all" ? `Batch: ${batch}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      onApprovedExport: async () => {
+        setExporting(true);
+        try {
+          await exportRows(
+            `approved_leads_${new Date().toISOString().slice(0, 10)}.xlsx`,
+            "Approved Leads",
+            rows.map((l) => ({
+              Company: l.company,
+              "Contact Person": l.contact,
+              Designation: l.designation ?? "",
+              Industry: l.industry ?? "",
+              Location: l.location ?? "",
+              Phone: l.phone,
+              Email: l.email,
+              Source: l.source,
+              "Batch ID": l.batchId ?? "",
+              "Approval Date": l.reviewedOn ? formatDate(l.reviewedOn) : "",
+            })),
+          );
+          toast.success(`Exported ${fmt(rows.length)} approved leads`);
+        } catch {
+          toast.error("Export failed. Please try again.");
+        } finally {
+          setExporting(false);
+        }
+      },
+    });
   };
 
   return (
@@ -81,7 +103,11 @@ export default function ApprovedLeads() {
             disabled={exporting}
           >
             {exporting ? <Loader2 className="animate-spin" /> : <Download />}{" "}
-            Export
+            {supportAdmin && !approvedRequest
+              ? "Request Export"
+              : supportAdmin && approvedRequest
+                ? "Download (1-Time)"
+                : "Export"}
           </Button>
         }
       />
@@ -165,6 +191,7 @@ export default function ApprovedLeads() {
           },
         ]}
       />
+      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }
