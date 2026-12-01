@@ -45,18 +45,26 @@ export default function MyUploads() {
     forceRaGate: true,
   });
 
+  const displayFileName = (b) => {
+    if (b.fileName && b.fileName !== "Single Lead Manual Entry") {
+      return b.fileName;
+    }
+    const firstLead = leads.find((l) => l.batchId === b.id);
+    return firstLead?.company || b.fileName || "—";
+  };
+
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return batches.filter(
       (b) =>
         (!s ||
           (b.id || "").toLowerCase().includes(s) ||
-          (b.fileName || "").toLowerCase().includes(s)) &&
+          displayFileName(b).toLowerCase().includes(s)) &&
         (status === "all" || b.status === status) &&
         (!from || b.uploadedOn >= from) &&
         (!to || b.uploadedOn <= to),
     );
-  }, [batches, q, status, from, to]);
+  }, [batches, leads, q, status, from, to]);
 
   const exportableLeads = useMemo(() => {
     if (!q && status === "all" && !from && !to) return leads;
@@ -212,17 +220,20 @@ export default function MyUploads() {
         }
         columns={[
           {
-            key: "id",
-            header: "Batch ID",
-            render: (b) => (
-              <span className="whitespace-nowrap font-semibold">{b.id}</span>
+            key: "sno",
+            header: "S.No",
+            render: (_b, idx) => (
+              <span className="whitespace-nowrap font-semibold">{idx + 1}</span>
             ),
           },
           {
             key: "f",
             header: "File Name",
             className: "max-w-40 truncate",
-            render: (b) => <span title={b.fileName}>{b.fileName}</span>,
+            render: (b) => {
+              const name = displayFileName(b);
+              return <span title={name}>{name}</span>;
+            },
           },
           {
             key: "d",
@@ -238,12 +249,6 @@ export default function MyUploads() {
             header: "Total",
             align: "right",
             render: (b) => fmt(b.totalRecords),
-          },
-          {
-            key: "v",
-            header: "Valid",
-            align: "right",
-            render: (b) => fmt(b.validRecords),
           },
           {
             key: "p",
@@ -308,7 +313,7 @@ export default function MyUploads() {
                   {open.id} <BatchStatusBadge status={open.status} />
                 </DialogTitle>
                 <DialogDescription>
-                  {open.fileName} · uploaded {formatDate(open.uploadedOn)}
+                  {displayFileName(open)} · uploaded {formatDate(open.uploadedOn)}
                 </DialogDescription>
               </DialogHeader>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">

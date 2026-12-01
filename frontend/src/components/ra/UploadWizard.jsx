@@ -815,7 +815,8 @@ function ManualLeadForm({
   const [formData, setFormData] = useState({
     company: "",
     category: "Student/Corporate training",
-    contact: "",
+    firstName: "",
+    lastName: "",
     email: "",
     phone: "",
     website: "",
@@ -906,18 +907,25 @@ function ManualLeadForm({
         }
       }
 
+      const contactParts = String(first.contact || "").trim().split(/\s+/).filter(Boolean);
+      const parsedFirst = String(first.firstName || contactParts[0] || "").trim();
+      const parsedLast = String(
+        first.lastName || (contactParts.length > 1 ? contactParts.slice(1).join(" ") : ""),
+      ).trim();
+
       setFormData((prev) => ({
         ...prev,
-        company: String(first.company || "").trim() || prev.company,
+        company: capitalizeStart(first.company) || prev.company,
         category: cat,
-        contact: String(first.contact || "").trim() || prev.contact,
+        firstName: capitalizeStart(parsedFirst) || prev.firstName,
+        lastName: capitalizeStart(parsedLast) || prev.lastName,
         email: String(first.email || "").trim() || prev.email,
         phone: String(first.phone || "").trim() || prev.phone,
         website: String(first.website || "").trim() || prev.website,
-        country: String(first.country || "").trim() || prev.country || "India",
-        stateCity: String(first.stateCity || "").trim() || prev.stateCity,
+        country: capitalizeStart(first.country) || prev.country || "India",
+        stateCity: capitalizeStart(first.stateCity) || prev.stateCity,
         companyAddress:
-          String(first.companyAddress || "").trim() || prev.companyAddress,
+          capitalizeStart(first.companyAddress) || prev.companyAddress,
         linkedin: String(first.linkedin || "").trim() || prev.linkedin,
         description:
           String(first.description || "").trim() || prev.description,
@@ -958,11 +966,33 @@ function ManualLeadForm({
     );
   }, [formData.email, leads]);
 
+  const capitalizeStart = (raw) => {
+    const cleaned = String(raw || "").replace(/^\s+/, "");
+    return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : "";
+  };
+
+  const handleCapitalizedChange = (field, label) => (e) => {
+    const val = capitalizeStart(e.target.value);
+    setFormData((prev) => ({ ...prev, [field]: val }));
+    if (val.trim() && !/^[A-Z]/.test(val.trim())) {
+      setErrors((prev) => ({
+        ...prev,
+        [field]: `${label} must start with a capital letter`,
+      }));
+    } else {
+      setErrors((prev) => {
+        const { [field]: _removed, ...rest } = prev;
+        return rest;
+      });
+    }
+  };
+
   const resetForm = () => {
     setFormData({
       company: "",
       category: "Student/Corporate training",
-      contact: "",
+      firstName: "",
+      lastName: "",
       email: "",
       phone: "",
       website: "",
@@ -981,19 +1011,40 @@ function ManualLeadForm({
 
   const validate = () => {
     const errs = {};
-    if (!formData.company.trim()) errs.company = "Company Name is mandatory";
+    const requiredCapFields = [
+      ["company", "Company Name"],
+      ["firstName", "First Name"],
+      ["lastName", "Last Name"],
+      ["country", "Country"],
+    ];
+    for (const [field, label] of requiredCapFields) {
+      const val = formData[field].trim();
+      if (!val) errs[field] = `${label} is mandatory`;
+      else if (!/^[A-Z]/.test(val)) {
+        errs[field] = `${label} must start with a capital letter`;
+      }
+    }
+    const optionalCapFields = [
+      ["stateCity", "State / City"],
+      ["companyAddress", "Company Address"],
+    ];
+    for (const [field, label] of optionalCapFields) {
+      const val = formData[field].trim();
+      if (val && !/^[A-Z]/.test(val)) {
+        errs[field] = `${label} must start with a capital letter`;
+      }
+    }
     if (!formData.category.trim()) errs.category = "Category is mandatory";
     if (formData.category === "Others" && !customCategory.trim()) {
       errs.customCategory = "Please enter a custom category name";
     }
-    if (!formData.contact.trim()) errs.contact = "Contact Person is mandatory";
-    if (!formData.country.trim()) errs.country = "Country is mandatory";
-    const phoneCheck = validateLeadPhone(formData.phone, leads, {
-      allowCountryCode: false,
-    });
-    if (!phoneCheck.valid) errs.phone = phoneCheck.error;
+    if (!formData.phone.trim()) errs.phone = "Phone Number is mandatory";
+    else if (!isValidPhone(formData.phone))
+      errs.phone = "Enter a valid phone number (e.g. 10-digit mobile)";
 
-    if (formData.email.trim() && !isValidEmail(formData.email)) {
+    if (!formData.email.trim()) {
+      errs.email = "Business Email is mandatory";
+    } else if (!isValidEmail(formData.email)) {
       errs.email =
         "Enter a valid business email format (e.g. name@company.com)";
     }
@@ -1028,7 +1079,9 @@ function ManualLeadForm({
     const leadRecord = {
       company: formData.company.trim(),
       category: resolvedCategory,
-      contact: formData.contact.trim(),
+      contact: `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim(),
+      firstName: formData.firstName.trim(),
+      lastName: formData.lastName.trim(),
       email: formData.email.trim() || "",
       phone: formData.phone.trim(),
       countryCode: "+91",
@@ -1043,11 +1096,13 @@ function ManualLeadForm({
       notes: formData.description.trim() || undefined,
     };
 
+    const batchFileName = autoFilledFile?.name || formData.company.trim();
+
     dispatch({
       type: "submitBatch",
       batch: {
         id: batchId,
-        fileName: "Single Lead Manual Entry",
+        fileName: batchFileName,
         category: resolvedCategory,
         uploadedOn: currentDate(),
         researcher: currentRa,
@@ -1063,7 +1118,7 @@ function ManualLeadForm({
       .uploadBatch(
         {
           id: batchId,
-          fileName: "Single Lead Manual Entry",
+          fileName: batchFileName,
           category: resolvedCategory,
           uploadedBy: currentRa,
           uploadedOn: currentDate(),
@@ -1219,11 +1274,9 @@ function ManualLeadForm({
               </Label>
               <Input
                 id="company-name"
-                placeholder="e.g. Apollo Hospitals Ltd"
+                placeholder="e.g. Uplife India Pvt. Ltd"
                 value={formData.company}
-                onChange={(e) =>
-                  setFormData({ ...formData, company: e.target.value })
-                }
+                onChange={handleCapitalizedChange("company", "Company Name")}
                 className={cn(errors.company && "border-destructive")}
               />
               {errors.company && (
@@ -1313,9 +1366,7 @@ function ManualLeadForm({
                 id="country"
                 placeholder="e.g. India"
                 value={formData.country}
-                onChange={(e) =>
-                  setFormData({ ...formData, country: e.target.value })
-                }
+                onChange={handleCapitalizedChange("country", "Country")}
                 className={cn(errors.country && "border-destructive")}
               />
               {errors.country && (
@@ -1334,10 +1385,14 @@ function ManualLeadForm({
                 id="state-city"
                 placeholder="e.g. Telangana / Hyderabad"
                 value={formData.stateCity}
-                onChange={(e) =>
-                  setFormData({ ...formData, stateCity: e.target.value })
-                }
+                onChange={handleCapitalizedChange("stateCity", "State / City")}
+                className={cn(errors.stateCity && "border-destructive")}
               />
+              {errors.stateCity && (
+                <p className="text-[11px] text-destructive font-medium">
+                  {errors.stateCity}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">
@@ -1349,10 +1404,17 @@ function ManualLeadForm({
                 id="company-address"
                 placeholder="e.g. Road No 2, Banjara Hills, Hyderabad"
                 value={formData.companyAddress}
-                onChange={(e) =>
-                  setFormData({ ...formData, companyAddress: e.target.value })
-                }
+                onChange={handleCapitalizedChange(
+                  "companyAddress",
+                  "Company Address",
+                )}
+                className={cn(errors.companyAddress && "border-destructive")}
               />
+              {errors.companyAddress && (
+                <p className="text-[11px] text-destructive font-medium">
+                  {errors.companyAddress}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -1363,23 +1425,39 @@ function ManualLeadForm({
             <User className="size-4 text-primary" />
             Contact Person Information
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
-              <Label htmlFor="contact-person" className="text-xs font-semibold">
-                Contact Person <span className="text-destructive">*</span>
+              <Label htmlFor="first-name" className="text-xs font-semibold">
+                First Name <span className="text-destructive">*</span>
               </Label>
               <Input
-                id="contact-person"
-                placeholder="e.g. Dr. K. Hari Prasad"
-                value={formData.contact}
-                onChange={(e) =>
-                  setFormData({ ...formData, contact: e.target.value })
-                }
-                className={cn(errors.contact && "border-destructive")}
+                id="first-name"
+                placeholder="e.g. Hari"
+                value={formData.firstName}
+                onChange={handleCapitalizedChange("firstName", "First Name")}
+                className={cn(errors.firstName && "border-destructive")}
               />
-              {errors.contact && (
+              {errors.firstName && (
                 <p className="text-[11px] text-destructive font-medium">
-                  {errors.contact}
+                  {errors.firstName}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="last-name" className="text-xs font-semibold">
+                Last Name <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="last-name"
+                placeholder="e.g. Prasad"
+                value={formData.lastName}
+                onChange={handleCapitalizedChange("lastName", "Last Name")}
+                className={cn(errors.lastName && "border-destructive")}
+              />
+              {errors.lastName && (
+                <p className="text-[11px] text-destructive font-medium">
+                  {errors.lastName}
                 </p>
               )}
             </div>
@@ -1501,18 +1579,31 @@ function ManualLeadForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="business-email" className="text-xs font-medium">
+              <Label htmlFor="business-email" className="text-xs font-semibold">
                 Business Email (Valid format){" "}
-                <span className="text-muted-foreground">(Optional)</span>
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="business-email"
                 type="email"
-                placeholder="e.g. hariprasad@apollohospitals.com"
+                placeholder="e.g. hariprasad@gmail.com"
                 value={formData.email}
-                onChange={(e) =>
-                  setFormData({ ...formData, email: e.target.value })
-                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormData({ ...formData, email: val });
+                  if (val.trim() && !isValidEmail(val)) {
+                    setErrors((prev) => ({
+                      ...prev,
+                      email:
+                        "Enter a valid business email format (e.g. name@company.com)",
+                    }));
+                  } else {
+                    setErrors((prev) => {
+                      const { email: _removed, ...rest } = prev;
+                      return rest;
+                    });
+                  }
+                }}
                 className={cn(errors.email && "border-destructive")}
               />
               {errors.email && (
@@ -1613,7 +1704,7 @@ function ManualLeadForm({
                 </>
               ) : (
                 <>
-                  <Send className="size-4" /> Submit Lead for Admin Review
+                  <Send className="size-4" /> Submit
                 </>
               )}
             </Button>

@@ -72,7 +72,7 @@ export function DataTable({
                     ))}
                   </tr>
                 ))
-              : visible.map((r) => (
+              : visible.map((r, idx) => (
                   <tr
                     key={rowKey(r)}
                     className={cn(
@@ -89,7 +89,7 @@ export function DataTable({
                           c.className,
                         )}
                       >
-                        {c.render(r)}
+                        {c.render(r, (current - 1) * pageSize + idx)}
                       </td>
                     ))}
                   </tr>
