@@ -56,7 +56,9 @@ export async function downloadTemplate(assignedCategories = null) {
     [`2. Category: Assigned categories only (${catStr}).`],
     ["3. Contact Person: Mandatory if available/required."],
     ["4. Business Email: Valid format (e.g. name@domain.com)."],
-    ["5. Phone Number: Valid number (10-digit mobile or standard phone)."],
+    [
+      "5. Phone Number: 10 digits starting with 6, 7, 8, or 9 (no spaces, letters, or special characters; +91 optional).",
+    ],
     ["6. Country: Mandatory (e.g. India)."],
     [
       "7. State / City, Website, Company Address, LinkedIn URL, Description: Optional.",
