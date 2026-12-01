@@ -478,6 +478,7 @@ export function bdeReducer(state, action) {
           done: false,
         },
         activity: [
+<<<<<<< HEAD
           ...(x.activity || []),
           {
             on: TODAY,
@@ -530,6 +531,9 @@ export function bdeReducer(state, action) {
         followUp: { ...(x.followUp || {}), done: true, doneOn: TODAY },
         activity: [
           ...(x.activity || []),
+=======
+          ...x.activity,
+>>>>>>> 4772c3d01f8895288987248c6f74d4e3c629da07
           {
             on: TODAY,
             text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
