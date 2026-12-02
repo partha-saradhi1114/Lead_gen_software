@@ -153,4 +153,63 @@ describe("BDE rules", () => {
     expect(assignment.followUp?.done).toBe(true);
     expect(assignment.adminReminded).toBe(false);
   });
+
+  it("derives BDE KPIs from leads assigned directly in state.leads when state.assignments has no rows", () => {
+    const s = {
+      leads: [
+        { id: 101, assignedName: "giri", stage: "New", followUpDate: "2026-11-18" },
+        { id: 102, assignedName: "giri", stage: "New", adminReminded: true },
+        { id: 103, assignedBdes: ["giri"], stage: "Connected – Interested", followUpDate: "2026-11-18" },
+        { id: 104, assignedTo: "giri", stage: "Converted", followUpDate: "2026-11-10", followUpDone: true },
+      ],
+      assignments: [],
+      bdes: [{ name: "giri", allocated: 500, used: 1 }],
+    };
+
+    const kpis = selectBdeKpis(s, "giri");
+    expect(kpis.assigned).toBe(4);
+    expect(kpis.fresh).toBe(2);
+    expect(kpis.connected).toBe(2);
+    expect(kpis.interested).toBe(2);
+    expect(kpis.converted).toBe(1);
+    expect(kpis.today).toBe(3);
+    expect(kpis.overdue).toBe(0);
+    expect(kpis.available).toBe(499);
+  });
+
+  it("completes a follow-up for leads assigned directly in state.leads without pre-existing assignments", () => {
+    const s = {
+      leads: [
+        {
+          id: 201,
+          company: "Medicover Diagnostics",
+          assignedName: "giri",
+          stage: "New",
+          adminReminded: true,
+          followUpDate: "2026-11-18",
+        },
+      ],
+      assignments: [],
+      bdes: [{ name: "giri", allocated: 500, used: 1 }],
+      notifications: [
+        { id: "remind_201", leadId: 201, targetUser: "giri", urgent: true, tone: "red" },
+      ],
+    };
+
+    const next = leadGenReducer(s, {
+      type: "bdeCompleteFollowUp",
+      bde: "giri",
+      leadId: 201,
+      followUp: { on: "2026-11-18", note: "Admin Reminder", done: false },
+    });
+
+    const lead = next.leads.find((l) => l.id === 201);
+    expect(lead.followUpDone).toBe(true);
+    expect(lead.adminReminded).toBe(false);
+
+    const assignment = next.assignments.find((a) => a.leadId === 201);
+    expect(assignment).toBeDefined();
+    expect(assignment.followUp?.done).toBe(true);
+    expect(selectBdeKpis(next, "giri").today).toBe(0);
+  });
 });

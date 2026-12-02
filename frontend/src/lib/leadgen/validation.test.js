@@ -206,20 +206,33 @@ describe("Team Member Creation - Mobile Number and Email Validation Rules", () =
       });
     });
 
-    it("accepts valid 10-digit mobile numbers starting with 6, 7, 8, or 9", () => {
+    it("rejects spaces, special characters, and non-10-digit formats", () => {
+      expect(validateMemberPhone("98765 43210").valid).toBe(false);
+      expect(validateMemberPhone("+91 98765 43210").valid).toBe(false);
+      expect(validateMemberPhone("98765-43210").valid).toBe(false);
+      expect(validateMemberPhone("09876543210").valid).toBe(false);
+      expect(validateMemberPhone("98765432100").valid).toBe(false);
+    });
+
+    it("accepts valid 10-digit Indian mobile numbers starting with 6, 7, 8, or 9", () => {
       const validNumbers = [
         "9876543210",
         "8765432109",
         "7654321098",
-        "6543210987",
-        "+91 98765 43210",
-        "09876543210",
+        "6123456789",
       ];
       validNumbers.forEach((num) => {
         const res = validateMemberPhone(num);
         expect(res.valid).toBe(true);
         expect(res.formatted).toMatch(/^\+91 \d{5} \d{5}$/);
       });
+    });
+
+    it("fails when mobile number already exists in the team", () => {
+      const team = [{ phone: "+91 98765 43210" }];
+      const res = validateMemberPhone("9876543210", team);
+      expect(res.valid).toBe(false);
+      expect(res.error).toBe("A team member with this mobile number already exists");
     });
   });
 
@@ -247,12 +260,26 @@ describe("Team Member Creation - Mobile Number and Email Validation Rules", () =
       });
     });
 
-    it("accepts proper valid email / gmail formats", () => {
-      const validEmails = [
-        "sandeep@gmail.com",
+    it("fails when email does not end with @gmail.com", () => {
+      const nonGmail = [
         "priya.m@leadgen.pro",
         "analyst_team123@arahinfotech.com",
-        "candidate.lead+filter@domain.co.in",
+        "user@yahoo.com",
+        "admin@company.in",
+      ];
+      nonGmail.forEach((e) => {
+        const res = validateMemberEmail(e);
+        expect(res.valid).toBe(false);
+        expect(res.error).toContain("@gmail.com");
+      });
+    });
+
+    it("accepts proper valid @gmail.com addresses", () => {
+      const validEmails = [
+        "sandeep@gmail.com",
+        "priya.m@gmail.com",
+        "analyst_team123@gmail.com",
+        "candidate.lead+filter@gmail.com",
       ];
       validEmails.forEach((e) => {
         const res = validateMemberEmail(e);
@@ -262,8 +289,8 @@ describe("Team Member Creation - Mobile Number and Email Validation Rules", () =
     });
 
     it("fails when email already exists in the team", () => {
-      const team = [{ email: "priya.m@leadgen.pro" }];
-      const res = validateMemberEmail("priya.m@leadgen.pro", team);
+      const team = [{ email: "priya.m@gmail.com" }];
+      const res = validateMemberEmail("priya.m@gmail.com", team);
       expect(res.valid).toBe(false);
       expect(res.error).toBe("A team member with this email already exists");
     });
