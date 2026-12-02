@@ -935,9 +935,12 @@ function ManualLeadForm({
         country: isCompanyCountryDisabledCategory(cat)
           ? ""
           : String(first.country || "").trim() || prev.country || "India",
-        stateCity: String(first.stateCity || "").trim() || prev.stateCity,
-        companyAddress:
-          capitalizeStart(first.companyAddress) || prev.companyAddress,
+        stateCity: isCompanyCountryDisabledCategory(cat)
+          ? ""
+          : String(first.stateCity || "").trim() || prev.stateCity,
+        companyAddress: isCompanyCountryDisabledCategory(cat)
+          ? ""
+          : capitalizeStart(first.companyAddress) || prev.companyAddress,
         linkedin: String(first.linkedin || "").trim() || prev.linkedin,
         description:
           String(first.description || "").trim() || prev.description,
@@ -1030,13 +1033,25 @@ function ManualLeadForm({
     if (formData.category === "Others" && !customCategory.trim()) {
       errs.customCategory = "Please enter a custom category name";
     }
-    if (!formData.contact.trim()) errs.contact = "Contact Person is mandatory";
+    if (!formData.firstName.trim()) {
+      errs.firstName = "First Name is mandatory";
+    }
+    if (!formData.lastName.trim()) {
+      errs.lastName = "Last Name is mandatory";
+    }
     if (!isCompanyCountryDisabled && !formData.country.trim()) {
       errs.country = "Country is mandatory";
     }
-    if (!formData.phone.trim()) errs.phone = "Phone Number is mandatory";
-    else if (!isValidPhone(formData.phone))
-      errs.phone = "Enter a valid phone number (e.g. 10-digit mobile)";
+    if (!formData.phone.trim()) {
+      errs.phone = "Phone Number is mandatory";
+    } else {
+      const phoneCheck = validateLeadPhone(formData.phone, leads, {
+        allowCountryCode: false,
+      });
+      if (!phoneCheck.valid) {
+        errs.phone = phoneCheck.error;
+      }
+    }
 
     if (!formData.email.trim()) {
       errs.email = "Business Email is mandatory";
@@ -1083,19 +1098,27 @@ function ManualLeadForm({
       countryCode: "+91",
       website: formData.website.trim() || undefined,
       country: isCompanyCountryDisabled ? null : formData.country.trim(),
-      stateCity: formData.stateCity.trim() || undefined,
-      companyAddress: formData.companyAddress.trim() || undefined,
+      stateCity: isCompanyCountryDisabled
+        ? undefined
+        : formData.stateCity.trim() || undefined,
+      companyAddress: isCompanyCountryDisabled
+        ? undefined
+        : formData.companyAddress.trim() || undefined,
       linkedin: formData.linkedin.trim() || undefined,
       description: formData.description.trim() || undefined,
       location:
-        formData.stateCity.trim() ||
-        (!isCompanyCountryDisabled ? formData.country.trim() : "") ||
+        (!isCompanyCountryDisabled &&
+          (formData.stateCity.trim() || formData.country.trim())) ||
         "India",
       source: "Manual Entry",
       notes: formData.description.trim() || undefined,
     };
 
-    const batchFileName = autoFilledFile?.name || formData.company.trim();
+    const batchFileName =
+      autoFilledFile?.name ||
+      formData.company.trim() ||
+      `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim() ||
+      "Manual Lead Entry";
 
     dispatch({
       type: "submitBatch",
@@ -1322,7 +1345,12 @@ function ManualLeadForm({
                     ...formData,
                     category: val,
                     ...(disableCompanyCountry
-                      ? { company: "", country: "" }
+                      ? {
+                          company: "",
+                          country: "",
+                          stateCity: "",
+                          companyAddress: "",
+                        }
                       : {}),
                   });
                   if (val !== "Others") setCustomCategory("");
@@ -1338,6 +1366,8 @@ function ManualLeadForm({
                       ...prev,
                       company: undefined,
                       country: undefined,
+                      stateCity: undefined,
+                      companyAddress: undefined,
                     }));
                   }
                 }}
@@ -1429,14 +1459,25 @@ function ManualLeadForm({
             <div className="space-y-1.5">
               <Label htmlFor="state-city" className="text-xs font-medium">
                 State / City{" "}
-                <span className="text-muted-foreground">(Optional)</span>
+                {!isCompanyCountryDisabled && (
+                  <span className="text-muted-foreground">(Optional)</span>
+                )}
               </Label>
               <Input
                 id="state-city"
-                placeholder="e.g. Telangana / Hyderabad"
+                placeholder={
+                  isCompanyCountryDisabled
+                    ? "Not applicable"
+                    : "e.g. Telangana / Hyderabad"
+                }
                 value={formData.stateCity}
                 onChange={handleCapitalizedChange("stateCity", "State / City")}
-                className={cn(errors.stateCity && "border-destructive")}
+                disabled={isCompanyCountryDisabled}
+                className={cn(
+                  isCompanyCountryDisabled &&
+                    "bg-muted text-muted-foreground cursor-not-allowed",
+                  errors.stateCity && "border-destructive",
+                )}
               />
               {errors.stateCity && (
                 <p className="text-[11px] text-destructive font-medium">
@@ -1448,17 +1489,28 @@ function ManualLeadForm({
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="company-address" className="text-xs font-medium">
                 Company Address{" "}
-                <span className="text-muted-foreground">(Optional)</span>
+                {!isCompanyCountryDisabled && (
+                  <span className="text-muted-foreground">(Optional)</span>
+                )}
               </Label>
               <Input
                 id="company-address"
-                placeholder="e.g. Road No 2, Banjara Hills, Hyderabad"
+                placeholder={
+                  isCompanyCountryDisabled
+                    ? "Not applicable"
+                    : "e.g. Road No 2, Banjara Hills, Hyderabad"
+                }
                 value={formData.companyAddress}
                 onChange={handleCapitalizedChange(
                   "companyAddress",
                   "Company Address",
                 )}
-                className={cn(errors.companyAddress && "border-destructive")}
+                disabled={isCompanyCountryDisabled}
+                className={cn(
+                  isCompanyCountryDisabled &&
+                    "bg-muted text-muted-foreground cursor-not-allowed",
+                  errors.companyAddress && "border-destructive",
+                )}
               />
               {errors.companyAddress && (
                 <p className="text-[11px] text-destructive font-medium">
@@ -1528,6 +1580,7 @@ function ManualLeadForm({
                   id="phone-number"
                   type="tel"
                   inputMode="numeric"
+                  maxLength={10}
                   placeholder="e.g. 9876543210"
                   value={formData.phone}
                   onKeyDown={(e) => {
@@ -1571,21 +1624,55 @@ function ManualLeadForm({
                       }));
                       return;
                     }
-                    const selectionLen =
-                      (e.currentTarget.selectionEnd ?? 0) -
-                      (e.currentTarget.selectionStart ?? 0);
+                    const selStart = e.currentTarget.selectionStart ?? 0;
+                    const selEnd = e.currentTarget.selectionEnd ?? 0;
+                    const selectionLen = selEnd - selStart;
                     if (formData.phone.length - selectionLen >= 10) {
                       e.preventDefault();
                       setErrors((prev) => ({
                         ...prev,
                         phone: "Mobile number must be exactly 10 digits",
                       }));
+                      return;
+                    }
+                    const nextVal =
+                      formData.phone.slice(0, selStart) +
+                      e.key +
+                      formData.phone.slice(selEnd);
+                    if (nextVal.length > 0 && !/^[6-9]/.test(nextVal)) {
+                      e.preventDefault();
+                      setErrors((prev) => ({
+                        ...prev,
+                        phone: "Mobile number must start with 6, 7, 8, or 9",
+                      }));
+                    }
+                  }}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData("text") ?? "";
+                    const selStart = e.currentTarget.selectionStart ?? 0;
+                    const selEnd = e.currentTarget.selectionEnd ?? 0;
+                    const nextVal =
+                      formData.phone.slice(0, selStart) +
+                      pasted +
+                      formData.phone.slice(selEnd);
+                    const check = validateLeadPhone(nextVal, leads, {
+                      allowCountryCode: false,
+                    });
+                    if (
+                      /[^0-9]/.test(pasted) ||
+                      nextVal.length > 10 ||
+                      (nextVal.length > 0 && !/^[6-9]/.test(nextVal))
+                    ) {
+                      e.preventDefault();
+                      if (!check.valid) {
+                        setErrors((prev) => ({ ...prev, phone: check.error }));
+                      }
                     }
                   }}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setFormData({ ...formData, phone: val });
                     if (!val) {
+                      setFormData({ ...formData, phone: "" });
                       setErrors((prev) => {
                         const { phone: _removed, ...rest } = prev;
                         return rest;
@@ -1595,9 +1682,26 @@ function ManualLeadForm({
                     const check = validateLeadPhone(val, leads, {
                       allowCountryCode: false,
                     });
+                    const isAllowedPartial =
+                      /^[6-9]\d{0,9}$/.test(val);
+                    if (isAllowedPartial) {
+                      setFormData({ ...formData, phone: val });
+                    }
                     if (!check.valid) {
                       setErrors((prev) => ({ ...prev, phone: check.error }));
                     } else {
+                      setErrors((prev) => {
+                        const { phone: _removed, ...rest } = prev;
+                        return rest;
+                      });
+                    }
+                  }}
+                  onBlur={() => {
+                    if (!formData.phone) return;
+                    const check = validateLeadPhone(formData.phone, leads, {
+                      allowCountryCode: false,
+                    });
+                    if (check.valid) {
                       setErrors((prev) => {
                         const { phone: _removed, ...rest } = prev;
                         return rest;

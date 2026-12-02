@@ -38,6 +38,7 @@ import {
 import { PersonCell } from "@/components/dashboard/PerformanceTable";
 import { UploadLeadsDialog } from "@/components/dashboard/QuickActions";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { selectRaPerformance } from "@/lib/leadgen/reducer";
 import { RA_EXTENDED, RESEARCHERS, fmt, pct } from "@/lib/leadgen/data";
 
 // Rich researcher performance metrics
@@ -165,14 +166,18 @@ export default function ResearchAnalystsPage() {
   const [selectedFilter, setSelectedFilter] = useState("all");
   const [uploadOpen, setUploadOpen] = useState(false);
 
-  // Compute overall stats
-  const totalUploaded = RA_METRICS.reduce((sum, r) => sum + r.uploaded, 0);
-  const totalApproved = RA_METRICS.reduce((sum, r) => sum + r.approved, 0);
-  const totalRejected = RA_METRICS.reduce((sum, r) => sum + r.rejected, 0);
+  // Compute overall stats dynamically including newly added researchers
+  const raMetrics = useMemo(
+    () => selectRaPerformance(state, RA_METRICS),
+    [state],
+  );
+  const totalUploaded = raMetrics.reduce((sum, r) => sum + r.uploaded, 0);
+  const totalApproved = raMetrics.reduce((sum, r) => sum + r.approved, 0);
+  const totalRejected = raMetrics.reduce((sum, r) => sum + r.rejected, 0);
   const overallApprovalRate = pct(totalApproved, totalUploaded);
 
   const filteredResearchers = useMemo(() => {
-    let list = RA_METRICS;
+    let list = raMetrics;
     if (selectedFilter !== "all") {
       list = list.filter((r) =>
         r.status.toLowerCase().includes(selectedFilter.toLowerCase()),
@@ -188,7 +193,7 @@ export default function ResearchAnalystsPage() {
       );
     }
     return list;
-  }, [search, selectedFilter]);
+  }, [raMetrics, search, selectedFilter]);
 
   return (
     <div className="space-y-6">
@@ -215,7 +220,7 @@ export default function ResearchAnalystsPage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard
           label="Active Research Analysts"
-          value={RA_METRICS.length}
+          value={raMetrics.length}
           icon={Users}
           hint="Assigned across 5 sectors"
           tone="blue"

@@ -12,10 +12,13 @@ import {
 } from "@/components/ui/dialog";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { RA_EXTENDED, fmt, formatDate, pct } from "@/lib/leadgen/data";
+import { selectRaPerformance } from "@/lib/leadgen/reducer";
 import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
 
 export function RaPerformanceCard() {
+  const { state } = useLeadGen();
   const [selected, setSelected] = useState(null);
+  const raRows = selectRaPerformance(state, RA_EXTENDED);
   const cols = [
     {
       key: "name",
@@ -78,7 +81,7 @@ export function RaPerformanceCard() {
           <Button
             variant="soft"
             size="xs"
-            onClick={() => setSelected(RA_EXTENDED[0] ?? null)}
+            onClick={() => setSelected(raRows[0] ?? null)}
           >
             View Details
           </Button>
@@ -86,11 +89,13 @@ export function RaPerformanceCard() {
       />
       <PerformanceTable
         columns={cols}
-        rows={RA_EXTENDED}
+        rows={raRows}
         rowKey={(r) => r.name}
+        maxHeight="295px"
       />
       <RaDetailsDialog
         ra={selected}
+        raRows={raRows}
         onClose={() => setSelected(null)}
         onSelect={setSelected}
       />
@@ -98,10 +103,17 @@ export function RaPerformanceCard() {
   );
 }
 
-function RaDetailsDialog({ ra, onClose, onSelect }) {
+function RaDetailsDialog({ ra, raRows, onClose, onSelect }) {
   const { state } = useLeadGen();
   const recent = ra
-    ? state.leads.filter((l) => l.uploadedBy === ra.name).slice(0, 5)
+    ? state.leads
+        .filter(
+          (l) =>
+            l.uploadedBy === ra.name ||
+            l.uploaderName === ra.name ||
+            l.researcher === ra.name,
+        )
+        .slice(0, 5)
     : [];
   return (
     <Dialog open={!!ra} onOpenChange={(o) => !o && onClose()}>
@@ -115,7 +127,7 @@ function RaDetailsDialog({ ra, onClose, onSelect }) {
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-wrap gap-1.5">
-              {RA_EXTENDED.map((r) => (
+              {raRows.map((r) => (
                 <Button
                   key={r.name}
                   size="xs"
@@ -157,7 +169,9 @@ function RaDetailsDialog({ ra, onClose, onSelect }) {
                     key={l.id}
                     className="flex items-center justify-between gap-2 px-3 py-2"
                   >
-                    <span className="truncate font-medium">{l.company}</span>
+                    <span className="truncate font-medium">
+                      {l.company || l.contact || "Individual Lead"}
+                    </span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                       {formatDate(l.uploadedOn)}
                       <StatusBadge status={l.status} />
