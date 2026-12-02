@@ -115,7 +115,7 @@ export default function MyUploads() {
   return (
     <Panel>
       <PanelHeader
-        title={`Upload History (${fmt(batches.length)} batches)`}
+        title={`Upload History (${fmt(batches.length)} S.No)`}
         subtitle="Every file you've uploaded and where its leads stand"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -289,7 +289,7 @@ export default function MyUploads() {
             key: "x",
             header: "Action",
             align: "right",
-            render: (b) =>
+            render: (b, idx) =>
               b.draft ? (
                 <Button
                   size="xs"
@@ -299,7 +299,11 @@ export default function MyUploads() {
                   <PencilLine /> Continue
                 </Button>
               ) : (
-                <Button size="xs" variant="outline" onClick={() => setOpen(b)}>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setOpen({ ...b, sNo: idx + 1 })}
+                >
                   <Eye /> View Details
                 </Button>
               ),
@@ -312,7 +316,7 @@ export default function MyUploads() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
-                  {open.id} <BatchStatusBadge status={open.status} />
+                  S.No {open.sNo ?? "—"} <BatchStatusBadge status={open.status} />
                 </DialogTitle>
                 <DialogDescription>
                   {displayFileName(open)} · uploaded {formatDate(open.uploadedOn)}

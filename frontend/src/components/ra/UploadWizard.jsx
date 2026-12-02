@@ -261,21 +261,6 @@ export function UploadWizard() {
       rows: valid.map(toLead),
     });
 
-    api
-      .uploadBatch(
-        {
-          id,
-          fileName,
-          category: batchCategory,
-          uploadedBy: currentRa,
-          uploadedOn: currentDate(),
-        },
-        valid.map(toLead),
-      )
-      .catch((err) =>
-        console.warn("[API] uploadBatch sync failed:", err.message),
-      );
-
     setSubmitting(false);
     setConfirm(false);
     setDoneBatch({ id, count: valid.length });
@@ -1136,23 +1121,8 @@ function ManualLeadForm({
       rows: [leadRecord],
     });
 
-    api
-      .uploadBatch(
-        {
-          id: batchId,
-          fileName: batchFileName,
-          category: resolvedCategory,
-          uploadedBy: currentRa,
-          uploadedOn: currentDate(),
-        },
-        [leadRecord],
-      )
-      .catch((err) =>
-        console.warn("[API] single lead upload sync failed:", err.message),
-      );
-
     setSubmitting(false);
-    setSuccess({ ...leadRecord, batchId });
+    setSuccess({ ...leadRecord, batchId, fileName: batchFileName });
     toast.success(
       leadRecord.company
         ? `Lead for "${leadRecord.company}" submitted for admin review`
@@ -1185,8 +1155,8 @@ function ManualLeadForm({
 
           <div className="mt-4 grid w-full max-w-md grid-cols-2 gap-2 rounded-lg border bg-muted/40 p-3 text-left text-xs">
             <div>
-              <span className="text-muted-foreground">Batch ID:</span>{" "}
-              <span className="font-semibold">{success.batchId}</span>
+              <span className="text-muted-foreground">File Name:</span>{" "}
+              <span className="font-semibold">{success.fileName}</span>
             </div>
             <div>
               <span className="text-muted-foreground">Category:</span>{" "}
@@ -1209,7 +1179,7 @@ function ManualLeadForm({
             <Button asChild size="sm" variant="outline">
               <Link to="/ra/uploads">View in My Uploads</Link>
             </Button>
-            <Button size="sm" variant="ghost" onClick={onSwitchToBulk}>
+            <Button size="sm" variant="outline" onClick={onSwitchToBulk}>
               Switch to Bulk Upload
             </Button>
           </div>
