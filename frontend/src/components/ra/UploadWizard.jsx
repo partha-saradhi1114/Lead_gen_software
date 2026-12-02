@@ -1038,9 +1038,16 @@ function ManualLeadForm({
     if (formData.category === "Others" && !customCategory.trim()) {
       errs.customCategory = "Please enter a custom category name";
     }
-    if (!formData.phone.trim()) errs.phone = "Phone Number is mandatory";
-    else if (!isValidPhone(formData.phone))
-      errs.phone = "Enter a valid phone number (e.g. 10-digit mobile)";
+    if (!formData.phone.trim()) {
+      errs.phone = "Phone Number is mandatory";
+    } else {
+      const phoneCheck = validateLeadPhone(formData.phone, leads, {
+        allowCountryCode: false,
+      });
+      if (!phoneCheck.valid) {
+        errs.phone = phoneCheck.error;
+      }
+    }
 
     if (!formData.email.trim()) {
       errs.email = "Business Email is mandatory";
