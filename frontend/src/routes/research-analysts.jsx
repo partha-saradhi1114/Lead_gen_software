@@ -10,7 +10,6 @@ import {
   Microscope,
   Search,
   Sparkles,
-  Upload,
   UserCheck,
   Users,
   XCircle,
@@ -36,7 +35,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PersonCell } from "@/components/dashboard/PerformanceTable";
-import { UploadLeadsDialog } from "@/components/dashboard/QuickActions";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { RA_EXTENDED, RESEARCHERS, fmt, pct } from "@/lib/leadgen/data";
 
@@ -163,7 +161,6 @@ export default function ResearchAnalystsPage() {
   const [selectedRa, setSelectedRa] = useState(null);
   const [search, setSearch] = useState("");
   const [selectedFilter, setSelectedFilter] = useState("all");
-  const [uploadOpen, setUploadOpen] = useState(false);
 
   // Compute overall stats
   const totalUploaded = RA_METRICS.reduce((sum, r) => sum + r.uploaded, 0);
@@ -203,11 +200,6 @@ export default function ResearchAnalystsPage() {
             Monitor researcher throughput, audit upload quality, identify
             duplicate patterns, and enforce research SLA.
           </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <Button onClick={() => setUploadOpen(true)} className="gap-2">
-            <Upload className="size-4" /> Upload Leads for RA
-          </Button>
         </div>
       </div>
 
@@ -292,7 +284,7 @@ export default function ResearchAnalystsPage() {
                 <th className="px-4 py-3 text-right">Rejected</th>
                 <th className="px-4 py-3 text-right">Approval Rate</th>
                 <th className="px-4 py-3 text-right">Duplicates</th>
-                <th className="px-4 py-3">Top Industry</th>
+                <th className="px-4 py-3">Category</th>
                 <th className="px-4 py-3">Status Tier</th>
                 <th className="px-4 py-3 text-right">Audit</th>
               </tr>
@@ -512,9 +504,6 @@ export default function ResearchAnalystsPage() {
           </DialogContent>
         </Dialog>
       )}
-
-      {/* Upload Dialog for quick upload */}
-      <UploadLeadsDialog open={uploadOpen} onOpenChange={setUploadOpen} />
     </div>
   );
 }

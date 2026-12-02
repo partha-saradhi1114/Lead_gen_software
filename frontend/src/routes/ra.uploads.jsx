@@ -57,9 +57,7 @@ export default function MyUploads() {
     const s = q.trim().toLowerCase();
     return batches.filter(
       (b) =>
-        (!s ||
-          (b.id || "").toLowerCase().includes(s) ||
-          displayFileName(b).toLowerCase().includes(s)) &&
+        (!s || displayFileName(b).toLowerCase().includes(s)) &&
         (status === "all" || b.status === status) &&
         (!from || b.uploadedOn >= from) &&
         (!to || b.uploadedOn <= to),
@@ -167,7 +165,7 @@ export default function MyUploads() {
         <SearchBox
           value={q}
           onChange={setQ}
-          placeholder="Search batch ID or file name…"
+          placeholder="Search by file name…"
         />
         <FilterSelect
           value={status}

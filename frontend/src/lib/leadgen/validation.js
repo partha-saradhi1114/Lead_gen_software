@@ -291,38 +291,40 @@ export const isValidEmail = (e) =>
 
 /**
  * Validate team member phone/mobile number:
- * - Must not contain alphabets
- * - Must consist of exactly 10 digits
+ * - Strictly 10 digits only (country code +91 stored/displayed separately)
+ * - No spaces, alphabets, or special characters allowed
  * - Must start with 6, 7, 8, or 9
  * - Must not already exist in the team (duplicate check)
  */
 export const validateMemberPhone = (phone, existingTeam = []) => {
-  const clean = String(phone ?? "").trim();
-  if (!clean) {
+  const raw = String(phone ?? "");
+  if (!raw.trim()) {
     return { valid: false, error: "Mobile number is mandatory" };
   }
-  if (/[a-zA-Z]/.test(clean)) {
+  if (/\s/.test(raw)) {
+    return { valid: false, error: "Spaces are not allowed in mobile number" };
+  }
+  if (/[a-zA-Z]/.test(raw)) {
     return { valid: false, error: "Mobile number cannot contain alphabets" };
   }
-  let digits = clean.replace(/\D/g, "");
-  if (digits.startsWith("91") && digits.length === 12) {
-    digits = digits.slice(2);
-  } else if (digits.startsWith("0") && digits.length === 11) {
-    digits = digits.slice(1);
-  }
-
-  if (digits.length !== 10) {
+  if (/[^0-9]/.test(raw)) {
     return {
       valid: false,
-      error: `Mobile number must consist of exactly 10 digits (currently ${digits.length})`,
-      digits,
+      error: "Special characters are not allowed in mobile number",
     };
   }
-  if (!/^[6-9]/.test(digits)) {
+  if (raw.length !== 10) {
+    return {
+      valid: false,
+      error: `Mobile number must consist of exactly 10 digits (currently ${raw.length})`,
+      digits: raw,
+    };
+  }
+  if (!/^[6-9]/.test(raw)) {
     return {
       valid: false,
       error: "Mobile number must start with 6, 7, 8, or 9",
-      digits,
+      digits: raw,
     };
   }
 
@@ -336,27 +338,27 @@ export const validateMemberPhone = (phone, existingTeam = []) => {
           : memberDigits.startsWith("0") && memberDigits.length === 11
             ? memberDigits.slice(1)
             : memberDigits;
-      return normalised === digits;
+      return normalised === raw;
     });
     if (isDuplicate) {
       return {
         valid: false,
         error: "A team member with this mobile number already exists",
-        digits,
+        digits: raw,
       };
     }
   }
 
   return {
     valid: true,
-    digits,
-    formatted: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`,
+    digits: raw,
+    formatted: `+91 ${raw.slice(0, 5)} ${raw.slice(5)}`,
   };
 };
 
 /**
  * Validate team member email / gmail:
- * - Must be in proper format (localpart@domain.extension)
+ * - Must be in proper email format and end with @gmail.com
  * - Must not be a duplicate in the team
  */
 export const validateMemberEmail = (email, existingTeam = []) => {
@@ -367,7 +369,13 @@ export const validateMemberEmail = (email, existingTeam = []) => {
   if (!isValidEmail(clean)) {
     return {
       valid: false,
-      error: "Please enter a valid email address in proper format (e.g. name@leadgen.pro or user@gmail.com)",
+      error: "Please enter a valid @gmail.com address in proper format (e.g. user@gmail.com)",
+    };
+  }
+  if (!/@gmail\.com$/i.test(clean)) {
+    return {
+      valid: false,
+      error: "Only @gmail.com email addresses are allowed (e.g. user@gmail.com)",
     };
   }
   if (
@@ -379,7 +387,7 @@ export const validateMemberEmail = (email, existingTeam = []) => {
       error: "A team member with this email already exists",
     };
   }
-  return { valid: true, email: clean };
+  return { valid: true, email: clean.toLowerCase() };
 };
 
 const pairKey = (company, contact) =>

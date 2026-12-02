@@ -3,7 +3,7 @@ import { useLeadGen } from "@/lib/leadgen/store";
 import { CURRENT_BDE, followUpBucket, selectBdeKpis } from "@/lib/leadgen/bde";
 import { BDE_CATEGORIES, TODAY } from "@/lib/leadgen/data";
 
-/** Assigned leads, follow-ups and credits for the signed-in BDE. */
+/** Assigned leads, follow-ups and credits for the signed-in BDE (sample identity for now). */
 export function useBdeData() {
   const { state, dispatch } = useLeadGen();
   return useMemo(() => {
@@ -18,7 +18,7 @@ export function useBdeData() {
       (storedUser.role === "bde" ||
         storedUser.role === "BDE" ||
         storedUser.role === "Business Development Executive") &&
-      storedUser.name
+        storedUser.name
         ? storedUser.name
         : CURRENT_BDE;
     const category =
@@ -77,13 +77,21 @@ export function useBdeData() {
     const assignmentsList = state.assignments ?? [];
 
     let remindedMap = {};
+    let lockedFollowUpSet = new Set();
     try {
       if (typeof window !== "undefined" && window.localStorage) {
         remindedMap = JSON.parse(
           localStorage.getItem("leadgen_admin_reminded_leads") || "{}",
         );
+        const lockedRaw = JSON.parse(
+          localStorage.getItem(`leadgen_bde_locked_followups_${bdeName}`) ||
+            "[]",
+        );
+        if (Array.isArray(lockedRaw)) {
+          lockedFollowUpSet = new Set(lockedRaw.map(String));
+        }
       }
-    } catch (_e) {}
+    } catch (_e) { }
 
     // Also include any leads that were allocated directly to this BDE in state.leads if not already in assignments
     const assignedLeadIds = new Set(
@@ -93,12 +101,16 @@ export function useBdeData() {
     );
     const extraAssignments = [];
     for (const lead of state.leads) {
+      const isDoneLead = Boolean(
+        lead.followUpDone || lockedFollowUpSet.has(String(lead.id)),
+      );
       const isRemindedForMe = Boolean(
-        remindedMap[String(lead.id)] &&
-          (!remindedMap[String(lead.id)].bde ||
-            remindedMap[String(lead.id)].bde?.toLowerCase() === bdeName ||
-            bdeName === "ravi kumar" ||
-            bdeName === "giri"),
+        !isDoneLead &&
+          remindedMap[String(lead.id)] &&
+        (!remindedMap[String(lead.id)].bde ||
+          remindedMap[String(lead.id)].bde?.toLowerCase() === bdeName ||
+          bdeName === "ravi kumar" ||
+          bdeName === "giri"),
       );
       const leadAssigned =
         isRemindedForMe ||
@@ -117,12 +129,13 @@ export function useBdeData() {
           assignedOn: lead.assignedOn || TODAY,
           stage: lead.stage || "New",
           unlocked: isLeadUnlocked(null, lead),
-          adminReminded: Boolean(lead.adminReminded || isRemindedForMe),
+          adminReminded: !isDoneLead && Boolean(lead.adminReminded || isRemindedForMe),
           adminRemindNote: lead.adminRemindNote || "Immediate action required!",
           followUp: {
             on: lead.followUpDate || TODAY,
             note: lead.notes || "Admin Reminder: Immediate action required!",
-            done: false,
+            done: isDoneLead,
+            ...(isDoneLead ? { doneOn: TODAY } : {}),
           },
           activity: [
             {
@@ -145,11 +158,18 @@ export function useBdeData() {
       .map((a) => {
         const rawLead = byId.get(a.leadId);
         if (!rawLead) return null;
+        const isDone = Boolean(
+          a.followUp?.done ||
+            rawLead.followUpDone ||
+            lockedFollowUpSet.has(String(rawLead.id)) ||
+            lockedFollowUpSet.has(String(a.leadId)),
+        );
         const isReminded = Boolean(
-          rawLead.adminReminded ||
-            a.adminReminded ||
-            remindedMap[String(rawLead.id)] ||
-            remindedMap[String(a.leadId)],
+          !isDone &&
+            (rawLead.adminReminded ||
+              a.adminReminded ||
+              remindedMap[String(rawLead.id)] ||
+              remindedMap[String(a.leadId)]),
         );
         const lead = {
           ...rawLead,
@@ -160,9 +180,9 @@ export function useBdeData() {
         const unlockedByMe = isUnlockedByMe(a, rawLead);
         const isViewed = unlocked && (!unlockedByMe || bdeName === "billa");
 
-        const followUp =
+        const rawFollowUp =
           a.followUp ||
-          (rawLead.followUpDate || isReminded
+          (rawLead.followUpDate || isReminded || isDone
             ? {
                 on: rawLead.followUpDate || TODAY,
                 note:
@@ -172,9 +192,17 @@ export function useBdeData() {
                       a.adminRemindNote ||
                       "Admin Reminder: Immediate action required!"
                     : "Follow-up"),
-                done: Boolean(rawLead.followUpDone || a.followUp?.done),
+                done: isDone,
               }
             : null);
+
+        const followUp = rawFollowUp
+          ? {
+              ...rawFollowUp,
+              done: Boolean(rawFollowUp.done || isDone),
+              ...(isDone && !rawFollowUp.doneOn ? { doneOn: TODAY } : {}),
+            }
+          : null;
 
         const bucket = followUpBucket(followUp);
 
@@ -195,11 +223,13 @@ export function useBdeData() {
       })
       .filter(Boolean);
 
-    const log = (state.creditLog ?? []).filter((c) => c.bde === bde);
+    const log = (state.creditLog ?? []).filter(
+      (c) => c.bde?.toLowerCase() === bdeName,
+    );
     return {
       rows,
       log,
-      kpis: selectBdeKpis(state, bde),
+      kpis: selectBdeKpis(state, bde, rows),
       dispatch,
       bde,
       category,
