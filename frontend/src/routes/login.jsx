@@ -215,7 +215,7 @@ export default function LoginPage() {
         localStorage.setItem("user", JSON.stringify(finalUser));
         toast.success(`Welcome back, ${finalUser.name}!`);
 
-        if (finalUser.role === "admin") navigate("/");
+        if (finalUser.role === "admin" || finalUser.role === "support_admin") navigate("/");
         else if (finalUser.role === "ra") navigate("/ra");
         else if (finalUser.role === "bde") navigate("/bde");
         else navigate("/");
@@ -249,7 +249,9 @@ export default function LoginPage() {
       // 4. Role is strictly determined by the member's registered role (never guessed or defaulted to admin)
       const memberRole = (matchedMember.role || "").toLowerCase();
       let resolvedRole = null;
-      if (memberRole.includes("admin") || matchedMember.name?.toLowerCase() === "sriram") {
+      if (memberRole === "support_admin" || memberRole.includes("support")) {
+        resolvedRole = "support_admin";
+      } else if (memberRole.includes("admin") || matchedMember.name?.toLowerCase() === "sriram") {
         resolvedRole = "admin";
       } else if (memberRole.includes("ra") || memberRole.includes("analyst") || memberRole.includes("research")) {
         resolvedRole = "ra";
@@ -282,8 +284,10 @@ export default function LoginPage() {
           resolvedRole === "ra"
             ? "Research Analyst"
             : resolvedRole === "bde"
-            ? "Admissions BDE"
-            : "Master Admin"
+              ? "Admissions BDE"
+              : resolvedRole === "support_admin"
+                ? "Support Admin"
+                : "Master Admin"
         })`,
       );
       navigate(

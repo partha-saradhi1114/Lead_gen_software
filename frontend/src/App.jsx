@@ -8,6 +8,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { LeadGenProvider } from "@/lib/leadgen/store";
+import { normalizeUserRole } from "@/lib/leadgen/roles";
 import { Toaster } from "@/components/ui/sonner";
 import { AppLayout } from "@/components/layout/AppLayout";
 
@@ -28,7 +29,6 @@ import RaDashboard from "./routes/ra.index";
 import RaUploadPage from "./routes/ra.upload";
 import MyUploads from "./routes/ra.uploads";
 import ApprovalStatus from "./routes/ra.status";
-import ApprovedLeads from "./routes/ra.approved";
 import RejectedLeads from "./routes/ra.rejected";
 import RaReportsPage from "./routes/ra.reports";
 
@@ -119,7 +119,7 @@ export function ProtectedRoute({ children }) {
   return children;
 }
 
-export function RoleRoute({ allowedRoles, children }) {
+export function RoleRoute({ allowedRoles, masterOnly = false, children }) {
   const user = (() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "{}");
@@ -128,24 +128,56 @@ export function RoleRoute({ allowedRoles, children }) {
     }
   })();
 
-  const rawRole = (user.role || "").toLowerCase();
-  const normalizedRole =
-    rawRole.includes("admin") || user.name?.toLowerCase() === "sriram"
-      ? "admin"
-      : rawRole.includes("ra") || rawRole.includes("analyst")
-      ? "ra"
-      : rawRole.includes("bde")
-      ? "bde"
-      : null;
+  const exactRole = normalizeUserRole(user);
+  const routeRole = exactRole === "support_admin" ? "admin" : exactRole;
 
-  if (!normalizedRole) {
+  if (!routeRole) {
     return <Navigate to="/login" replace />;
   }
 
-  const isAllowed = allowedRoles.some((r) => r.toLowerCase() === normalizedRole);
+  if (masterOnly && exactRole !== "admin") {
+    return (
+      <div className="mx-auto my-12 max-w-md rounded-xl border bg-card p-6 text-center shadow-xs space-y-3">
+        <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+        </div>
+        <h2 className="text-lg font-bold text-foreground">
+          Restricted Access · Master Admin Only
+        </h2>
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Workspace Settings are restricted to the Master Admin. Support Admins
+          do not have access to modify global system settings.
+        </p>
+        <div className="pt-1">
+          <Link
+            to="/"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+          >
+            Back to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const isAllowed = allowedRoles.some(
+    (r) => r.toLowerCase() === routeRole || r.toLowerCase() === exactRole,
+  );
   if (!isAllowed) {
-    if (normalizedRole === "ra") return <Navigate to="/ra" replace />;
-    if (normalizedRole === "bde") return <Navigate to="/bde" replace />;
+    if (routeRole === "ra") return <Navigate to="/ra" replace />;
+    if (routeRole === "bde") return <Navigate to="/bde" replace />;
     return <Navigate to="/login" replace />;
   }
 
@@ -161,14 +193,14 @@ export function DashboardRoute() {
     }
   })();
 
-  const rawRole = (user.role || "").toLowerCase();
-  if (rawRole.includes("admin") || user.name?.toLowerCase() === "sriram") {
+  const exactRole = normalizeUserRole(user);
+  if (exactRole === "admin" || exactRole === "support_admin") {
     return <Dashboard />;
   }
-  if (rawRole.includes("ra") || rawRole.includes("analyst")) {
+  if (exactRole === "ra") {
     return <Navigate to="/ra" replace />;
   }
-  if (rawRole.includes("bde")) {
+  if (exactRole === "bde") {
     return <Navigate to="/bde" replace />;
   }
   return <Navigate to="/login" replace />;
@@ -197,7 +229,7 @@ export function AppRoutes() {
         <Route path="/team" element={<RoleRoute allowedRoles={["admin"]}><TeamPage /></RoleRoute>} />
         <Route path="/operations" element={<RoleRoute allowedRoles={["admin"]}><OperationsPage /></RoleRoute>} />
         <Route path="/reports" element={<RoleRoute allowedRoles={["admin"]}><ReportsPage /></RoleRoute>} />
-        <Route path="/settings" element={<RoleRoute allowedRoles={["admin"]}><SettingsPage /></RoleRoute>} />
+        <Route path="/settings" element={<RoleRoute allowedRoles={["admin"]} masterOnly><SettingsPage /></RoleRoute>} />
         <Route path="/notifications" element={<RoleRoute allowedRoles={["admin"]}><AdminNotificationsPage /></RoleRoute>} />
 
         {/* Research Analyst (RA) */}
@@ -205,7 +237,6 @@ export function AppRoutes() {
         <Route path="/ra/upload" element={<RoleRoute allowedRoles={["ra", "admin"]}><RaUploadPage /></RoleRoute>} />
         <Route path="/ra/uploads" element={<RoleRoute allowedRoles={["ra", "admin"]}><MyUploads /></RoleRoute>} />
         <Route path="/ra/status" element={<RoleRoute allowedRoles={["ra", "admin"]}><ApprovalStatus /></RoleRoute>} />
-        <Route path="/ra/approved" element={<RoleRoute allowedRoles={["ra", "admin"]}><ApprovedLeads /></RoleRoute>} />
         <Route path="/ra/rejected" element={<RoleRoute allowedRoles={["ra", "admin"]}><RejectedLeads /></RoleRoute>} />
         <Route path="/ra/reports" element={<RoleRoute allowedRoles={["ra", "admin"]}><RaReportsPage /></RoleRoute>} />
 

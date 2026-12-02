@@ -30,6 +30,7 @@ const ROLE_FOOT = {
   bde: "BDE Workspace",
 };
 import { CURRENT_RA } from "@/lib/leadgen/data";
+import { isMasterAdmin, isSupportAdmin } from "@/lib/leadgen/roles";
 
 export function AppSidebar() {
   const location = useLocation();
@@ -37,7 +38,6 @@ export function AppSidebar() {
   const { kpis, state } = useLeadGen();
   const role = roleForPath(pathname);
   const ra = role === "ra";
-  const items = NAV_BY_ROLE[role];
   const storedUser = (() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "{}");
@@ -45,6 +45,10 @@ export function AppSidebar() {
       return {};
     }
   })();
+  const supportAdmin = isSupportAdmin(storedUser);
+  const items = (NAV_BY_ROLE[role] || []).filter(
+    (item) => !(supportAdmin && item.url === "/settings"),
+  );
   const currentBdeName =
     (storedUser.role === "bde" ||
       storedUser.role === "BDE" ||
@@ -83,7 +87,12 @@ export function AppSidebar() {
   const bdeUnreadCount = bdeNotifs.filter((n) => !readIds.has(String(n.id))).length;
   const adminNotifs =
     role === "admin" ? getNotificationsForUser("admin", "Sriram") : [];
-  const adminUnreadCount = adminNotifs.filter((n) => !readIds.has(String(n.id))).length;
+  const pendingDownloads = isMasterAdmin(storedUser)
+    ? (state.downloadRequests || []).filter((r) => r.status === "pending").length
+    : 0;
+  const adminUnreadCount =
+    adminNotifs.filter((n) => !readIds.has(String(n.id))).length +
+    pendingDownloads;
   const activeUrl = findNavItem(pathname)?.url;
   const raRejected = ra
     ? state.leads.filter(
@@ -149,6 +158,13 @@ export function AppSidebar() {
                           {fmt(kpis.pending)}
                         </SidebarMenuBadge>
                       )}
+                    {item.url === "/team" &&
+                      role === "admin" &&
+                      pendingDownloads > 0 && (
+                        <SidebarMenuBadge className="rounded-full bg-warning px-1.5 text-[10px] font-semibold text-warning-foreground peer-data-[active=true]/menu-button:text-warning-foreground">
+                          {fmt(pendingDownloads)}
+                        </SidebarMenuBadge>
+                      )}
                   </SidebarMenuItem>
                 );
               })}
@@ -171,7 +187,10 @@ export function AppSidebar() {
               "Lead Generation Software"}
           </div>
           <div className="mt-0.5 text-[11px] text-sidebar-muted">
-            v1.0 · {ROLE_FOOT[role]}
+            v1.0 ·{" "}
+            {role === "admin" && isSupportAdmin(storedUser)
+              ? "Support Admin Console"
+              : ROLE_FOOT[role]}
           </div>
         </div>
       </SidebarFooter>

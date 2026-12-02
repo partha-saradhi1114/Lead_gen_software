@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Check, Pencil, PhoneCall, AlertCircle, Calendar } from "lucide-react";
+import {
+  Check,
+  Download,
+  Loader2,
+  Lock,
+  Pencil,
+  PhoneCall,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
@@ -9,7 +16,12 @@ import { Button } from "@/components/ui/button";
 import { StageBadge } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
-import { TODAY, formatDate } from "@/lib/leadgen/data";
+import { TODAY, fmt, formatDate } from "@/lib/leadgen/data";
+import { exportRows } from "@/lib/leadgen/excel";
+import {
+  ExportApprovalDialog,
+  useExportPermission,
+} from "@/components/common/ExportApprovalDialog";
 
 const LABEL = {
   overdue: "Overdue",
@@ -22,6 +34,17 @@ export default function BdeFollowUps() {
   const { rows, dispatch, bde } = useBdeData();
   const [searchParams] = useSearchParams();
   const targetLeadId = searchParams.get("leadId");
+  const [exporting, setExporting] = useState(false);
+  const {
+    requiresApproval,
+    approvedRequest,
+    pendingRequest,
+    guardExport,
+    dialogProps,
+  } = useExportPermission("BDE Follow-ups", {
+    requesterName: bde,
+    forceBdeGate: true,
+  });
 
   // Keep track of follow-ups locked after pressing Done once
   const [lockedLeadIds, setLockedLeadIds] = useState(() => {
@@ -151,11 +174,82 @@ export default function BdeFollowUps() {
     (Boolean(activeFollowUp.followUp?.done) ||
       lockedLeadIds.has(String(activeFollowUp?.leadId)));
 
+  const handleExportFollowUps = async () => {
+    if (withFu.length === 0) {
+      return void toast.error("No follow-up leads available to export");
+    }
+    await guardExport({
+      recordCount: withFu.length,
+      filterSummary: `BDE: ${bde} · All follow-up leads (${withFu.length})`,
+      onApprovedExport: async () => {
+        setExporting(true);
+        try {
+          await exportRows(
+            `bde_follow_up_leads_${new Date().toISOString().slice(0, 10)}.xlsx`,
+            "Follow-up Leads",
+            withFu.map((r) => ({
+              Company: r.lead?.company || "",
+              "Contact Person": r.lead?.contact || "",
+              Phone: r.lead?.phone || "",
+              Email: r.lead?.email || "",
+              Category: r.lead?.category || "",
+              Stage: r.stage || "",
+              "Follow-up Status": r.followUp?.done
+                ? "Completed"
+                : LABEL[r.bucket] || "Scheduled",
+              "Due Date": r.followUp?.on ? formatDate(r.followUp.on) : "",
+              "Call Note": r.followUp?.note || "",
+            })),
+          );
+          toast.success(`Exported ${fmt(withFu.length)} follow-up leads`);
+        } catch {
+          toast.error("Failed to export follow-up leads");
+        } finally {
+          setExporting(false);
+        }
+      },
+    });
+  };
+
   return (
     <Panel>
       <PanelHeader
         title="My Follow-ups"
         subtitle="Complete a call, or update the lead to reschedule"
+        actions={
+          <Button
+            size="sm"
+            variant={
+              requiresApproval && !approvedRequest ? "outline" : "default"
+            }
+            onClick={handleExportFollowUps}
+            disabled={exporting}
+            className={
+              approvedRequest
+                ? "gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                : pendingRequest
+                  ? "gap-1.5 border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  : "gap-1.5"
+            }
+          >
+            {exporting ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : requiresApproval && !approvedRequest ? (
+              <Lock className="size-3.5" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
+            {exporting
+              ? "Exporting..."
+              : requiresApproval
+                ? approvedRequest
+                  ? "Download Follow-ups (1-Time)"
+                  : pendingRequest
+                    ? "Awaiting Master Approval..."
+                    : "Request Follow-up Download"
+                : "Export Follow-ups"}
+          </Button>
+        }
       />
 
       {/* If directed to a specific follow-up from notifications, show its full details card */}
@@ -356,6 +450,7 @@ export default function BdeFollowUps() {
         dispatch={dispatch}
         bde={bde}
       />
+      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

@@ -1,7 +1,6 @@
 import {
   Bell,
   BarChart3,
-  CheckCircle2,
   FolderUp,
   ListChecks,
   Upload,
@@ -106,12 +105,6 @@ export const RA_NAV_ITEMS = [
     url: "/ra/status",
     icon: ListChecks,
     subtitle: "Track submitted leads",
-  },
-  {
-    title: "Approved Leads",
-    url: "/ra/approved",
-    icon: CheckCircle2,
-    subtitle: "Leads approved by the Master Admin",
   },
   {
     title: "Rejected Leads",

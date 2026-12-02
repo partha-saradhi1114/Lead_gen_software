@@ -1,7 +1,22 @@
 import { Router } from "express";
+import jwt from "jsonwebtoken";
 import { leadService } from "../services/leadService.js";
 
 export const leadsRouter = Router();
+
+function getJwtRole(req) {
+  const auth = req.headers.authorization;
+  if (!auth || !auth.startsWith("Bearer ")) return null;
+  try {
+    const decoded = jwt.verify(
+      auth.split(" ")[1],
+      process.env.JWT_SECRET || "leadgen_pro_jwt_secret_key_change_me",
+    );
+    return decoded?.role || null;
+  } catch {
+    return null;
+  }
+}
 
 // GET /api/leads - Filtered leads list
 leadsRouter.get("/", async (req, res) => {
@@ -63,6 +78,100 @@ leadsRouter.post("/credits/request", async (req, res) => {
     res.json({ message: "Credit request submitted successfully", request: result });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to request credits" });
+  }
+});
+
+// Download Permission Requests (MUST BE BEFORE /:id)
+leadsRouter.get("/download-requests", async (_req, res) => {
+  try {
+    const list = await leadService.getDownloadRequests();
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to fetch download requests" });
+  }
+});
+
+leadsRouter.post("/download-requests", async (req, res) => {
+  try {
+    const {
+      requestedBy,
+      requestedByEmail,
+      requestedByRole,
+      sourcePage,
+      recordCount,
+      filterSummary,
+      reason,
+    } = req.body;
+    if (!requestedBy) {
+      return res.status(400).json({ error: "requestedBy is required" });
+    }
+    const created = await leadService.createDownloadRequest({
+      requestedBy,
+      requestedByEmail,
+      requestedByRole,
+      sourcePage,
+      recordCount,
+      filterSummary,
+      reason,
+    });
+    res.status(201).json({
+      message: "Download permission request sent to Master Admin",
+      request: created,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to create download request" });
+  }
+});
+
+leadsRouter.post("/download-requests/:requestId/approve", async (req, res) => {
+  try {
+    const callerRole = getJwtRole(req);
+    if (callerRole && callerRole !== "admin") {
+      return res.status(403).json({
+        error: "Only Master Admin can approve download requests",
+      });
+    }
+    const updated = await leadService.approveDownloadRequest(
+      req.params.requestId,
+      req.body?.reviewedBy || "Master Admin",
+    );
+    res.json({ message: "Download request approved", request: updated });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      error: err.message || "Failed to approve download request",
+    });
+  }
+});
+
+leadsRouter.post("/download-requests/:requestId/reject", async (req, res) => {
+  try {
+    const callerRole = getJwtRole(req);
+    if (callerRole && callerRole !== "admin") {
+      return res.status(403).json({
+        error: "Only Master Admin can reject download requests",
+      });
+    }
+    const updated = await leadService.rejectDownloadRequest(
+      req.params.requestId,
+      req.body?.reviewedBy || "Master Admin",
+      req.body?.rejectionReason || "Declined by Master Admin",
+    );
+    res.json({ message: "Download request rejected", request: updated });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      error: err.message || "Failed to reject download request",
+    });
+  }
+});
+
+leadsRouter.post("/download-requests/:requestId/consume", async (req, res) => {
+  try {
+    const updated = await leadService.consumeDownloadRequest(req.params.requestId);
+    res.json({ message: "Download permission consumed", request: updated });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      error: err.message || "Failed to consume download permission",
+    });
   }
 });
 

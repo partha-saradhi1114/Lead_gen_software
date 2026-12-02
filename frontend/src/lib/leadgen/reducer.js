@@ -209,8 +209,12 @@ export function leadGenReducer(state, action) {
     case "addMember": {
       const m = action.member;
       if (!m.name.trim() || !m.email.trim()) return state;
+      const isBdeRole = (m.role || "").trim().toUpperCase() === "BDE";
+      const isSupportAdminRole = (m.role || "").toLowerCase().includes("support");
       const finalCat =
-        m.category?.trim() || m.department?.trim() || "Student/Corporate training";
+        m.category?.trim() ||
+        m.department?.trim() ||
+        (isSupportAdminRole ? "Operations Administration" : "Student/Corporate training");
       const cleanMember = {
         name: m.name.trim(),
         email: m.email.trim(),
@@ -219,6 +223,7 @@ export function leadGenReducer(state, action) {
         category: finalCat,
         department: finalCat,
         status: m.status || "Active",
+        ...(m.password ? { password: m.password } : {}),
       };
       const existingIdx = state.team.findIndex(
         (tm) => tm.email?.toLowerCase() === cleanMember.email.toLowerCase(),
@@ -232,7 +237,7 @@ export function leadGenReducer(state, action) {
 
       const bdeExists = state.bdes.some((b) => b.name === cleanMember.name);
       const bdes =
-        cleanMember.role === "BDE" && !bdeExists
+        isBdeRole && !bdeExists
           ? [
             ...state.bdes,
             {
@@ -249,7 +254,7 @@ export function leadGenReducer(state, action) {
         team: newTeam,
         bdes,
         credits:
-          cleanMember.role === "BDE" && !bdeExists
+          isBdeRole && !bdeExists
             ? { ...state.credits, allocated: state.credits.allocated + 500 }
             : state.credits,
       };
@@ -325,6 +330,91 @@ export function leadGenReducer(state, action) {
       return {
         ...state,
         settings: updatedSettings,
+      };
+    }
+    case "requestDownload": {
+      const req = action.request;
+      if (!req?.requestedBy) return state;
+      const entry = {
+        id: req.id || `dlreq-${Date.now()}`,
+        requestedBy: req.requestedBy,
+        requestedByEmail: req.requestedByEmail || "",
+        requestedByRole: req.requestedByRole || "support_admin",
+        sourcePage: req.sourcePage || "Reports & Analytics",
+        recordCount: Number(req.recordCount) || 0,
+        filterSummary: req.filterSummary || "",
+        reason: (req.reason || "").trim() || "Lead data export request",
+        status: "pending",
+        requestedOn: req.requestedOn || currentDate(),
+        createdAt: req.createdAt || new Date().toISOString(),
+      };
+      return {
+        ...state,
+        downloadRequests: [entry, ...(state.downloadRequests || [])],
+      };
+    }
+    case "syncDownloadRequest": {
+      const serverReq = action.request;
+      if (!serverReq?.id) return state;
+      const list = state.downloadRequests || [];
+      const exists = list.some(
+        (r) => String(r.id) === String(action.tempId) || String(r.id) === String(serverReq.id),
+      );
+      return {
+        ...state,
+        downloadRequests: exists
+          ? list.map((r) =>
+              String(r.id) === String(action.tempId) || String(r.id) === String(serverReq.id)
+                ? serverReq
+                : r,
+            )
+          : [serverReq, ...list],
+      };
+    }
+    case "approveDownload": {
+      return {
+        ...state,
+        downloadRequests: (state.downloadRequests || []).map((r) =>
+          String(r.id) === String(action.requestId) && r.status === "pending"
+            ? {
+                ...r,
+                status: "approved",
+                reviewedBy: action.reviewedBy || "Master Admin",
+                reviewedOn: currentDate(),
+              }
+            : r,
+        ),
+      };
+    }
+    case "rejectDownload": {
+      return {
+        ...state,
+        downloadRequests: (state.downloadRequests || []).map((r) =>
+          String(r.id) === String(action.requestId) && r.status === "pending"
+            ? {
+                ...r,
+                status: "rejected",
+                reviewedBy: action.reviewedBy || "Master Admin",
+                reviewedOn: currentDate(),
+                rejectionReason:
+                  action.rejectionReason || "Declined by Master Admin",
+              }
+            : r,
+        ),
+      };
+    }
+    case "consumeDownload": {
+      return {
+        ...state,
+        downloadRequests: (state.downloadRequests || []).map((r) =>
+          String(r.id) === String(action.requestId) && r.status === "approved"
+            ? {
+                ...r,
+                status: "consumed",
+                consumedOn: new Date().toISOString(),
+              }
+            : r,
+        ),
       };
     }
     default:

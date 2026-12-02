@@ -9,6 +9,7 @@ import {
   Microscope,
   Briefcase,
   Settings,
+  ShieldCheck,
   User,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -45,6 +46,11 @@ import {
 import { cn } from "@/lib/utils";
 import { findNavItem, roleForPath } from "./nav";
 import { CURRENT_BDE } from "@/lib/leadgen/bde";
+import {
+  getRoleDisplayLabel,
+  isMasterAdmin,
+  isSupportAdmin,
+} from "@/lib/leadgen/roles";
 
 const RANGES = ["Last 7 Days", "Last 30 Days", "Last 90 Days", "Custom"];
 const TONE = {
@@ -102,6 +108,9 @@ export function AppHeader() {
     }
   })();
 
+  const supportAdmin = isSupportAdmin(storedUser);
+  const masterAdmin = isMasterAdmin(storedUser);
+
   const displayName =
     storedUser.name ||
     (role === "ra" ? CURRENT_RA : role === "bde" ? CURRENT_BDE : "Sriram");
@@ -110,20 +119,22 @@ export function AppHeader() {
     return getNotificationsForUser(role, displayName);
   }, [role, displayName]);
 
-  const unreadCount = activeNotifications.filter((n) => !readIds.has(String(n.id))).length;
+  const pendingDownloadCount = masterAdmin
+    ? (state.downloadRequests || []).filter((r) => r.status === "pending").length
+    : supportAdmin
+      ? (state.downloadRequests || []).filter(
+          (r) =>
+            r.status === "approved" &&
+            (!r.requestedBy ||
+              r.requestedBy.toLowerCase() === displayName.toLowerCase()),
+        ).length
+      : 0;
 
-  const displayRole =
-    storedUser.role === "admin" || storedUser.role === "Master Admin"
-      ? "Master Admin"
-      : storedUser.role === "ra" || storedUser.role === "Research Analyst"
-        ? "Research Analyst"
-        : storedUser.role === "bde" || storedUser.role === "BDE"
-          ? "Business Development Executive"
-          : role === "ra"
-            ? "Research Analyst"
-            : role === "bde"
-              ? "Business Development Executive"
-              : "Master Admin";
+  const unreadCount =
+    activeNotifications.filter((n) => !readIds.has(String(n.id))).length +
+    pendingDownloadCount;
+
+  const displayRole = getRoleDisplayLabel(storedUser, role);
 
   const subtitle =
     role === "ra" && item?.url === "/ra"
@@ -177,6 +188,8 @@ export function AppHeader() {
             <Microscope className="size-4.5" />
           ) : role === "bde" ? (
             <Briefcase className="size-4.5" />
+          ) : supportAdmin ? (
+            <ShieldCheck className="size-4.5" />
           ) : (
             <Crown className="size-4.5" />
           )}
@@ -281,13 +294,15 @@ export function AppHeader() {
             <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
               <User /> My Profile
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => {
-                navigate("/settings");
-              }}
-            >
-              <Settings /> Account Settings
-            </DropdownMenuItem>
+            {!supportAdmin && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  navigate("/settings");
+                }}
+              >
+                <Settings /> Account Settings
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"

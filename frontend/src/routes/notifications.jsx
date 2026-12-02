@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Bell,
   CheckCircle2,
@@ -33,6 +33,8 @@ import {
   saveStoredReadNotificationIds,
   markNotificationsAsRead,
 } from "@/lib/leadgen/data";
+import { useLeadGen } from "@/lib/leadgen/store";
+import { DownloadRequestsList } from "@/components/dashboard/DownloadRequestsPanel";
 
 const TONE_CLASSES = {
   red: "border-red-300 bg-red-50/80 text-red-900 dark:bg-red-950/20",
@@ -113,9 +115,26 @@ function getAdminNotificationMeta(n) {
 
 export default function AdminNotificationsPage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState("all");
+  const [searchParams] = useSearchParams();
+  const { state } = useLeadGen();
+  const [tab, setTab] = useState(() =>
+    searchParams.get("tab") === "downloads" ? "downloads" : "all",
+  );
   const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
   const [selectedNotification, setSelectedNotification] = useState(null);
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "downloads") {
+      setTab("downloads");
+    }
+  }, [searchParams]);
+
+  const pendingDownloadCount = useMemo(
+    () =>
+      (state?.downloadRequests || []).filter((r) => r.status === "pending")
+        .length,
+    [state?.downloadRequests],
+  );
 
   const notifications = useMemo(() => {
     return getNotificationsForUser("admin", "Sriram");
@@ -240,12 +259,19 @@ export default function AdminNotificationsPage() {
               count: notifications.filter((n) => !readSet.has(String(n.id)))
                 .length,
             },
+            {
+              key: "downloads",
+              label: "Download Requests",
+              count: pendingDownloadCount,
+            },
           ]}
         />
       </Toolbar>
 
       <div className="p-4 space-y-3">
-        {filtered.length === 0 ? (
+        {tab === "downloads" ? (
+          <DownloadRequestsList />
+        ) : filtered.length === 0 ? (
           <div className="py-12 text-center text-muted-foreground text-sm">
             <Bell className="mx-auto size-8 text-muted-foreground/50 mb-2" />
             No notifications in this category.

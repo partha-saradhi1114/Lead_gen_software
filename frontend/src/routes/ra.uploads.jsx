@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, PencilLine, Upload } from "lucide-react";
+import { Download, Eye, Loader2, Lock, PencilLine, Upload } from "lucide-react";
+import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
 import { FilterSelect, SearchBox, Toolbar } from "@/components/common/Toolbar";
@@ -17,15 +18,32 @@ import { BATCH_STATUSES, BatchStatusBadge } from "@/components/ra/badges";
 import { useRaData } from "@/components/ra/useRaData";
 import { StatusBadge } from "@/components/dashboard/RaPerformanceCard";
 import { fmt, formatDate } from "@/lib/leadgen/data";
+import { exportRows } from "@/lib/leadgen/excel";
+import {
+  ExportApprovalDialog,
+  useExportPermission,
+} from "@/components/common/ExportApprovalDialog";
 
 export default function MyUploads() {
-  const { batches, leads } = useRaData();
+  const { ra, batches, leads } = useRaData();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState(null);
+  const [exporting, setExporting] = useState(false);
+
+  const {
+    requiresApproval,
+    approvedRequest,
+    pendingRequest,
+    guardExport,
+    dialogProps,
+  } = useExportPermission("RA My Uploads", {
+    requesterName: ra,
+    forceRaGate: true,
+  });
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -40,17 +58,101 @@ export default function MyUploads() {
     );
   }, [batches, q, status, from, to]);
 
+  const exportableLeads = useMemo(() => {
+    if (!q && status === "all" && !from && !to) return leads;
+    const batchIds = new Set(rows.map((b) => b.id || b.batchId));
+    return leads.filter((l) => batchIds.has(l.batchId));
+  }, [leads, rows, q, status, from, to]);
+
+  const exportLeadList = async (targetLeads, filePrefix, filterSummary) => {
+    if (!targetLeads || targetLeads.length === 0) {
+      return void toast.error("No uploaded leads available to download");
+    }
+    await guardExport({
+      recordCount: targetLeads.length,
+      filterSummary,
+      onApprovedExport: async () => {
+        setExporting(true);
+        try {
+          await exportRows(
+            `${filePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`,
+            "Uploaded Leads",
+            targetLeads.map((l) => ({
+              Company: l.company || "",
+              "Contact Person": l.contact || "",
+              Category: l.category || "",
+              Phone: l.phone || "",
+              Email: l.email || "",
+              Website: l.website || "",
+              Country: l.country || "India",
+              "State / City": l.stateCity || l.location || "",
+              "Batch ID": l.batchId || "",
+              Status: (l.status || "pending").toUpperCase(),
+              "Upload Date": l.uploadedOn ? formatDate(l.uploadedOn) : "",
+              "Admin Remarks": l.rejectionReason || "",
+            })),
+          );
+          toast.success(`Downloaded ${fmt(targetLeads.length)} uploaded leads`);
+        } catch {
+          toast.error("Download failed. Please try again.");
+        } finally {
+          setExporting(false);
+        }
+      },
+    });
+  };
+
   return (
     <Panel>
       <PanelHeader
         title={`Upload History (${fmt(batches.length)} batches)`}
         subtitle="Every file you've uploaded and where its leads stand"
         actions={
-          <Button asChild size="sm">
-            <Link to="/ra/upload">
-              <Upload /> Upload Leads
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant={
+                requiresApproval && !approvedRequest ? "outline" : "default"
+              }
+              disabled={exporting}
+              onClick={() =>
+                exportLeadList(
+                  exportableLeads,
+                  "ra_uploaded_leads",
+                  `Researcher: ${ra} · ${rows.length} batches (${exportableLeads.length} leads)`,
+                )
+              }
+              className={
+                approvedRequest
+                  ? "gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  : pendingRequest
+                    ? "gap-1.5 border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                    : "gap-1.5"
+              }
+            >
+              {exporting ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : requiresApproval && !approvedRequest ? (
+                <Lock className="size-3.5" />
+              ) : (
+                <Download className="size-3.5" />
+              )}
+              {exporting
+                ? "Downloading..."
+                : requiresApproval
+                  ? approvedRequest
+                    ? "Download Leads (1-Time)"
+                    : pendingRequest
+                      ? "Awaiting Master Approval..."
+                      : "Request Lead Download"
+                  : "Download Leads"}
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/ra/upload">
+                <Upload /> Upload Leads
+              </Link>
+            </Button>
+          </div>
         }
       />
       <Toolbar>
@@ -256,6 +358,7 @@ export default function MyUploads() {
           )}
         </DialogContent>
       </Dialog>
+      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

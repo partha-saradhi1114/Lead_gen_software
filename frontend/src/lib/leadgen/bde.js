@@ -515,6 +515,7 @@ export function bdeReducer(state, action) {
       };
     }
     case "bdeCompleteFollowUp": {
+      if (!a?.followUp || a.followUp.done) return state;
       const leadIdStr = String(action.leadId);
       try {
         if (typeof window !== "undefined" && window.localStorage) {
@@ -550,53 +551,7 @@ export function bdeReducer(state, action) {
               JSON.stringify(updatedNotifs),
             );
           }
-        }
-      } catch (_e) {}
 
-      const s = touch(state, action.leadId, a?.bde || action.bde, (x) => ({
-        ...x,
-        adminReminded: false,
-        followUp: { ...(x.followUp || {}), done: true, doneOn: TODAY },
-        activity: [
-          ...(x.activity || []),
-          {
-            on: TODAY,
-            text: "Admin reminder: Immediate action required!",
-          },
-        ],
-      }));
-      return {
-        ...s,
-        notifications: [newNotif, ...dedupedNotifs],
-        leads: (state.leads || []).map((l) =>
-          String(l.id) === leadIdStr
-            ? {
-                ...l,
-                adminReminded: true,
-                adminRemindNote: "Immediate action required!",
-                followUpDate: l.followUpDate || action.followUpDate || TODAY,
-              }
-            : l,
-        ),
-      };
-    }
-    case "bdeCompleteFollowUp": {
-      if (!a?.followUp || a.followUp.done) return state;
-      const leadIdStr = String(action.leadId);
-      const s = touch(state, a.leadId, a.bde, (x) => ({
-        ...x,
-        adminReminded: false,
-        followUp: { ...x.followUp, done: true, doneOn: TODAY },
-        activity: [
-          ...x.activity,
-          {
-            on: TODAY,
-            text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
-          },
-        ],
-      }));
-      try {
-        if (typeof window !== "undefined" && window.localStorage) {
           const bdeKey = (action.bde || "").toLowerCase();
           const stored = JSON.parse(
             localStorage.getItem(`leadgen_bde_locked_followups_${bdeKey}`) ||
@@ -612,6 +567,19 @@ export function bdeReducer(state, action) {
           }
         }
       } catch (_e) {}
+
+      const s = touch(state, a.leadId, a.bde, (x) => ({
+        ...x,
+        adminReminded: false,
+        followUp: { ...x.followUp, done: true, doneOn: TODAY },
+        activity: [
+          ...x.activity,
+          {
+            on: TODAY,
+            text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
+          },
+        ],
+      }));
       return {
         ...s,
         leads: (state.leads || []).map((l) =>
