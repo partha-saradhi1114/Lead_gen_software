@@ -5,6 +5,7 @@ import {
   rowsFromSheet,
   sampleSheet,
   summarize,
+  validateLeadPhone,
   validateRows,
   validateMemberPhone,
   validateMemberEmail,
@@ -41,7 +42,7 @@ const row = (o = {}) => [
   o.cat ?? "Healthcare & Pharma",
   o.p ?? "Mr. Arvind Rao",
   o.e ?? "",
-  o.ph ?? "+91 99001 12345",
+  o.ph ?? "9900112345",
   o.web ?? "https://apexclinic.in",
   o.country ?? "India",
   o.sc ?? "Maharashtra / Pune",
@@ -70,7 +71,7 @@ describe("RA upload validation - Lead Management Plan Requirements", () => {
         "Missing Country",
         "Missing Category",
         "Missing Contact Person",
-        "Invalid phone number",
+        expect.stringContaining("Invalid phone number"),
         "Invalid business email format",
       ]),
     );
@@ -82,13 +83,13 @@ describe("RA upload validation - Lead Management Plan Requirements", () => {
       row({
         c: "Unassigned Co",
         p: "Dr. A",
-        ph: "+91 99001 11111",
+        ph: "9900111111",
         cat: "Unassigned Sector",
       }),
       row({
         c: "Assigned Co",
         p: "Dr. B",
-        ph: "+91 99001 22222",
+        ph: "9900122222",
         cat: "Healthcare & Pharma",
       }),
     ]);
@@ -106,8 +107,8 @@ describe("RA upload validation - Lead Management Plan Requirements", () => {
     const { rows } = rowsFromSheet([
       head,
       row({ e: "a@apex.in" }),
-      row({ c: "Other Co", p: "Ms. X", e: "a@apex.in", ph: "+91 99001 12345" }),
-      row({ ph: "+91 90000 00001" }),
+      row({ c: "Other Co", p: "Ms. X", e: "a@apex.in", ph: "9900112345" }),
+      row({ ph: "9000000001" }),
     ]);
     const v = validateRows(rows, []);
     expect(v.map((r) => r.status)).toEqual(["valid", "duplicate", "duplicate"]);
@@ -121,7 +122,7 @@ describe("RA upload validation - Lead Management Plan Requirements", () => {
       row({
         c: "ABC Hospitals Pvt Ltd",
         p: "Mr. Rajesh Kumar",
-        ph: "98765 43210",
+        ph: "9876543210",
       }),
     ]);
     expect(validateRows(rows, existing)[0]?.duplicates).toHaveLength(2);
@@ -236,18 +237,55 @@ describe("Team Member Creation - Mobile Number and Email Validation Rules", () =
     });
   });
 
-  describe("Lead phone validation (isValidPhone)", () => {
-    it("accepts valid 10-digit numbers and +91 / 0 prefixed numbers", () => {
-      expect(isValidPhone("9876543210")).toBe(true);
-      expect(isValidPhone("+91 98765 43210")).toBe(true);
-      expect(isValidPhone("09876543210")).toBe(true);
+  describe("Lead phone validation (validateLeadPhone & isValidPhone)", () => {
+    it("accepts valid 10-digit numbers starting with 6, 7, 8, or 9", () => {
+      ["9876543210", "8765432109", "7654321098", "6123456789"].forEach(
+        (num) => {
+          expect(isValidPhone(num)).toBe(true);
+          expect(
+            validateLeadPhone(num, [], { allowCountryCode: false }).valid,
+          ).toBe(true);
+        },
+      );
+      expect(isValidPhone("+919876543210")).toBe(true);
     });
 
-    it("rejects 11-digit numbers without country code and short/alphabetic numbers", () => {
+    it("rejects numbers not starting with 6, 7, 8, or 9", () => {
+      expect(isValidPhone("1234567890")).toBe(false);
+      expect(isValidPhone("5123456789")).toBe(false);
+      expect(validateLeadPhone("1234567890").error).toMatch(/start with 6, 7, 8, or 9/);
+      expect(validateLeadPhone("5123456789").error).toMatch(/start with 6, 7, 8, or 9/);
+    });
+
+    it("rejects numbers that are not exactly 10 digits", () => {
+      expect(isValidPhone("987654321")).toBe(false);
+      expect(isValidPhone("98765432100")).toBe(false);
       expect(isValidPhone("86667755545")).toBe(false);
-      expect(isValidPhone("98765432101")).toBe(false);
-      expect(isValidPhone("123456789")).toBe(false);
+      expect(isValidPhone("09876543210")).toBe(false);
+      expect(validateLeadPhone("987654321").error).toMatch(/exactly 10 digits/);
+      expect(validateLeadPhone("98765432100").error).toMatch(/exactly 10 digits/);
+    });
+
+    it("rejects letters, spaces, and special characters", () => {
+      expect(isValidPhone("98765abc10")).toBe(false);
       expect(isValidPhone("98765abcde")).toBe(false);
+      expect(isValidPhone("98765 43210")).toBe(false);
+      expect(isValidPhone("+91 98765 43210")).toBe(false);
+      expect(isValidPhone("98765-43210")).toBe(false);
+      expect(
+        validateLeadPhone("+919876543210", [], { allowCountryCode: false }).valid,
+      ).toBe(false);
+      expect(validateLeadPhone("98765abc10").error).toMatch(/Letters/);
+      expect(validateLeadPhone("98765 43210").error).toMatch(/Spaces/);
+      expect(validateLeadPhone("98765-43210").error).toMatch(/Special characters/);
+    });
+
+    it("detects duplicate numbers against existing leads", () => {
+      const res = validateLeadPhone("9876543210", existing, {
+        allowCountryCode: false,
+      });
+      expect(res.valid).toBe(false);
+      expect(res.error).toMatch(/Duplicate phone number/);
     });
   });
 });

@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { isMasterAdmin } from "@/lib/leadgen/roles";
 import { api } from "@/lib/api";
 import {
   LEAD_CATEGORIES,
@@ -424,6 +425,10 @@ export function AddMemberDialog({
   onMemberAdded,
 }) {
   const { state, dispatch } = useLeadGen();
+  const canCreateSupportAdmin = isMasterAdmin();
+  const roleOptions = canCreateSupportAdmin
+    ? ["Research Analyst", "BDE", "Support Admin"]
+    : ["Research Analyst", "BDE"];
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -499,9 +504,12 @@ export function AddMemberDialog({
     onOpenChange(false);
     onMemberAdded?.(role);
     toast.success(`${name.trim()} added as ${role}`, {
-      description: role === "BDE"
-        ? `Category: ${resolvedCategory} · Mobile: ${phoneResult.formatted}`
-        : `Mobile: ${phoneResult.formatted}`,
+      description:
+        role === "BDE"
+          ? `Category: ${resolvedCategory} · Mobile: ${phoneResult.formatted}`
+          : role === "Support Admin"
+            ? `RA + BDE Operations (Download requires Master approval) · Mobile: ${phoneResult.formatted}`
+            : `Mobile: ${phoneResult.formatted}`,
     });
   };
 
@@ -510,21 +518,32 @@ export function AddMemberDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Add Team Member"
-      description="Invite a Research Analyst or BDE to LeadGen Pro."
+      description={
+        canCreateSupportAdmin
+          ? "Invite a Research Analyst, BDE, or Support Admin to LeadGen Pro."
+          : "Invite a Research Analyst or BDE to LeadGen Pro."
+      }
       submitLabel="Add member"
       onSubmit={handleSubmit}
     >
       <Field label="Role">
-        <div className="grid grid-cols-2 gap-2">
-          {["Research Analyst", "BDE"].map((r) => (
+        <div
+          className={cn(
+            "grid gap-2",
+            canCreateSupportAdmin ? "grid-cols-3" : "grid-cols-2",
+          )}
+        >
+          {roleOptions.map((r) => (
             <button
               key={r}
               type="button"
               onClick={() => setRole(r)}
               className={cn(
-                "rounded-md border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                "rounded-md border px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer",
                 role === r
-                  ? "border-primary bg-primary-soft text-primary"
+                  ? r === "Support Admin"
+                    ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                    : "border-primary bg-primary-soft text-primary"
                   : "hover:bg-muted text-muted-foreground",
               )}
             >
@@ -532,6 +551,12 @@ export function AddMemberDialog({
             </button>
           ))}
         </div>
+        {role === "Support Admin" && (
+          <p className="mt-1.5 rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900">
+            Support Admin oversees both Researchers and BDEs across Admin pages,
+            and must request Master Admin permission for every lead download.
+          </p>
+        )}
       </Field>
 
       <Field label="Full name" htmlFor="m-name">

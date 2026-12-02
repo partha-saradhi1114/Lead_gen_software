@@ -139,4 +139,26 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ section, values }),
     }),
+
+  // Download Permission Requests (Support Admin -> Master Admin)
+  getDownloadRequests: () => request("/leads/download-requests"),
+  createDownloadRequest: (payload) =>
+    request("/leads/download-requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  approveDownloadRequest: (requestId, reviewedBy) =>
+    request(`/leads/download-requests/${requestId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ reviewedBy }),
+    }),
+  rejectDownloadRequest: (requestId, reviewedBy, rejectionReason) =>
+    request(`/leads/download-requests/${requestId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reviewedBy, rejectionReason }),
+    }),
+  consumeDownloadRequest: (requestId) =>
+    request(`/leads/download-requests/${requestId}/consume`, {
+      method: "POST",
+    }),
 };

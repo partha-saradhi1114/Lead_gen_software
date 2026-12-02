@@ -66,6 +66,8 @@ export const protect = async (req, res, next) => {
           decoded.name ||
           (decoded.role === "admin"
             ? "Sriram"
+            : decoded.role === "support_admin"
+            ? "Support Admin"
             : decoded.role === "ra"
             ? "Priya M"
             : "Ravi Kumar"),

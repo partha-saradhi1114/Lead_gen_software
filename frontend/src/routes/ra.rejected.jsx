@@ -23,7 +23,7 @@ import {
   fmt,
   formatDate,
 } from "@/lib/leadgen/data";
-import { isValidEmail, isValidPhone } from "@/lib/leadgen/validation";
+import { isValidEmail, validateLeadPhone } from "@/lib/leadgen/validation";
 
 export default function RejectedLeads() {
   const { leads } = useRaData();
@@ -151,7 +151,7 @@ export default function RejectedLeads() {
           },
         ]}
       />
-      <ResubmitDialog lead={edit} onClose={() => setEdit(null)} />
+      <ResubmitDialog lead={edit} leads={leads} onClose={() => setEdit(null)} />
     </Panel>
   );
 }
@@ -166,7 +166,7 @@ const FIELDS = [
   ["industry", "Industry"],
 ];
 
-function ResubmitDialog({ lead, onClose }) {
+function ResubmitDialog({ lead, leads, onClose }) {
   const { dispatch } = useRaData();
   const [v, setV] = useState({});
   const [errors, setErrors] = useState({});
@@ -182,8 +182,13 @@ function ResubmitDialog({ lead, onClose }) {
     const e = {};
     for (const [k, label] of FIELDS)
       if (k !== "email" && !v[k]?.trim()) e[k] = `${label} is required`;
-    if (v.phone && !isValidPhone(v.phone))
-      e.phone = "Enter a valid 10-digit mobile number";
+    if (v.phone) {
+      const phoneCheck = validateLeadPhone(v.phone, leads, {
+        allowCountryCode: true,
+        excludeId: lead.id,
+      });
+      if (!phoneCheck.valid) e.phone = phoneCheck.error;
+    }
     if (v.email && !isValidEmail(v.email))
       e.email = "Enter a valid email address";
     setErrors(e);
