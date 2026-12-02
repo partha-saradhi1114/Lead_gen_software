@@ -200,25 +200,31 @@ export function buildSeedAssignments(leads, bdes) {
   return out;
 }
 
-const touch = (state, leadId, bde, fn) => {
+const touch = (state, leadId, bde, fn, fallback = null) => {
   const list = state.assignments ?? [];
+  const bdeLower = (bde || "").toLowerCase();
   const exists = list.some(
-    (a) => String(a.leadId) === String(leadId) && a.bde === bde,
+    (a) =>
+      String(a.leadId) === String(leadId) &&
+      a.bde?.toLowerCase() === bdeLower,
   );
   const assignments = exists
     ? list.map((a) =>
-        String(a.leadId) === String(leadId) && a.bde === bde ? fn(a) : a,
+        String(a.leadId) === String(leadId) &&
+        a.bde?.toLowerCase() === bdeLower
+          ? fn(a)
+          : a,
       )
     : [
         ...list,
         fn({
           leadId,
-          bde,
-          assignedOn: TODAY,
-          stage: "New",
-          unlocked: true,
-          followUp: null,
-          activity: [],
+          bde: fallback?.bde || bde,
+          assignedOn: fallback?.assignedOn || TODAY,
+          stage: fallback?.stage || "New",
+          unlocked: fallback?.unlocked ?? true,
+          followUp: fallback?.followUp ?? null,
+          activity: Array.isArray(fallback?.activity) ? fallback.activity : [],
         }),
       ];
   return {
@@ -247,7 +253,8 @@ export function bdeReducer(state, action) {
         (lead.assignedTo && String(lead.assignedTo).toLowerCase() === targetBde) ||
         (Array.isArray(lead.assignedBdes) &&
           lead.assignedBdes.some((b) => String(b).toLowerCase() === targetBde)) ||
-        lead.adminReminded;
+        lead.adminReminded ||
+        Boolean(action.followUp);
       if (isAssigned) {
         const isUnlocked = Array.isArray(lead.unlockedBy)
           ? lead.unlockedBy.some((u) => String(u).toLowerCase() === targetBde)
@@ -259,13 +266,14 @@ export function bdeReducer(state, action) {
           stage: lead.stage || "New",
           unlocked: isUnlocked,
           followUp:
-            lead.followUpDate || lead.adminReminded
+            action.followUp ||
+            (lead.followUpDate || lead.adminReminded
               ? {
                   on: lead.followUpDate || TODAY,
                   note: lead.notes || "Follow up",
                   done: Boolean(lead.followUpDone),
                 }
-              : null,
+              : null),
           activity: [
             {
               on: TODAY,
@@ -515,7 +523,28 @@ export function bdeReducer(state, action) {
       };
     }
     case "bdeCompleteFollowUp": {
-      if (!a?.followUp || a.followUp.done) return state;
+      const matchedLead = (state.leads || []).find(
+        (l) => String(l.id) === String(action.leadId),
+      );
+      const baseFollowUp =
+        a?.followUp ||
+        action.followUp ||
+        (matchedLead?.followUpDate
+          ? {
+              on: matchedLead.followUpDate,
+              note: matchedLead.notes || "Follow up",
+              done: Boolean(matchedLead.followUpDone),
+            }
+          : {
+              on: TODAY,
+              note:
+                matchedLead?.adminRemindNote ||
+                "Admin Reminder: Immediate action required!",
+              done: Boolean(matchedLead?.followUpDone),
+            });
+      if (a?.followUp?.done || baseFollowUp?.done) return state;
+
+      const effectiveBde = action.bde || a?.bde || CURRENT_BDE;
       const leadIdStr = String(action.leadId);
       try {
         if (typeof window !== "undefined" && window.localStorage) {
@@ -552,7 +581,7 @@ export function bdeReducer(state, action) {
             );
           }
 
-          const bdeKey = (action.bde || "").toLowerCase();
+          const bdeKey = (effectiveBde || "").toLowerCase();
           const stored = JSON.parse(
             localStorage.getItem(`leadgen_bde_locked_followups_${bdeKey}`) ||
               "[]",
@@ -568,18 +597,36 @@ export function bdeReducer(state, action) {
         }
       } catch (_e) {}
 
-      const s = touch(state, a.leadId, a.bde, (x) => ({
-        ...x,
-        adminReminded: false,
-        followUp: { ...x.followUp, done: true, doneOn: TODAY },
-        activity: [
-          ...x.activity,
-          {
-            on: TODAY,
-            text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
+      const s = touch(
+        state,
+        a?.leadId ?? action.leadId,
+        effectiveBde,
+        (x) => ({
+          ...x,
+          adminReminded: false,
+          followUp: {
+            ...baseFollowUp,
+            ...(x.followUp || {}),
+            done: true,
+            doneOn: TODAY,
           },
-        ],
-      }));
+          activity: [
+            ...(x.activity || []),
+            {
+              on: TODAY,
+              text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
+            },
+          ],
+        }),
+        a || {
+          leadId: action.leadId,
+          bde: effectiveBde,
+          assignedOn: matchedLead?.assignedOn || TODAY,
+          stage: matchedLead?.stage || "New",
+          unlocked: Boolean(matchedLead?.unlocked),
+          followUp: baseFollowUp,
+        },
+      );
       return {
         ...s,
         leads: (state.leads || []).map((l) =>
@@ -639,11 +686,57 @@ export function followUpBucket(f) {
   return "upcoming";
 }
 
-export function selectBdeKpis(state, bde) {
+export function selectBdeKpis(state, bde, mergedRows = null) {
   const bdeLower = (bde || "").toLowerCase();
-  const mine = (state?.assignments ?? []).filter(
-    (a) => a.bde?.toLowerCase() === bdeLower,
-  );
+  let mine = Array.isArray(mergedRows) ? mergedRows : null;
+
+  if (!mine) {
+    const directAssignments = (state?.assignments ?? []).filter(
+      (a) => a.bde?.toLowerCase() === bdeLower,
+    );
+    const assignedIds = new Set(
+      directAssignments.map((a) => String(a.leadId)),
+    );
+    const extra = [];
+    for (const lead of state?.leads ?? []) {
+      const unlockedMatch =
+        Array.isArray(lead.unlockedBy) &&
+        lead.unlockedBy.some(
+          (u) =>
+            String(
+              typeof u === "object" ? u.name || u._id || "" : u,
+            ).toLowerCase() === bdeLower,
+        );
+      const isAssignedToBde =
+        (lead.assignedName && lead.assignedName.toLowerCase() === bdeLower) ||
+        (lead.assignedTo &&
+          String(lead.assignedTo).toLowerCase() === bdeLower) ||
+        (Array.isArray(lead.assignedBdes) &&
+          lead.assignedBdes.some(
+            (b) => String(b).toLowerCase() === bdeLower,
+          )) ||
+        unlockedMatch;
+      if (isAssignedToBde && !assignedIds.has(String(lead.id))) {
+        extra.push({
+          leadId: lead.id,
+          bde,
+          stage: lead.stage || "New",
+          unlocked: Boolean(lead.unlocked || unlockedMatch),
+          lead,
+          followUp:
+            lead.followUpDate || lead.adminReminded
+              ? {
+                  on: lead.followUpDate || TODAY,
+                  note: lead.notes || "Follow-up",
+                  done: Boolean(lead.followUpDone),
+                }
+              : null,
+        });
+      }
+    }
+    mine = [...directAssignments, ...extra];
+  }
+
   const row = (state?.bdes ?? []).find(
     (b) => b.name?.toLowerCase() === bdeLower,
   ) ?? {
@@ -666,6 +759,11 @@ export function selectBdeKpis(state, bde) {
   const usedCredits = Math.max(row.used || 0, localUnlockedCount);
   const allocatedCredits = row.allocated || 500;
 
+  const effectiveBucket = (a) => {
+    if (a?.followUp?.done || a?.lead?.followUpDone) return "done";
+    return a?.bucket ?? followUpBucket(a?.followUp);
+  };
+
   const count = (fn) => mine.filter(fn).length;
   return {
     assigned: mine.length,
@@ -674,9 +772,9 @@ export function selectBdeKpis(state, bde) {
     connected: count((a) => isConnected(a.stage)),
     interested: count((a) => isInterested(a.stage)),
     converted: count((a) => normalizeStage(a.stage) === "Converted"),
-    overdue: count((a) => followUpBucket(a.followUp) === "overdue"),
-    today: count((a) => followUpBucket(a.followUp) === "today"),
-    upcoming: count((a) => followUpBucket(a.followUp) === "upcoming"),
+    overdue: count((a) => effectiveBucket(a) === "overdue"),
+    today: count((a) => effectiveBucket(a) === "today"),
+    upcoming: count((a) => effectiveBucket(a) === "upcoming"),
     allocated: allocatedCredits,
     used: usedCredits,
     available: Math.max(0, allocatedCredits - usedCredits),

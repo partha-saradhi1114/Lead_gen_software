@@ -438,6 +438,7 @@ export function AddMemberDialog({
   const [status, setStatus] = useState("Active");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     if (open) {
@@ -450,6 +451,7 @@ export function AddMemberDialog({
       setStatus("Active");
       setPassword("");
       setShowPassword(false);
+      setFieldErrors({});
     }
   }, [open, defaultRole]);
 
@@ -459,17 +461,20 @@ export function AddMemberDialog({
       return void toast.error("Full name is mandatory");
     }
 
-    // 2. Email / Gmail: Must be in proper format & unique
+    // 2. Email / Gmail: Must be in proper @gmail.com format & unique
     const emailResult = validateMemberEmail(email, state.team);
     if (!emailResult.valid) {
+      setFieldErrors((prev) => ({ ...prev, email: emailResult.error }));
       return void toast.error(emailResult.error);
     }
 
-    // 3. Mobile Number: Must consist of 10 digits, start with 6, 7, 8, or 9, no alphabets, and unique
+    // 3. Mobile Number: Strictly 10 digits starting with 6, 7, 8, or 9, no spaces/letters/special chars, and unique
     const phoneResult = validateMemberPhone(phone, state.team);
     if (!phoneResult.valid) {
+      setFieldErrors((prev) => ({ ...prev, phone: phoneResult.error }));
       return void toast.error(phoneResult.error);
     }
+    setFieldErrors({});
 
     // 4. Category Validation (only for BDE role)
     let resolvedCategory = "";
@@ -574,67 +579,126 @@ export function AddMemberDialog({
             id="m-email"
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@gmail.com"
-          />
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            Valid format (e.g. user@gmail.com)
-          </p>
-        </Field>
-        <Field label="Mobile Number" htmlFor="m-phone">
-          <Input
-            id="m-phone"
-            type="tel"
-            inputMode="numeric"
-            value={phone}
-            onKeyDown={(e) => {
-              if (e.ctrlKey || e.metaKey || e.altKey) return;
-              const allowedKeys = [
-                "Backspace",
-                "Delete",
-                "Tab",
-                "Escape",
-                "Enter",
-                "ArrowLeft",
-                "ArrowRight",
-                "ArrowUp",
-                "ArrowDown",
-                "Home",
-                "End",
-              ];
-              if (allowedKeys.includes(e.key)) return;
-              if (!/^\d$/.test(e.key)) {
-                e.preventDefault();
-                return;
-              }
-              const selStart = e.currentTarget.selectionStart ?? 0;
-              const selEnd = e.currentTarget.selectionEnd ?? 0;
-              if (phone.length - (selEnd - selStart) >= 10) {
-                e.preventDefault();
-                return;
-              }
-              const nextVal =
-                phone.slice(0, selStart) + e.key + phone.slice(selEnd);
-              if (nextVal.length > 0 && !/^[6-9]/.test(nextVal)) {
-                e.preventDefault();
-              }
-            }}
             onChange={(e) => {
               const val = e.target.value;
-              if (!val) {
-                setPhone("");
+              setEmail(val);
+              if (!val.trim()) {
+                setFieldErrors((prev) => ({ ...prev, email: undefined }));
                 return;
               }
-              if (/^[6-9]\d{0,9}$/.test(val)) {
-                setPhone(val);
-              }
+              const check = validateMemberEmail(val, state.team);
+              setFieldErrors((prev) => ({
+                ...prev,
+                email: check.valid ? undefined : check.error,
+              }));
             }}
-            placeholder="10 digits (e.g. 9876543210)"
-            maxLength={10}
+            placeholder="name@gmail.com"
+            className={cn(fieldErrors.email && "border-destructive")}
           />
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            10 digits starting with 6, 7, 8, or 9 · No letters or special characters
-          </p>
+          {fieldErrors.email ? (
+            <p className="mt-1 text-[10px] font-medium text-destructive">
+              {fieldErrors.email}
+            </p>
+          ) : (
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Mandatory @gmail.com address (e.g. user@gmail.com)
+            </p>
+          )}
+        </Field>
+        <Field label="Mobile Number" htmlFor="m-phone">
+          <div className="flex items-stretch">
+            <span
+              className="inline-flex items-center rounded-l-md border border-r-0 border-input bg-muted px-2 text-xs font-semibold text-muted-foreground select-none"
+              title="Country code (+91)"
+            >
+              +91
+            </span>
+            <Input
+              id="m-phone"
+              type="tel"
+              inputMode="numeric"
+              value={phone}
+              maxLength={10}
+              onKeyDown={(e) => {
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                const allowedKeys = [
+                  "Backspace",
+                  "Delete",
+                  "Tab",
+                  "Escape",
+                  "Enter",
+                  "ArrowLeft",
+                  "ArrowRight",
+                  "ArrowUp",
+                  "ArrowDown",
+                  "Home",
+                  "End",
+                ];
+                if (allowedKeys.includes(e.key)) return;
+                if (e.key === " ") {
+                  e.preventDefault();
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone: "Spaces are not allowed in mobile number",
+                  }));
+                  return;
+                }
+                if (/[a-zA-Z]/.test(e.key)) {
+                  e.preventDefault();
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone: "Mobile number cannot contain alphabets",
+                  }));
+                  return;
+                }
+                if (!/^\d$/.test(e.key)) {
+                  e.preventDefault();
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone: "Special characters are not allowed in mobile number",
+                  }));
+                  return;
+                }
+                const selectionLen =
+                  (e.currentTarget.selectionEnd ?? 0) -
+                  (e.currentTarget.selectionStart ?? 0);
+                if (phone.length - selectionLen >= 10) {
+                  e.preventDefault();
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone: "Mobile number must consist of exactly 10 digits",
+                  }));
+                }
+              }}
+              onChange={(e) => {
+                const val = e.target.value;
+                setPhone(val);
+                if (!val) {
+                  setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                  return;
+                }
+                const check = validateMemberPhone(val, state.team);
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  phone: check.valid ? undefined : check.error,
+                }));
+              }}
+              placeholder="e.g. 9876543210"
+              className={cn(
+                "rounded-l-none",
+                fieldErrors.phone && "border-destructive",
+              )}
+            />
+          </div>
+          {fieldErrors.phone ? (
+            <p className="mt-1 text-[10px] font-medium text-destructive">
+              {fieldErrors.phone}
+            </p>
+          ) : (
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              10 digits only starting with 6, 7, 8, or 9
+            </p>
+          )}
         </Field>
       </div>
 

@@ -43,6 +43,8 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "S.No" })).toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "#" })).not.toBeInTheDocument();
     });
 
     it("renders Lead Allocation (/lead-allocation) with allocation controls", () => {
@@ -54,6 +56,19 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "Industry" })).not.toBeInTheDocument();
+      expect(screen.queryByText("All Industries")).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Company" })).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Category" })).toBeInTheDocument();
+
+      const categoryCombo = screen
+        .getAllByRole("combobox")
+        .find((el) => el.textContent?.includes("All Categories"));
+      expect(categoryCombo).toBeDefined();
+      fireEvent.click(categoryCombo);
+      expect(screen.getByRole("option", { name: "Health camp" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "Health insurance" })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Health/Insurance" })).not.toBeInTheDocument();
     });
 
     it("renders BDE Credit Management (/credits) with quota tables", () => {
@@ -76,6 +91,10 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+      expect(screen.getByText(/Research Analyst \(RA\) Quality Hub/i)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Upload Leads for RA/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Category" })).toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "Top Industry" })).not.toBeInTheDocument();
     });
 
     it("renders Team Management (/team) with member directory and diverse categories", () => {
@@ -134,6 +153,25 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       expect(screen.getAllByText("Add Team Member").length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText("Student/Corporate training").length).toBeGreaterThanOrEqual(1);
+
+      const emailInput = screen.getByLabelText(/Email \/ Gmail/i);
+      const phoneInput = screen.getByLabelText(/Mobile Number/i);
+
+      fireEvent.change(emailInput, { target: { value: "sandeep@company.com" } });
+      expect(screen.getByText(/Only @gmail\.com email addresses are allowed/i)).toBeInTheDocument();
+
+      fireEvent.change(emailInput, { target: { value: "sandeep@gmail.com" } });
+      expect(screen.queryByText(/Only @gmail\.com email addresses are allowed/i)).not.toBeInTheDocument();
+
+      expect(phoneInput).toHaveAttribute("maxLength", "10");
+      fireEvent.change(phoneInput, { target: { value: "1234567890" } });
+      expect(screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i)).toBeInTheDocument();
+
+      fireEvent.change(phoneInput, { target: { value: "987654321" } });
+      expect(screen.getByText(/Mobile number must consist of exactly 10 digits/i)).toBeInTheDocument();
+
+      fireEvent.change(phoneInput, { target: { value: "9876543210" } });
+      expect(screen.queryByText(/must start with 6, 7, 8, or 9|exactly 10 digits/i)).not.toBeInTheDocument();
     });
 
     it("renders Operations (/operations) dashboard", () => {
@@ -288,6 +326,15 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+      const searchInput = screen.getByPlaceholderText("Search by file name…");
+      expect(searchInput).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText(/batch ID/i)).not.toBeInTheDocument();
+
+      fireEvent.change(searchInput, { target: { value: "BAT-" } });
+      expect(screen.getByText(/No batches match/i)).toBeInTheDocument();
+
+      fireEvent.change(searchInput, { target: { value: "" } });
+      expect(screen.queryByText(/No batches match/i)).not.toBeInTheDocument();
     });
 
     it("renders RA Approval Status (/ra/status)", () => {
@@ -343,6 +390,8 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+      expect(screen.getByText("Assigned Leads")).toBeInTheDocument();
+      expect(screen.getByText("48")).toBeInTheDocument();
     });
 
     it("renders BDE Leads (/bde/leads) with unlock button controls", () => {
@@ -365,6 +414,18 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+
+      const completedTabBefore = screen.getByRole("button", { name: /Completed/i });
+      expect(completedTabBefore.textContent).toMatch(/Completed\s*\(?0\)?/i);
+
+      const doneButtons = screen.getAllByRole("button", { name: /Done/i });
+      expect(doneButtons.length).toBeGreaterThan(0);
+      fireEvent.click(doneButtons[0]);
+
+      const completedTabAfter = screen.getByRole("button", { name: /Completed/i });
+      expect(completedTabAfter.textContent).toMatch(/Completed\s*\(?1\)?/i);
+      fireEvent.click(completedTabAfter);
+      expect(screen.queryByText(/No completed follow-ups/i)).not.toBeInTheDocument();
     });
 
     it("renders BDE Credits (/bde/credits) with top-up request modal", () => {

@@ -24,14 +24,21 @@ import {
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { api } from "@/lib/api";
-import { LEAD_CATEGORIES, BDE_CATEGORIES } from "@/lib/leadgen/data";
+import { BDE_CATEGORIES } from "@/lib/leadgen/data";
+
+const ALLOCATION_CATEGORIES = [
+  "Student/Corporate training",
+  "Health camp",
+  "Health insurance",
+  "Corporate firm",
+  "Others",
+];
 
 export default function LeadAllocationPage() {
   const { state, dispatch } = useLeadGen();
   const [selectedIds, setSelectedIds] = useState([]);
   const [targetBde, setTargetBde] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [industryFilter, setIndustryFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [allocating, setAllocating] = useState(false);
   const [page, setPage] = useState(1);
@@ -39,7 +46,7 @@ export default function LeadAllocationPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchTerm, industryFilter, categoryFilter]);
+  }, [searchTerm, categoryFilter]);
 
   // Filter approved leads available for allocation
   const approvedLeads = useMemo(() => {
@@ -57,20 +64,13 @@ export default function LeadAllocationPage() {
         (l.contact || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (l.location &&
           l.location.toLowerCase().includes(searchTerm.toLowerCase()));
-      const matchIndustry =
-        industryFilter === "all" || l.industry === industryFilter;
       const matchCategory =
         categoryFilter === "all" ||
-        (l.category || "Students / Education") === categoryFilter;
-      return matchSearch && matchIndustry && matchCategory;
+        (l.category || "Students / Education").toLowerCase() ===
+          categoryFilter.toLowerCase();
+      return matchSearch && matchCategory;
     });
-  }, [approvedLeads, searchTerm, industryFilter, categoryFilter]);
-
-  // Unique industries
-  const industries = useMemo(() => {
-    const set = new Set(approvedLeads.map((l) => l.industry).filter(Boolean));
-    return Array.from(set);
-  }, [approvedLeads]);
+  }, [approvedLeads, searchTerm, categoryFilter]);
 
   const pages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
   const current = Math.min(page, pages);
@@ -236,25 +236,9 @@ export default function LeadAllocationPage() {
                 <SelectItem value="all" className="text-xs">
                   All Categories
                 </SelectItem>
-                {LEAD_CATEGORIES.map((cat) => (
+                {ALLOCATION_CATEGORIES.map((cat) => (
                   <SelectItem key={cat} value={cat} className="text-xs">
                     {cat}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={industryFilter} onValueChange={setIndustryFilter}>
-              <SelectTrigger className="h-8 w-36 text-xs">
-                <SelectValue placeholder="Industry" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all" className="text-xs">
-                  All Industries
-                </SelectItem>
-                {industries.map((ind) => (
-                  <SelectItem key={ind} value={ind} className="text-xs">
-                    {ind}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -290,7 +274,6 @@ export default function LeadAllocationPage() {
                 <th className="px-3 py-3">Company</th>
                 <th className="px-3 py-3">Contact</th>
                 <th className="px-3 py-3">Category</th>
-                <th className="px-3 py-3">Industry</th>
                 <th className="px-3 py-3">Location</th>
                 <th className="px-3 py-3">Assigned To</th>
               </tr>
@@ -299,7 +282,7 @@ export default function LeadAllocationPage() {
               {filteredLeads.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="py-8 text-center text-muted-foreground"
                   >
                     No approved leads matching criteria.
@@ -337,11 +320,6 @@ export default function LeadAllocationPage() {
                         <span className="inline-block rounded-xs bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
                           {lead.category || "Students / Education"}
                         </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge variant="secondary" className="text-[10px]">
-                          {lead.industry}
-                        </Badge>
                       </td>
                       <td className="px-3 py-3 text-muted-foreground">
                         <div className="flex items-center gap-1">

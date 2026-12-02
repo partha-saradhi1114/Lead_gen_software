@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Check,
@@ -59,6 +59,20 @@ export default function BdeFollowUps() {
     }
   });
 
+  useEffect(() => {
+    try {
+      const bdeKey = (bde || "").toLowerCase();
+      const stored = JSON.parse(
+        localStorage.getItem(`leadgen_bde_locked_followups_${bdeKey}`) || "[]",
+      );
+      setLockedLeadIds(
+        new Set(Array.isArray(stored) ? stored.map(String) : []),
+      );
+    } catch {
+      setLockedLeadIds(new Set());
+    }
+  }, [bde]);
+
   const targetRow = useMemo(() => {
     if (!targetLeadId) return null;
     return rows.find((r) => String(r.leadId) === String(targetLeadId)) ?? null;
@@ -90,7 +104,9 @@ export default function BdeFollowUps() {
     const base = rows
       .map((r) => {
         const isLocked =
-          lockedLeadIds.has(String(r.leadId)) || Boolean(r.followUp?.done);
+          lockedLeadIds.has(String(r.leadId)) ||
+          Boolean(r.followUp?.done) ||
+          Boolean(r.lead?.followUpDone);
         if (isLocked) {
           return {
             ...r,
@@ -164,7 +180,22 @@ export default function BdeFollowUps() {
   const editing = rows.find((r) => r.leadId === editId) ?? null;
 
   const done = (r) => {
-    dispatch({ type: "bdeCompleteFollowUp", bde, leadId: r.leadId });
+    const idStr = String(r.leadId);
+    setLockedLeadIds((prev) => {
+      if (prev.has(idStr)) return prev;
+      const next = new Set(prev);
+      next.add(idStr);
+      return next;
+    });
+    dispatch({
+      type: "bdeCompleteFollowUp",
+      bde,
+      leadId: r.leadId,
+      followUp: r.followUp,
+    });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("leadgen_notifications_read_change"));
+    }
     toast.success(`Follow-up with ${r.lead.company} marked done`);
   };
 

@@ -724,8 +724,8 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                   onCheckedChange={toggleAll}
                 />
               </th>
-              <th className="whitespace-nowrap px-2 py-2 text-left font-semibold">
-                #
+              <th className="whitespace-nowrap px-2 py-2 text-left font-semibold normal-case">
+                S.No
               </th>
               <th className="whitespace-nowrap px-2 py-2 text-left font-semibold">
                 Company / Entity
