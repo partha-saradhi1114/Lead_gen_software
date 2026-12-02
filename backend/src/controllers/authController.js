@@ -141,21 +141,24 @@ export const login = async (req, res) => {
       );
 
     if (candidate) {
-      // Validate password in demo / fallback mode — must match stored password exactly
-      const validPassword = candidate.password;
-      if (!validPassword || password !== validPassword) {
+      // Validate password in demo / fallback mode — defaults to "Password@123" for seeded/demo accounts
+      const validPassword = candidate.password || "Password@123";
+      if (password !== validPassword) {
         return res.status(401).json({
           success: false,
           message: "Invalid email or password",
         });
       }
 
+      const rawRole = (candidate.role || "").toLowerCase();
       const roleSlug =
-        candidate.role === "Master Admin" || candidate.role === "admin"
-          ? "admin"
-          : candidate.role === "Research Analyst" || candidate.role === "ra"
-          ? "ra"
-          : "bde";
+        rawRole === "support_admin" || rawRole.includes("support")
+          ? "support_admin"
+          : candidate.role === "Master Admin" || rawRole === "admin" || rawRole.includes("admin")
+            ? "admin"
+            : candidate.role === "Research Analyst" || rawRole === "ra" || rawRole.includes("analyst")
+              ? "ra"
+              : "bde";
 
       const bdeInfo = leadStore.getBdes().find((b) => b.name === candidate.name);
       const credits = bdeInfo ? Math.max(0, bdeInfo.allocated - bdeInfo.used) : (candidate.credits ?? 500);

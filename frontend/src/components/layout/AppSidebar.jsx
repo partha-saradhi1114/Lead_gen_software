@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import {
@@ -14,7 +15,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { fmt } from "@/lib/leadgen/data";
+import { fmt, getNotificationsForUser, getStoredReadNotificationIds } from "@/lib/leadgen/data";
 import { NAV_BY_ROLE, findNavItem, roleForPath } from "./nav";
 import { CURRENT_BDE, selectBdeKpis } from "@/lib/leadgen/bde";
 
@@ -29,6 +30,7 @@ const ROLE_FOOT = {
   bde: "BDE Workspace",
 };
 import { CURRENT_RA } from "@/lib/leadgen/data";
+import { isMasterAdmin, isSupportAdmin } from "@/lib/leadgen/roles";
 
 export function AppSidebar() {
   const location = useLocation();
@@ -36,7 +38,6 @@ export function AppSidebar() {
   const { kpis, state } = useLeadGen();
   const role = roleForPath(pathname);
   const ra = role === "ra";
-  const items = NAV_BY_ROLE[role];
   const storedUser = (() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "{}");
@@ -44,6 +45,10 @@ export function AppSidebar() {
       return {};
     }
   })();
+  const supportAdmin = isSupportAdmin(storedUser);
+  const items = (NAV_BY_ROLE[role] || []).filter(
+    (item) => !(supportAdmin && item.url === "/settings"),
+  );
   const currentBdeName =
     (storedUser.role === "bde" ||
       storedUser.role === "BDE" ||
@@ -59,12 +64,35 @@ export function AppSidebar() {
       ? storedUser.name
       : CURRENT_RA;
 
+  const [readIds, setReadIds] = useState(() => getStoredReadNotificationIds());
+
+  useEffect(() => {
+    const handleReadChange = () => {
+      setReadIds(getStoredReadNotificationIds());
+    };
+    window.addEventListener("leadgen_notifications_read_change", handleReadChange);
+    return () => {
+      window.removeEventListener("leadgen_notifications_read_change", handleReadChange);
+    };
+  }, []);
+
   const bdeDue =
     role === "bde"
       ? (({ overdue, today }) => overdue + today)(
           selectBdeKpis(state, currentBdeName),
         )
       : 0;
+  const bdeNotifs =
+    role === "bde" ? getNotificationsForUser("bde", currentBdeName) : [];
+  const bdeUnreadCount = bdeNotifs.filter((n) => !readIds.has(String(n.id))).length;
+  const adminNotifs =
+    role === "admin" ? getNotificationsForUser("admin", "Sriram") : [];
+  const pendingDownloads = isMasterAdmin(storedUser)
+    ? (state.downloadRequests || []).filter((r) => r.status === "pending").length
+    : 0;
+  const adminUnreadCount =
+    adminNotifs.filter((n) => !readIds.has(String(n.id))).length +
+    pendingDownloads;
   const activeUrl = findNavItem(pathname)?.url;
   const raRejected = ra
     ? state.leads.filter(
@@ -113,11 +141,28 @@ export function AppSidebar() {
                         {fmt(bdeDue)}
                       </SidebarMenuBadge>
                     )}
+                    {item.url === "/bde/notifications" && bdeUnreadCount > 0 && (
+                      <SidebarMenuBadge className="rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground peer-data-[active=true]/menu-button:text-destructive-foreground animate-pulse">
+                        {fmt(bdeUnreadCount)}
+                      </SidebarMenuBadge>
+                    )}
+                    {item.url === "/notifications" && adminUnreadCount > 0 && (
+                      <SidebarMenuBadge className="rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground peer-data-[active=true]/menu-button:text-destructive-foreground animate-pulse">
+                        {fmt(adminUnreadCount)}
+                      </SidebarMenuBadge>
+                    )}
                     {item.url === "/leads-review" &&
                       role === "admin" &&
                       kpis.pending > 0 && (
                         <SidebarMenuBadge className="rounded-full bg-warning px-1.5 text-[10px] font-semibold text-warning-foreground peer-data-[active=true]/menu-button:text-warning-foreground">
                           {fmt(kpis.pending)}
+                        </SidebarMenuBadge>
+                      )}
+                    {item.url === "/team" &&
+                      role === "admin" &&
+                      pendingDownloads > 0 && (
+                        <SidebarMenuBadge className="rounded-full bg-warning px-1.5 text-[10px] font-semibold text-warning-foreground peer-data-[active=true]/menu-button:text-warning-foreground">
+                          {fmt(pendingDownloads)}
                         </SidebarMenuBadge>
                       )}
                   </SidebarMenuItem>
@@ -142,7 +187,10 @@ export function AppSidebar() {
               "Lead Generation Software"}
           </div>
           <div className="mt-0.5 text-[11px] text-sidebar-muted">
-            v1.0 · {ROLE_FOOT[role]}
+            v1.0 ·{" "}
+            {role === "admin" && isSupportAdmin(storedUser)
+              ? "Support Admin Console"
+              : ROLE_FOOT[role]}
           </div>
         </div>
       </SidebarFooter>

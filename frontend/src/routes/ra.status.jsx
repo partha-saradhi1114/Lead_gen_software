@@ -18,7 +18,7 @@ import {
 } from "@/components/common/Toolbar";
 import { StatusBadge } from "@/components/dashboard/RaPerformanceCard";
 import { useRaData } from "@/components/ra/useRaData";
-import { INDUSTRIES, formatDate } from "@/lib/leadgen/data";
+import { formatDate } from "@/lib/leadgen/data";
 
 function Remarks({ l }) {
   if (l.status === "rejected")
@@ -45,23 +45,31 @@ export default function ApprovalStatus() {
   const { leads } = useRaData();
   const [tab, setTab] = useState("all");
   const [q, setQ] = useState("");
-  const [industry, setIndustry] = useState("all");
+  const [category, setCategory] = useState("all");
   const [open, setOpen] = useState(null);
   const counts = { all: leads.length, pending: 0, approved: 0, rejected: 0 };
   for (const l of leads) counts[l.status]++;
+
+  const categories = useMemo(
+    () =>
+      Array.from(
+        new Set(leads.map((l) => l.category || l.industry).filter(Boolean)),
+      ),
+    [leads],
+  );
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return leads.filter(
       (l) =>
         (tab === "all" || l.status === tab) &&
-        (industry === "all" || l.industry === industry) &&
+        (category === "all" || (l.category || l.industry) === category) &&
         (!s ||
           l.company.toLowerCase().includes(s) ||
           l.contact.toLowerCase().includes(s) ||
           l.phone.replace(/\s/g, "").includes(s.replace(/\s/g, ""))),
     );
-  }, [leads, tab, q, industry]);
+  }, [leads, tab, q, category]);
 
   return (
     <Panel>
@@ -92,18 +100,18 @@ export default function ApprovalStatus() {
             placeholder="Search company, contact…"
           />
           <FilterSelect
-            value={industry}
-            onChange={setIndustry}
-            all="All industries"
-            options={INDUSTRIES}
-            label="Industry"
+            value={category}
+            onChange={setCategory}
+            all="All categories"
+            options={categories}
+            label="Category"
           />
         </div>
       </Toolbar>
       <DataTable
         rows={rows}
         rowKey={(l) => l.id}
-        resetKey={`${tab}|${q}|${industry}`}
+        resetKey={`${tab}|${q}|${category}`}
         empty={
           <EmptyState
             title="No leads here yet"
@@ -130,7 +138,11 @@ export default function ApprovalStatus() {
             className: "whitespace-nowrap text-muted-foreground",
             render: (l) => l.phone,
           },
-          { key: "i", header: "Industry", render: (l) => l.industry ?? "—" },
+          {
+            key: "i",
+            header: "Category",
+            render: (l) => l.category || l.industry || "—",
+          },
           { key: "lo", header: "Location", render: (l) => l.location ?? "—" },
           { key: "s", header: "Source", render: (l) => l.source },
           {

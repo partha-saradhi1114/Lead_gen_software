@@ -5,13 +5,26 @@ import { Lead } from "../models/Lead.js";
 import { Batch } from "../models/Batch.js";
 import { User } from "../models/User.js";
 import { CreditTransaction } from "../models/CreditTransaction.js";
+import { DownloadRequest } from "../models/DownloadRequest.js";
 
 // Helper to convert Mongo document into standard frontend shape
 function mapLead(l) {
   const obj = l.toObject ? l.toObject() : l;
+  const populatedUploader =
+    obj.uploadedBy && typeof obj.uploadedBy === "object" && obj.uploadedBy.name
+      ? obj.uploadedBy.name
+      : null;
+  const rawUploaderName =
+    obj.uploaderName &&
+    obj.uploaderName.trim().toLowerCase() !== "research analyst"
+      ? obj.uploaderName.trim()
+      : null;
+  const uploaderName = rawUploaderName || populatedUploader || obj.uploaderName;
   return {
     ...obj,
     id: obj._id ? obj._id.toString() : obj.id,
+    uploadedBy: populatedUploader || (typeof obj.uploadedBy === "string" ? obj.uploadedBy : uploaderName),
+    uploaderName,
     category: obj.category || "Students / Education",
     country: obj.country || "India",
     stateCity: obj.stateCity || obj.location || "",
@@ -21,6 +34,7 @@ function mapLead(l) {
     description: obj.description || obj.notes || "",
     uploadedOn: obj.uploadedOn ? new Date(obj.uploadedOn).toISOString().split("T")[0] : "",
     reviewedOn: obj.reviewedOn ? new Date(obj.reviewedOn).toISOString().split("T")[0] : null,
+
     followUpDate: obj.followUpDate ? new Date(obj.followUpDate).toISOString().split("T")[0] : undefined,
     unlockedBy: Array.isArray(obj.unlockedBy)
       ? obj.unlockedBy.map((u) => {
@@ -35,6 +49,7 @@ function mapLead(l) {
       : obj.assignedName
         ? [obj.assignedName]
         : [],
+
   };
 }
 
@@ -76,7 +91,11 @@ export const leadService = {
 
       const [total, leads] = await Promise.all([
         Lead.countDocuments(filter),
-        Lead.find(filter).sort({ createdAt: -1 }).skip(offset).limit(limit),
+        Lead.find(filter)
+          .populate("uploadedBy", "name email")
+          .sort({ createdAt: -1 })
+          .skip(offset)
+          .limit(limit),
       ]);
 
       return {
@@ -238,10 +257,20 @@ export const leadService = {
       try {
         const batchId = batchInfo.id || `BATCH-${Date.now()}`;
         const category = batchInfo.category || "Students / Education";
+        const rawUploader =
+          batchInfo.uploadedBy ||
+          batchInfo.uploaderName ||
+          batchInfo.researcher ||
+          "";
+        const uploaderName =
+          rawUploader.trim() &&
+          rawUploader.trim().toLowerCase() !== "research analyst"
+            ? rawUploader.trim()
+            : "Priya M";
         const batch = await Batch.create({
           batchId,
           fileName: batchInfo.fileName || "leads_upload.xlsx",
-          uploaderName: batchInfo.uploadedBy || "Research Analyst",
+          uploaderName,
           category,
           totalRows: rows.length,
           pendingCount: rows.length,
@@ -265,7 +294,7 @@ export const leadService = {
           source: r.source || "Excel Upload",
           category: r.category || category,
           batchId,
-          uploaderName: batchInfo.uploadedBy || "Research Analyst",
+          uploaderName,
           status: "pending",
           stage: "new",
         }));
@@ -400,7 +429,14 @@ export const leadService = {
         name: u.name,
         email: u.email,
         phone: u.phone || "+91 90000 00000",
-        role: u.role === "admin" ? "Master Admin" : u.role === "ra" ? "Research Analyst" : "BDE",
+        role:
+          u.role === "admin"
+            ? "Master Admin"
+            : u.role === "support_admin"
+              ? "Support Admin"
+              : u.role === "ra"
+                ? "Research Analyst"
+                : "BDE",
         credits: u.credits,
         creditsUsed: u.creditsUsed,
         active: u.active,
@@ -414,17 +450,21 @@ export const leadService = {
     const storeMember = leadStore.addTeamMember(member);
     if (getDbStatus()) {
       try {
-        const roleSlug = member.role.toLowerCase().includes("admin")
-          ? "admin"
-          : member.role.toLowerCase().includes("ra") || member.role.toLowerCase().includes("analyst")
-          ? "ra"
-          : "bde";
+        const lowerRole = (member.role || "").toLowerCase();
+        const roleSlug =
+          lowerRole === "support_admin" || lowerRole.includes("support")
+            ? "support_admin"
+            : lowerRole.includes("admin")
+              ? "admin"
+              : lowerRole.includes("ra") || lowerRole.includes("analyst") || lowerRole.includes("research")
+                ? "ra"
+                : "bde";
 
         await User.create({
           name: member.name,
           email: member.email.toLowerCase(),
           phone: member.phone || "",
-          password: member.password,
+          password: member.password || "Password@123",
           role: roleSlug,
           category:
             member.category ||
@@ -435,7 +475,9 @@ export const leadService = {
             member.category ||
             (roleSlug === "bde"
               ? "Business Development"
-              : "Market Research"),
+              : roleSlug === "support_admin"
+                ? "Operations Administration"
+                : "Market Research"),
           active: (member.status || "Active").toLowerCase() === "active",
           credits: roleSlug === "bde" ? 500 : 0,
         });
@@ -450,91 +492,243 @@ export const leadService = {
     let storeLead = null;
     try {
       storeLead = leadStore.unlockLead(leadId, bdeName);
-    } catch {
-      // In-memory store might not have this lead if it was added directly in MongoDB
+    } catch (err) {
+      if (err.message !== "Lead not found") {
+        throw Object.assign(err, { statusCode: 400 });
+      }
     }
 
+    let mongoLead = null;
     if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
-      try {
-        const lead = await Lead.findById(leadId);
-        const user = await User.findOne({
-          name: new RegExp(`^${bdeName}$`, "i"),
-          role: "bde",
-        });
-        if (lead && user && user.credits >= 1) {
-          user.credits -= 1;
-          user.creditsUsed = (user.creditsUsed || 0) + 1;
-          await user.save();
+      const lead = await Lead.findById(leadId);
+      const escapedBde = String(bdeName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const user = await User.findOne({
+        name: new RegExp(`^${escapedBde}$`, "i"),
+        role: "bde",
+      });
 
+      if (lead) {
+        if (user) {
           lead.unlockedBy = lead.unlockedBy || [];
           const userIdStr = user._id.toString();
           const alreadyUnlocked = lead.unlockedBy.some(
             (u) => (u._id ? u._id.toString() : u.toString()) === userIdStr
           );
+
           if (!alreadyUnlocked) {
+            if ((user.credits || 0) < 1) {
+              throw Object.assign(new Error("Insufficient credits to unlock contact."), {
+                statusCode: 400,
+              });
+            }
+            user.credits -= 1;
+            user.creditsUsed = (user.creditsUsed || 0) + 1;
+            await user.save();
+
             lead.unlockedBy.push(user._id);
             await lead.save();
-          }
 
-          await CreditTransaction.create({
-            bdeId: user._id,
-            bdeName: user.name,
-            amount: -1,
-            type: "unlock",
-            balanceAfter: user.credits,
-            leadId: lead._id,
-            leadCompany: lead.company,
-            description: `Unlocked lead ${lead.company} (-1 credit)`,
-          });
-
-          if (!storeLead) {
-            storeLead = mapLead(lead);
+            await CreditTransaction.create({
+              bdeId: user._id,
+              bdeName: user.name,
+              amount: -1,
+              type: "unlock",
+              balanceAfter: user.credits,
+              leadId: lead._id,
+              leadCompany: lead.company,
+              description: `Unlocked lead ${lead.company} (-1 credit)`,
+            });
           }
         }
-      } catch (err) {
-        console.warn("[leadService.unlockLead] Mongo error:", err.message);
+        const populated = await Lead.findById(leadId).populate("unlockedBy", "name email");
+        mongoLead = mapLead(populated || lead);
       }
     }
 
-    if (!storeLead) {
-      throw new Error("Lead not found");
+    if (!storeLead && !mongoLead) {
+      throw Object.assign(new Error("Lead not found"), { statusCode: 404 });
     }
 
-    return storeLead;
+    return storeLead || mongoLead;
   },
 
   async updateLead(leadId, updates) {
     let storeLead = null;
     try {
       storeLead = leadStore.updateLead(leadId, updates);
-    } catch {
-      // In-memory store might not have this lead if it was added directly in MongoDB
-    }
-
-    if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
-      try {
-        const mongoLead = await Lead.findByIdAndUpdate(
-          leadId,
-          { $set: updates },
-          { new: true }
-        );
-        if (!storeLead && mongoLead) {
-          storeLead = mapLead(mongoLead);
-        }
-      } catch (err) {
-        console.warn("[leadService.updateLead] Mongo error:", err.message);
+    } catch (err) {
+      if (err.message !== "Lead not found") {
+        throw err;
       }
     }
 
-    if (!storeLead) {
-      throw new Error("Lead not found");
+    const cleanUpdates = {};
+    for (const [k, v] of Object.entries(updates || {})) {
+      if (v !== undefined && k !== "_id" && k !== "id") {
+        cleanUpdates[k] = v;
+      }
     }
 
-    return storeLead;
+    let mongoLead = null;
+    if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
+      const updated = await Lead.findByIdAndUpdate(
+        leadId,
+        { $set: cleanUpdates },
+        { new: true }
+      ).populate("unlockedBy", "name email");
+      if (updated) {
+        mongoLead = mapLead(updated);
+      }
+    }
+
+    if (!storeLead && !mongoLead) {
+      throw Object.assign(new Error("Lead not found"), { statusCode: 404 });
+    }
+
+    return storeLead || mongoLead;
   },
 
   async requestCredits(bdeName, amount, reason) {
     return leadStore.requestCredits(bdeName, amount, reason);
+  },
+
+  async getDownloadRequests() {
+    if (getDbStatus()) {
+      try {
+        const docs = await DownloadRequest.find().sort({ createdAt: -1 }).lean();
+        if (docs.length > 0) {
+          return docs.map((d) => ({
+            ...d,
+            id: d._id.toString(),
+          }));
+        }
+      } catch (err) {
+        console.warn("[leadService.getDownloadRequests] Mongo error:", err.message);
+      }
+    }
+    return leadStore.getDownloadRequests();
+  },
+
+  async createDownloadRequest(payload) {
+    const storeReq = leadStore.createDownloadRequest(payload);
+    if (getDbStatus()) {
+      try {
+        const doc = await DownloadRequest.create({
+          ...payload,
+          status: "pending",
+          requestedOn: storeReq.requestedOn,
+        });
+        return { ...doc.toObject(), id: doc._id.toString() };
+      } catch (err) {
+        console.warn("[leadService.createDownloadRequest] Mongo error:", err.message);
+      }
+    }
+    return storeReq;
+  },
+
+  async approveDownloadRequest(requestId, reviewedBy = "Master Admin") {
+    let storeReq = null;
+    try {
+      storeReq = leadStore.approveDownloadRequest(requestId, reviewedBy);
+    } catch {
+      // May exist only in Mongo
+    }
+
+    if (getDbStatus() && mongoose.Types.ObjectId.isValid(requestId)) {
+      try {
+        const doc = await DownloadRequest.findByIdAndUpdate(
+          requestId,
+          {
+            $set: {
+              status: "approved",
+              reviewedBy,
+              reviewedOn: new Date().toISOString().slice(0, 10),
+            },
+          },
+          { new: true },
+        );
+        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
+      } catch (err) {
+        console.warn("[leadService.approveDownloadRequest] Mongo error:", err.message);
+      }
+    }
+
+    if (!storeReq) {
+      throw Object.assign(new Error("Download request not found"), { statusCode: 404 });
+    }
+    return storeReq;
+  },
+
+  async rejectDownloadRequest(
+    requestId,
+    reviewedBy = "Master Admin",
+    rejectionReason = "Declined by Master Admin",
+  ) {
+    let storeReq = null;
+    try {
+      storeReq = leadStore.rejectDownloadRequest(requestId, reviewedBy, rejectionReason);
+    } catch {
+      // May exist only in Mongo
+    }
+
+    if (getDbStatus() && mongoose.Types.ObjectId.isValid(requestId)) {
+      try {
+        const doc = await DownloadRequest.findByIdAndUpdate(
+          requestId,
+          {
+            $set: {
+              status: "rejected",
+              reviewedBy,
+              reviewedOn: new Date().toISOString().slice(0, 10),
+              rejectionReason: rejectionReason || "Declined by Master Admin",
+            },
+          },
+          { new: true },
+        );
+        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
+      } catch (err) {
+        console.warn("[leadService.rejectDownloadRequest] Mongo error:", err.message);
+      }
+    }
+
+    if (!storeReq) {
+      throw Object.assign(new Error("Download request not found"), { statusCode: 404 });
+    }
+    return storeReq;
+  },
+
+  async consumeDownloadRequest(requestId) {
+    let storeReq = null;
+    try {
+      storeReq = leadStore.consumeDownloadRequest(requestId);
+    } catch {
+      // May exist only in Mongo
+    }
+
+    if (getDbStatus() && mongoose.Types.ObjectId.isValid(requestId)) {
+      try {
+        const doc = await DownloadRequest.findByIdAndUpdate(
+          requestId,
+          {
+            $set: {
+              status: "consumed",
+              consumedOn: new Date().toISOString(),
+            },
+          },
+          { new: true },
+        );
+        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
+      } catch (err) {
+        console.warn("[leadService.consumeDownloadRequest] Mongo error:", err.message);
+      }
+    }
+
+    if (!storeReq) {
+      throw Object.assign(new Error("Download request not found or not approved"), {
+        statusCode: 400,
+      });
+    }
+    return storeReq;
   },
 
   async getFullState() {
@@ -543,7 +737,10 @@ export const leadService = {
     if (getDbStatus()) {
       try {
         const [leads, batches, bdeUsers, allUsers] = await Promise.all([
-          Lead.find().populate("unlockedBy", "name email").sort({ createdAt: -1 }),
+          Lead.find()
+            .populate("unlockedBy", "name email")
+            .populate("uploadedBy", "name email")
+            .sort({ createdAt: -1 }),
           Batch.find().sort({ uploadedOn: -1 }),
           User.find({ role: "bde" }),
           User.find().select("-password"),
@@ -552,30 +749,16 @@ export const leadService = {
         if (leads.length > 0) {
           let totalAllocated = 0;
           let totalUsed = 0;
-
-          const bdeMap = new Map();
-          (state.bdes || []).forEach((b) => {
-            bdeMap.set(b.name.toLowerCase(), {
-              name: b.name,
-              allocated: b.allocated || 500,
-              used: b.used || 0,
-            });
-          });
-
-          bdeUsers.forEach((b) => {
+          const bdes = bdeUsers.map((b) => {
             const allocated = (b.credits || 0) + (b.creditsUsed || 0);
             const used = b.creditsUsed || 0;
-            bdeMap.set(b.name.toLowerCase(), {
+            totalAllocated += allocated;
+            totalUsed += used;
+            return {
               name: b.name,
-              allocated: allocated || 500,
+              allocated,
               used,
-            });
-          });
-
-          const bdes = Array.from(bdeMap.values()).map((b) => {
-            totalAllocated += b.allocated;
-            totalUsed += b.used;
-            return b;
+            };
           });
 
           const seedPhones = {
@@ -593,8 +776,17 @@ export const leadService = {
             name: u.name,
             email: u.email,
             phone: u.phone || seedPhones[u.name] || "+91 90000 00000",
-            role: u.role === "admin" ? "Master Admin" : u.role === "ra" ? "Research Analyst" : "BDE",
+            role:
+              u.role === "admin"
+                ? "Master Admin"
+                : u.role === "support_admin"
+                  ? "Support Admin"
+                  : u.role === "ra"
+                    ? "Research Analyst"
+                    : "BDE",
           }));
+
+          const downloadRequests = await this.getDownloadRequests();
 
           return {
             leads: leads.map(mapLead),
@@ -617,6 +809,7 @@ export const leadService = {
             team,
             assignments: state.assignments,
             creditLog: state.creditLog,
+            downloadRequests,
             settings: state.settings,
           };
         }

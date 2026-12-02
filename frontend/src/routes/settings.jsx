@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLeadGen, loadStoredSettings } from "@/lib/leadgen/store";
+import { isSupportAdmin } from "@/lib/leadgen/roles";
 import { api } from "@/lib/api";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ export default function SettingsPage() {
     }
   })();
 
+  const supportAdmin = isSupportAdmin(storedUser);
   const [activeTab, setActiveTab] = useState("general");
 
   const storedFallback = loadStoredSettings();
@@ -119,6 +121,10 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
 
   const handleSave = async (sectionKey, sectionLabel) => {
+    if (supportAdmin) {
+      toast.error("Read-only mode: Only Master Admin can modify workspace policies.");
+      return;
+    }
     setSaving(true);
     let valuesToSave = {};
     if (sectionKey === "general") valuesToSave = general;
@@ -224,6 +230,17 @@ export default function SettingsPage() {
         onValueChange={setActiveTab}
         className="space-y-4"
       >
+        {supportAdmin && (
+          <div className="flex items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900">
+            <ShieldAlert className="size-4 shrink-0 text-amber-600" />
+            <span>
+              <strong>Support Admin View-Only Access:</strong> Only the Master
+              Admin can update global workspace, credit, validation, or
+              notification policies. You can still update your personal login
+              password under the <strong>Security</strong> tab.
+            </span>
+          </div>
+        )}
         <TabsList className="grid grid-cols-2 md:grid-cols-5 h-auto p-1 bg-muted/60">
           <TabsTrigger
             value="general"

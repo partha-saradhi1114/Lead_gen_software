@@ -21,9 +21,22 @@ export const connectDB = async () => {
   }
 
   try {
-    const conn = await mongoose.connect(uri, {
+    const connectPromise = mongoose.connect(uri, {
       serverSelectionTimeoutMS: 3000,
+      connectTimeoutMS: 3000,
     });
+    // Prevent unhandled rejection if the connection rejects after timeout
+    connectPromise.catch(() => {});
+
+    let timeoutId;
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error("MongoDB connection timed out after 3500ms"));
+      }, 3500);
+    });
+
+    const conn = await Promise.race([connectPromise, timeoutPromise]);
+    clearTimeout(timeoutId);
     console.log(`[MongoDB] Connected successfully: ${conn.connection.host}`);
     isMongoConnected = true;
     return conn;

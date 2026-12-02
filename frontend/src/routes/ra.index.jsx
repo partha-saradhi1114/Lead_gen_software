@@ -57,7 +57,7 @@ export default function RaDashboard() {
           value={fmt(kpis.rejected)}
           icon={XCircle}
           tone="red"
-          hint={`${pct(kpis.rejected, reviewed).toFixed(1)}% of reviewed`}
+          hint={`${pct(kpis.rejected, reviewed).toFixed(1)}% of rejected`}
           hintTone="down"
         />
         <KpiCard

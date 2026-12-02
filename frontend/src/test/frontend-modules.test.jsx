@@ -201,7 +201,10 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: /Manual Single Lead Entry/i }));
+      const manualBtn = screen.getByRole("button", {
+        name: /Manual Lead Entry/i,
+      });
+      fireEvent.click(manualBtn);
 
       const categoryTrigger = screen.getByRole("combobox", { name: /Category/i });
       fireEvent.click(categoryTrigger);
@@ -246,17 +249,6 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/ra/status"]}>
-            <AppRoutes />
-          </MemoryRouter>
-        </LeadGenProvider>
-      );
-      expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
-    });
-
-    it("renders RA Approved leads (/ra/approved)", () => {
-      render(
-        <LeadGenProvider>
-          <MemoryRouter initialEntries={["/ra/approved"]}>
             <AppRoutes />
           </MemoryRouter>
         </LeadGenProvider>
@@ -403,6 +395,280 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       const emailInput = screen.getByLabelText(/Work Email Address/i);
       expect(emailInput.value).toBe("ravi.kumar@leadgen.pro");
+    });
+  });
+
+  // 5. Support Admin Workspace & One-Time Download Permission
+  describe("Support Admin Workspace & Download Governance", () => {
+    it("allows Master Admin to see Support Admin tab in Team Management", () => {
+      localStorage.setItem("token", "admin-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/team"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.getByRole("tab", { name: /Support Admin/i })).toBeInTheDocument();
+    });
+
+    it("gives Support Admin full Admin pages (including /research-analysts) while requiring Master permission to download leads", () => {
+      localStorage.setItem("token", "support-admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "support_admin",
+          name: "Kiran Ops",
+          email: "kiran.ops@leadgen.pro",
+        }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/reports"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+      const reqBtn = screen.getByRole("button", { name: /Request Export Permission/i });
+      expect(reqBtn).toBeInTheDocument();
+
+      fireEvent.click(reqBtn);
+      expect(screen.getByText(/Master Admin Download Permission/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Send Request to Master Admin/i })).toBeInTheDocument();
+    });
+
+    it("renders /research-analysts for Support Admin as well as Master Admin", () => {
+      localStorage.setItem("token", "support-admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "support_admin",
+          name: "Kiran Ops",
+          email: "kiran.ops@leadgen.pro",
+        }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/research-analysts"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+    });
+
+    it("restricts /settings and hides Settings menu link for Support Admin", () => {
+      localStorage.setItem("token", "support-admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "support_admin",
+          name: "Kiran Ops",
+          email: "kiran.ops@leadgen.pro",
+        }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/settings"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.getByText(/Restricted Access · Master Admin Only/i)).toBeInTheDocument();
+      expect(screen.queryByText("Save Workspace Profile")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /^Settings$/i })).not.toBeInTheDocument();
+    });
+
+    it("shows Master Admin pending Download Requests tab in /notifications with Approve/Reject controls", () => {
+      localStorage.setItem("token", "admin-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
+      );
+      localStorage.setItem(
+        "leadgen_download_requests",
+        JSON.stringify([
+          {
+            id: "dl-ui-1",
+            requestedBy: "Kiran Ops",
+            requestedByEmail: "kiran.ops@leadgen.pro",
+            sourcePage: "Reports & Analytics",
+            recordCount: 18,
+            reason: "Weekly client audit",
+            status: "pending",
+            requestedOn: "2026-12-01",
+          },
+        ]),
+      );
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/notifications?tab=downloads"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      expect(screen.getByText("Kiran Ops")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Approve \(1-Time\)/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Reject/i })).toBeInTheDocument();
+    });
+
+    it("enforces Master Admin download permission for BDE follow-up leads on /bde/follow-ups", () => {
+      localStorage.setItem("token", "bde-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "bde", name: "Ravi Kumar", email: "ravi.kumar@leadgen.pro" }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/bde/follow-ups"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      const reqBtn = screen.getByRole("button", { name: /Request Follow-up Download/i });
+      expect(reqBtn).toBeInTheDocument();
+      fireEvent.click(reqBtn);
+      expect(screen.getByText(/Master Admin Download Permission/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Send Request to Master Admin/i })).toBeInTheDocument();
+    });
+
+    it("renders View button beside Status in Team Management (/team) with Permission Approval tab for BDE and Support Admin", () => {
+      localStorage.setItem("token", "admin-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
+      );
+      localStorage.setItem(
+        "leadgen_download_requests",
+        JSON.stringify([
+          {
+            id: "dl-bde-1",
+            requestedBy: "Ravi Kumar",
+            requestedByEmail: "ravi.kumar@leadgen.pro",
+            requestedByRole: "bde",
+            sourcePage: "BDE Follow-ups",
+            recordCount: 6,
+            reason: "Calling follow-ups offline",
+            status: "pending",
+            requestedOn: "2026-12-02",
+          },
+        ]),
+      );
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/team"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      const teamSidebarLink = screen.getByRole("link", { name: /Team Management/i });
+      expect(teamSidebarLink.parentElement).toHaveTextContent("1");
+
+      const viewButtons = screen.getAllByRole("button", { name: /View/i });
+      expect(viewButtons.length).toBeGreaterThan(0);
+
+      // Click Ravi Kumar's View button (first row in BDE tab has 1 pending badge)
+      fireEvent.click(viewButtons[0]);
+      expect(screen.getByRole("tab", { name: /Permission Approval/i })).toBeInTheDocument();
+      expect(screen.getByText(/Calling follow-ups offline/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Approve \(1-Time\)/i })).toBeInTheDocument();
+    });
+
+    it("hides the View permission button in Team Management (/team) when signed in as Support Admin", () => {
+      localStorage.setItem("token", "support-admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "support_admin",
+          name: "Parthu",
+          email: "parthu@leadgen.pro",
+        }),
+      );
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/team"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      expect(screen.queryByRole("button", { name: /View/i })).not.toBeInTheDocument();
+    });
+
+    it("enforces Master Admin download permission for Research Analyst leads only on My Uploads (/ra/uploads)", () => {
+      localStorage.setItem("token", "ra-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "ra", name: "Priya M", email: "priya.m@leadgen.pro" }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/ra/uploads"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      expect(screen.queryByRole("link", { name: /Approved Leads/i })).not.toBeInTheDocument();
+      const reqBtn = screen.getByRole("button", { name: /Request Lead Download/i });
+      expect(reqBtn).toBeInTheDocument();
+      fireEvent.click(reqBtn);
+      expect(screen.getByText(/Master Admin Download Permission/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Send Request to Master Admin/i })).toBeInTheDocument();
+    });
+
+    it("shows Master-only View permission button on Research Analyst tab in /team", () => {
+      localStorage.setItem("token", "admin-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
+      );
+      localStorage.setItem(
+        "leadgen_download_requests",
+        JSON.stringify([
+          {
+            id: "dl-ra-1",
+            requestedBy: "Priya M",
+            requestedByEmail: "priya.m@leadgen.pro",
+            requestedByRole: "ra",
+            sourcePage: "RA My Uploads",
+            recordCount: 15,
+            reason: "Check uploaded batch records",
+            status: "pending",
+            requestedOn: "2026-12-02",
+          },
+        ]),
+      );
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/team"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      const raTab = screen.getByRole("tab", { name: /Research Analyst/i });
+      expect(raTab).toHaveTextContent("1");
+      fireEvent.click(raTab);
+
+      const viewButtons = screen.getAllByRole("button", { name: /View/i });
+      expect(viewButtons.length).toBeGreaterThan(0);
+      fireEvent.click(viewButtons[0]);
+      expect(screen.getByRole("tab", { name: /Permission Approval/i })).toBeInTheDocument();
+      expect(screen.getByText(/Check uploaded batch records/i)).toBeInTheDocument();
     });
   });
 });

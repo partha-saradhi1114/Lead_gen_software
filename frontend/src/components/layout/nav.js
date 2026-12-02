@@ -1,6 +1,6 @@
 import {
+  Bell,
   BarChart3,
-  CheckCircle2,
   FolderUp,
   ListChecks,
   Upload,
@@ -72,6 +72,12 @@ export const NAV_ITEMS = [
     icon: Settings,
     subtitle: "Workspace preferences",
   },
+  {
+    title: "Notifications",
+    url: "/notifications",
+    icon: Bell,
+    subtitle: "System alerts and team notifications",
+  },
 ];
 
 /** Research Analyst navigation (role-specific menu, same sidebar design). */
@@ -99,12 +105,6 @@ export const RA_NAV_ITEMS = [
     url: "/ra/status",
     icon: ListChecks,
     subtitle: "Track submitted leads",
-  },
-  {
-    title: "Approved Leads",
-    url: "/ra/approved",
-    icon: CheckCircle2,
-    subtitle: "Leads approved by the Master Admin",
   },
   {
     title: "Rejected Leads",
@@ -145,6 +145,12 @@ export const BDE_NAV_ITEMS = [
     url: "/bde/credits",
     icon: Coins,
     subtitle: "Balance, usage and top-up requests",
+  },
+  {
+    title: "Notifications",
+    url: "/bde/notifications",
+    icon: Bell,
+    subtitle: "Admin reminders and activity alerts",
   },
 ];
 
