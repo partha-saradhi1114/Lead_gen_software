@@ -16,16 +16,12 @@ import { Button } from "@/components/ui/button";
 import { StageBadge } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
-<<<<<<< HEAD
-import { formatDate, TODAY } from "@/lib/leadgen/data";
-=======
 import { TODAY, fmt, formatDate } from "@/lib/leadgen/data";
 import { exportRows } from "@/lib/leadgen/excel";
 import {
   ExportApprovalDialog,
   useExportPermission,
 } from "@/components/common/ExportApprovalDialog";
->>>>>>> 963c68c02c486aec2ff84a22cda6fcd401c3df33
 
 const LABEL = {
   overdue: "Overdue",
