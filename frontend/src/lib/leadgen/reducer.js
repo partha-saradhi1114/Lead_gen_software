@@ -568,3 +568,54 @@ export function selectRaKpis(state, researcher) {
     .reduce((a, b) => a + (b.duplicates || 0), 0);
   return { total, pending, approved, rejected, duplicates };
 }
+
+export function selectRaPerformance(state, baseRows = []) {
+  const seen = new Set();
+  const rows = [];
+
+  for (const r of baseRows) {
+    if (!r?.name) continue;
+    const key = r.name.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ ...r });
+  }
+
+  for (const m of state?.team || []) {
+    if (!m?.name) continue;
+    const lowerRole = String(m.role || "").toLowerCase().trim();
+    const isRaMember =
+      lowerRole !== "bde" &&
+      !lowerRole.includes("admin") &&
+      !lowerRole.includes("support") &&
+      (lowerRole.includes("research") ||
+        lowerRole === "ra" ||
+        lowerRole.includes("analyst"));
+    if (!isRaMember) continue;
+
+    const key = m.name.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const k = selectRaKpis(state, m.name);
+    const rate = pctOrZero(k.approved, k.total);
+    rows.push({
+      name: m.name,
+      email: m.email || "",
+      uploaded: k.total,
+      approved: k.approved,
+      rejected: k.rejected,
+      duplicates: k.duplicates,
+      accuracy: rate,
+      speed: k.total > 0 ? "Active" : "New",
+      status: k.total > 0 ? "Solid Contributor" : "Onboarding",
+      topIndustry: m.category || "All Categories",
+    });
+  }
+
+  return rows;
+}
+
+function pctOrZero(part, total) {
+  return total === 0 ? 0 : Number(((part / total) * 100).toFixed(1));
+}

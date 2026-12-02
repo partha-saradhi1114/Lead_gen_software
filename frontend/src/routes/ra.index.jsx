@@ -86,9 +86,11 @@ export default function RaDashboard() {
             pageSize={6}
             columns={[
               {
-                key: "id",
-                header: "Batch ID",
-                render: (b) => <span className="font-semibold">{b.id}</span>,
+                key: "sno",
+                header: "S.No",
+                render: (_b, idx) => (
+                  <span className="font-semibold">{idx + 1}</span>
+                ),
               },
               {
                 key: "d",

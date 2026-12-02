@@ -191,7 +191,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
     });
 
-    it("renders RA Upload (/ra/upload) and enforces strict phone validation in Manual Lead Entry", () => {
+    it("renders RA Upload (/ra/upload) and enforces strict phone validation in Manual Lead Entry", async () => {
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/ra/upload"]}>
@@ -207,16 +207,44 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       fireEvent.click(manualBtn);
 
       const categoryTrigger = screen.getByRole("combobox", { name: /Category/i });
+      // Default "Student/Corporate training" puts Company, Country, State/City, and Company Address into Not applicable state
+      expect(screen.getByLabelText(/Company Name/i)).toBeDisabled();
+      expect(screen.getByLabelText(/Country/i)).toBeDisabled();
+      expect(screen.getByLabelText(/State \/ City/i)).toBeDisabled();
+      expect(screen.getByLabelText(/Company Address/i)).toBeDisabled();
+      expect(screen.getAllByPlaceholderText("Not applicable")).toHaveLength(4);
+
       fireEvent.click(categoryTrigger);
       expect(screen.getByRole("option", { name: "Health camp" })).toBeInTheDocument();
       expect(screen.getByRole("option", { name: "Health insurance" })).toBeInTheDocument();
       expect(screen.queryByRole("option", { name: "Health/Insurance" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("option", { name: "Health insurance" }));
+      expect(screen.getByLabelText(/State \/ City/i)).toBeDisabled();
+      expect(screen.getByLabelText(/Company Address/i)).toBeDisabled();
+
+      fireEvent.click(categoryTrigger);
       fireEvent.click(screen.getByRole("option", { name: "Health camp" }));
+      expect(screen.getByLabelText(/Company Name/i)).not.toBeDisabled();
+      expect(screen.getByLabelText(/Country/i)).not.toBeDisabled();
+      expect(screen.getByLabelText(/State \/ City/i)).not.toBeDisabled();
+      expect(screen.getByLabelText(/Company Address/i)).not.toBeDisabled();
 
       const phoneInput = screen.getByLabelText(/Phone Number/i);
 
+      // Typing invalid keystrokes directly must be prevented
+      fireEvent.keyDown(phoneInput, { key: "1" });
+      expect(screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i)).toBeInTheDocument();
+      expect(phoneInput.value).toBe("");
+
+      fireEvent.keyDown(phoneInput, { key: "a" });
+      expect(screen.getByText(/Letters are not allowed in the phone number/i)).toBeInTheDocument();
+
+      fireEvent.keyDown(phoneInput, { key: "@" });
+      expect(screen.getByText(/Special characters are not allowed in the phone number/i)).toBeInTheDocument();
+
       fireEvent.change(phoneInput, { target: { value: "1234567890" } });
       expect(screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i)).toBeInTheDocument();
+      expect(phoneInput.value).toBe("");
 
       fireEvent.change(phoneInput, { target: { value: "987654321" } });
       expect(screen.getByText(/Mobile number must be exactly 10 digits/i)).toBeInTheDocument();
@@ -231,7 +259,24 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.getByText(/Special characters are not allowed in the phone number/i)).toBeInTheDocument();
 
       fireEvent.change(phoneInput, { target: { value: "9876543210" } });
+      expect(phoneInput.value).toBe("9876543210");
       expect(screen.queryByText(/not allowed|exactly 10 digits|start with 6, 7, 8, or 9/i)).not.toBeInTheDocument();
+
+      // Submitting a valid manual lead should pass validation without throwing
+      fireEvent.change(phoneInput, { target: { value: "9123409876" } });
+      fireEvent.change(screen.getByLabelText(/Company Name/i), { target: { value: "Apollo Clinics" } });
+      fireEvent.change(screen.getByLabelText(/Country/i), { target: { value: "India" } });
+      fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: "Hari" } });
+      fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: "Prasad" } });
+      fireEvent.change(screen.getByLabelText(/Business Email/i), { target: { value: "hari@apolloclinics.com" } });
+      const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
+      fireEvent.submit(submitBtn.closest("form"));
+      await waitFor(
+        () => {
+          expect(screen.getByText(/Lead Successfully Submitted!/i)).toBeInTheDocument();
+        },
+        { timeout: 2500 },
+      );
     });
 
     it("renders RA Uploads history (/ra/uploads)", () => {
@@ -669,6 +714,83 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       fireEvent.click(viewButtons[0]);
       expect(screen.getByRole("tab", { name: /Permission Approval/i })).toBeInTheDocument();
       expect(screen.getByText(/Check uploaded batch records/i)).toBeInTheDocument();
+    });
+
+    it("updates Master Team Performance Research Analyst table when a new Research Analyst is created", () => {
+      localStorage.setItem("token", "admin-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
+      );
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          {
+            name: "Surya RA",
+            email: "surya.ra@leadgen.pro",
+            phone: "+91 98765 22222",
+            role: "Research Analyst",
+            status: "Active",
+          },
+        ]),
+      );
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      // Click Research Analyst tab in Team Performance card
+      const raPerfTab = screen.getByRole("tab", { name: /Research Analyst/i });
+      fireEvent.click(raPerfTab);
+      expect(screen.getAllByText("Surya RA").length).toBeGreaterThan(0);
+    });
+
+    it("provides searchable stages filter, category filter without All categories item, and Category column in BDE Leads (/bde/leads)", () => {
+      localStorage.setItem("token", "bde-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "bde", name: "Ravi Kumar", email: "ravi.kumar@leadgen.pro" }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/bde/leads"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      // Industry column replaced with Category column
+      const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
+      expect(headers).toContain("Category");
+      expect(headers).not.toContain("Industry");
+
+      // Stage dropdown is searchable
+      const stageTrigger = screen.getByRole("button", { name: /Stage filter/i });
+      fireEvent.click(stageTrigger);
+      expect(screen.getByPlaceholderText(/Search stages/i)).toBeInTheDocument();
+      fireEvent.click(stageTrigger);
+
+      // Category filter opens with the 5 standard categories and no "All categories" item
+      const catTrigger = screen.getByRole("combobox", { name: /Category filter/i });
+      fireEvent.click(catTrigger);
+      const listbox = screen.getByRole("listbox");
+      const optionTexts = Array.from(listbox.querySelectorAll('[role="option"]')).map((el) =>
+        el.textContent?.trim(),
+      );
+      expect(optionTexts).not.toContain("All categories");
+      expect(optionTexts).not.toContain("All industries");
+      expect(optionTexts).not.toContain("Health/Insurance");
+      expect(optionTexts).toEqual([
+        "Student/Corporate training",
+        "Health camp",
+        "Health insurance",
+        "Corporate firm",
+        "Others",
+      ]);
     });
   });
 });

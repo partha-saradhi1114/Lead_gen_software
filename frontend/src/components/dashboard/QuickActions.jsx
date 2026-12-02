@@ -585,17 +585,55 @@ export function AddMemberDialog({
           <Input
             id="m-phone"
             type="tel"
+            inputMode="numeric"
             value={phone}
+            onKeyDown={(e) => {
+              if (e.ctrlKey || e.metaKey || e.altKey) return;
+              const allowedKeys = [
+                "Backspace",
+                "Delete",
+                "Tab",
+                "Escape",
+                "Enter",
+                "ArrowLeft",
+                "ArrowRight",
+                "ArrowUp",
+                "ArrowDown",
+                "Home",
+                "End",
+              ];
+              if (allowedKeys.includes(e.key)) return;
+              if (!/^\d$/.test(e.key)) {
+                e.preventDefault();
+                return;
+              }
+              const selStart = e.currentTarget.selectionStart ?? 0;
+              const selEnd = e.currentTarget.selectionEnd ?? 0;
+              if (phone.length - (selEnd - selStart) >= 10) {
+                e.preventDefault();
+                return;
+              }
+              const nextVal =
+                phone.slice(0, selStart) + e.key + phone.slice(selEnd);
+              if (nextVal.length > 0 && !/^[6-9]/.test(nextVal)) {
+                e.preventDefault();
+              }
+            }}
             onChange={(e) => {
-              // Strip any alphabetic characters immediately
-              const cleaned = e.target.value.replace(/[a-zA-Z]/g, "");
-              setPhone(cleaned);
+              const val = e.target.value;
+              if (!val) {
+                setPhone("");
+                return;
+              }
+              if (/^[6-9]\d{0,9}$/.test(val)) {
+                setPhone(val);
+              }
             }}
             placeholder="10 digits (e.g. 9876543210)"
-            maxLength={14}
+            maxLength={10}
           />
           <p className="mt-1 text-[10px] text-muted-foreground">
-            10 digits starting with 6, 7, 8, or 9
+            10 digits starting with 6, 7, 8, or 9 · No letters or special characters
           </p>
         </Field>
       </div>

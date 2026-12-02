@@ -9,6 +9,7 @@ import {
   validateRows,
   validateMemberPhone,
   validateMemberEmail,
+  isCompanyCountryDisabledCategory,
 } from "./validation";
 
 const existing = [
@@ -52,6 +53,37 @@ const row = (o = {}) => [
 ];
 
 describe("RA upload validation - Lead Management Plan Requirements", () => {
+  it("does not require Company Name or Country for the two disabled categories", () => {
+    for (const category of [
+      "Student/Corporate training",
+      "Health insurance",
+    ]) {
+      const { rows } = rowsFromSheet([
+        head,
+        row({ c: "", country: "", cat: category }),
+      ]);
+      const [result] = validateRows(rows, []);
+      expect(result.status).toBe("valid");
+      expect(result.errors).not.toContain("Missing Company Name");
+      expect(result.errors).not.toContain("Missing Country");
+    }
+  });
+
+  it("requires Company Name and Country for all other categories", () => {
+    for (const category of ["Health camp", "Corporate firm", "Others"]) {
+      expect(isCompanyCountryDisabledCategory(category)).toBe(false);
+      const { rows } = rowsFromSheet([
+        head,
+        row({ c: "", country: "", cat: category }),
+      ]);
+      const [result] = validateRows(rows, []);
+      expect(result.status).toBe("invalid");
+      expect(result.errors).toEqual(
+        expect.arrayContaining(["Missing Company Name", "Missing Country"]),
+      );
+    }
+  });
+
   it("accepts only xlsx, xls and csv files up to 5 MB", () => {
     expect(checkFile({ name: "a.pdf", size: 10 })).not.toBeNull();
     expect(checkFile({ name: "a.csv", size: 6 * 1024 * 1024 })).not.toBeNull();

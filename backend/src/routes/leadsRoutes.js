@@ -243,6 +243,22 @@ leadsRouter.post("/upload", async (req, res) => {
     if (!batch || !Array.isArray(rows)) {
       return res.status(400).json({ error: "batch and rows array are required" });
     }
+    const disabledCategories = new Set([
+      "student/corporate training",
+      "health insurance",
+    ]);
+    for (const row of rows) {
+      const category = String(
+        row.category || batch.category || "",
+      ).trim().toLowerCase();
+      if (disabledCategories.has(category)) continue;
+      if (!String(row.company ?? "").trim()) {
+        return res.status(400).json({ error: "Company name is required" });
+      }
+      if (!String(row.country ?? "").trim()) {
+        return res.status(400).json({ error: "Country is required" });
+      }
+    }
     const result = await leadService.uploadBatch(batch, rows);
     res.status(201).json({ message: "Batch uploaded successfully", ...result });
   } catch (err) {

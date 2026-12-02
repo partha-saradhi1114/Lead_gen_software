@@ -50,10 +50,21 @@ export default function ApprovalStatus() {
   const counts = { all: leads.length, pending: 0, approved: 0, rejected: 0 };
   for (const l of leads) counts[l.status]++;
 
+const CATEGORY_OPTIONS = [
+  "Student/Corporate training",
+  "Health camp",
+  "Health insurance",
+  "Corporate firm",
+  "Others",
+];
+
   const categories = useMemo(
     () =>
       Array.from(
-        new Set(leads.map((l) => l.category || l.industry).filter(Boolean)),
+        new Set([
+          ...CATEGORY_OPTIONS,
+          ...leads.map((l) => l.category || l.industry).filter(Boolean),
+        ]),
       ),
     [leads],
   );
@@ -166,8 +177,12 @@ export default function ApprovalStatus() {
             key: "x",
             header: "Action",
             align: "right",
-            render: (l) => (
-              <Button size="xs" variant="outline" onClick={() => setOpen(l)}>
+            render: (l, idx) => (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => setOpen({ ...l, sNo: idx + 1 })}
+              >
                 <Eye /> View Details
               </Button>
             ),
@@ -183,7 +198,7 @@ export default function ApprovalStatus() {
                   {open.company} <StatusBadge status={open.status} />
                 </DialogTitle>
                 <DialogDescription>
-                  Batch {open.batchId ?? "—"} · submitted{" "}
+                  S.No {open.sNo ?? "—"} · submitted{" "}
                   {formatDate(open.resubmittedOn ?? open.uploadedOn)}
                 </DialogDescription>
               </DialogHeader>
