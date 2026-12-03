@@ -1003,7 +1003,7 @@ function ManualLeadForm({
       email: "",
       phone: "",
       website: "",
-      country: "India",
+      country: "",
       stateCity: "",
       companyAddress: "",
       linkedin: "",
@@ -1318,7 +1318,9 @@ function ManualLeadForm({
                           stateCity: "",
                           companyAddress: "",
                         }
-                      : {}),
+                      : {
+                          country: formData.country || "India",
+                        }),
                   });
                   if (val !== "Others") setCustomCategory("");
                   if (errors.category || errors.customCategory) {
@@ -1405,65 +1407,7 @@ function ManualLeadForm({
                   isCompanyCountryDisabled ? "Not applicable" : "e.g. India"
                 }
                 value={formData.country}
-                onKeyDown={(e) => {
-                  if (e.ctrlKey || e.metaKey || e.altKey) return;
-                  if (e.key.length !== 1) return;
-                  const selStart = e.currentTarget.selectionStart ?? 0;
-                  const selEnd = e.currentTarget.selectionEnd ?? 0;
-                  const nextVal =
-                    formData.country.slice(0, selStart) +
-                    e.key +
-                    formData.country.slice(selEnd);
-                  if (nextVal.length > 0 && !/^[A-Z]/.test(nextVal)) {
-                    e.preventDefault();
-                    setErrors((prev) => ({
-                      ...prev,
-                      country: "Country must start with a capital letter",
-                    }));
-                  }
-                }}
-                onPaste={(e) => {
-                  const pasted = e.clipboardData?.getData("text") ?? "";
-                  const selStart = e.currentTarget.selectionStart ?? 0;
-                  const selEnd = e.currentTarget.selectionEnd ?? 0;
-                  const nextVal =
-                    formData.country.slice(0, selStart) +
-                    pasted +
-                    formData.country.slice(selEnd);
-                  if (nextVal.length > 0 && !/^[A-Z]/.test(nextVal)) {
-                    e.preventDefault();
-                    setErrors((prev) => ({
-                      ...prev,
-                      country: "Country must start with a capital letter",
-                    }));
-                  }
-                }}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (!val) {
-                    setFormData((prev) => ({ ...prev, country: "" }));
-                    setErrors((prev) => {
-                      const { country: _removed, ...rest } = prev;
-                      return rest;
-                    });
-                    return;
-                  }
-                  if (/^[A-Z]/.test(val)) {
-                    setFormData((prev) => ({ ...prev, country: val }));
-                    setErrors((prev) => {
-                      const { country: _removed, ...rest } = prev;
-                      return rest;
-                    });
-                    return;
-                  }
-                  if (val.length < formData.country.length) {
-                    setFormData((prev) => ({ ...prev, country: val }));
-                  }
-                  setErrors((prev) => ({
-                    ...prev,
-                    country: "Country must start with a capital letter",
-                  }));
-                }}
+                onChange={handleCapitalizedChange("country", "Country")}
                 disabled={isCompanyCountryDisabled}
                 required={!isCompanyCountryDisabled}
                 className={cn(

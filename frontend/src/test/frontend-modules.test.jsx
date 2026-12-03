@@ -268,14 +268,12 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.getByLabelText(/Company Address/i)).not.toBeDisabled();
 
       const countryInput = screen.getByLabelText(/Country/i);
-      fireEvent.keyDown(countryInput, { key: "i" });
-      expect(screen.getByText(/Country must start with a capital letter/i)).toBeInTheDocument();
-      fireEvent.change(countryInput, { target: { value: "india" } });
-      expect(countryInput.value).toBe("");
-      expect(screen.getByText(/Country must start with a capital letter/i)).toBeInTheDocument();
-      fireEvent.change(countryInput, { target: { value: "India" } });
       expect(countryInput.value).toBe("India");
+      fireEvent.change(countryInput, { target: { value: "united states" } });
+      expect(countryInput.value).toBe("United states");
       expect(screen.queryByText(/Country must start with a capital letter/i)).not.toBeInTheDocument();
+      fireEvent.change(countryInput, { target: { value: "india" } });
+      expect(countryInput.value).toBe("India");
 
       const phoneInput = screen.getByLabelText(/Phone Number/i);
 
