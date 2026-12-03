@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { getNotificationsForUser, CURRENT_RA } from "./data";
+import { describe, expect, it, beforeEach } from "vitest";
+import {
+  getNotificationsForUser,
+  getUnseenAllocatedLeadCount,
+  markBdeLeadsSeen,
+  recordAllocatedBdeLeads,
+  CURRENT_RA,
+} from "./data";
 import { CURRENT_BDE } from "./bde";
 
 describe("Role-based notifications scoping", () => {
@@ -49,5 +55,31 @@ describe("Role-based notifications scoping", () => {
     expect(raviNotifs.some((n) => n.title.includes("84% credits used"))).toBe(true);
     expect(anithaNotifs.some((n) => n.title.includes("100 bonus credits"))).toBe(true);
     expect(anithaNotifs.some((n) => n.title.includes("84% credits used"))).toBe(false);
+  });
+
+  it("delivers lead allocation notifications and unseen My Leads count for allocated BDEs", () => {
+    localStorage.clear();
+    const extra = [
+      {
+        id: "alloc_501_giri",
+        type: "lead_allocated",
+        role: "bde",
+        targetUser: "giri",
+        leadId: 501,
+        company: "Wipro",
+        title: "New lead assigned by Master Admin: Wipro",
+        time: "Just now",
+        tone: "blue",
+      },
+    ];
+    recordAllocatedBdeLeads("giri", [501]);
+
+    const giriNotifs = getNotificationsForUser("bde", "giri", extra);
+    expect(giriNotifs).toHaveLength(1);
+    expect(giriNotifs[0].title).toContain("Wipro");
+    expect(getUnseenAllocatedLeadCount("giri", giriNotifs, new Set())).toBe(1);
+
+    markBdeLeadsSeen("giri", [501]);
+    expect(getUnseenAllocatedLeadCount("giri", giriNotifs, new Set(["alloc_501_giri"]))).toBe(0);
   });
 });

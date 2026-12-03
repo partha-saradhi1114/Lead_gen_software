@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, LockOpen, Pencil } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
@@ -9,12 +9,21 @@ import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { useUnlock } from "@/components/bde/useUnlock";
 import { BDE_STAGES, UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
-import { INDUSTRIES, fmt, formatDate } from "@/lib/leadgen/data";
+import { INDUSTRIES, fmt, formatDate, markBdeLeadsSeen } from "@/lib/leadgen/data";
 
 export default function BdeLeads() {
   const data = useBdeData();
   const { rows, kpis, dispatch, bde } = data;
   const unlock = useUnlock(data);
+
+  useEffect(() => {
+    if (bde) {
+      markBdeLeadsSeen(
+        bde,
+        rows.map((r) => r.leadId),
+      );
+    }
+  }, [bde, rows]);
   const [q, setQ] = useState("");
   const [stage, setStage] = useState("all");
   const [industry, setIndustry] = useState("all");

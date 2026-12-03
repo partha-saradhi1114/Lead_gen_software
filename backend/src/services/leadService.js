@@ -207,8 +207,8 @@ export const leadService = {
     return storeRes;
   },
 
-  async assignLeads(leadIds, bdeName) {
-    const storeRes = leadStore.assignLeads(leadIds, bdeName);
+  async assignLeads(leadIds, bdeName, assignedBy = "Master Admin") {
+    const storeRes = leadStore.assignLeads(leadIds, bdeName, assignedBy);
 
     if (getDbStatus()) {
       try {
@@ -809,6 +809,7 @@ export const leadService = {
             team,
             assignments: state.assignments,
             creditLog: state.creditLog,
+            notifications: state.notifications || [],
             downloadRequests,
             settings: state.settings,
           };

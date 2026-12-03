@@ -272,6 +272,47 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.queryByText(/not allowed|exactly 10 digits|start with 6, 7, 8, or 9/i)).not.toBeInTheDocument();
     });
 
+    it("submits valid Manual Single Lead Entry form cleanly and blocks invalid submit without crashing", async () => {
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/ra/upload"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Manual Lead Entry/i }));
+
+      const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
+      fireEvent.click(submitBtn);
+      expect(screen.getByText("Company Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("First Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Phone Number is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Business Email is mandatory")).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/Company Name/i), {
+        target: { value: "Wipro Technologies" },
+      });
+      fireEvent.change(screen.getByLabelText(/First Name/i), {
+        target: { value: "Hemanth" },
+      });
+      fireEvent.change(screen.getByLabelText(/Last Name/i), {
+        target: { value: "Kumar" },
+      });
+      fireEvent.change(screen.getByLabelText(/Phone Number/i), {
+        target: { value: "6783564737" },
+      });
+      fireEvent.change(screen.getByLabelText(/Business Email/i), {
+        target: { value: "hemanth.wipro99@gmail.com" },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /^Submit$/i }));
+      expect(
+        await screen.findByText(/Lead Successfully Submitted!/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Wipro Technologies")).toBeInTheDocument();
+    });
+
     it("renders RA Uploads history (/ra/uploads)", () => {
       render(
         <LeadGenProvider>
@@ -730,6 +771,50 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       fireEvent.click(viewButtons[0]);
       expect(screen.getByRole("tab", { name: /Permission Approval/i })).toBeInTheDocument();
       expect(screen.getByText(/Check uploaded batch records/i)).toBeInTheDocument();
+    });
+
+    it("delivers Bell notification and My Leads badge to allocated BDE (giri) and clears My Leads badge on visit", () => {
+      localStorage.clear();
+      localStorage.setItem(
+        "leadgen_custom_notifications",
+        JSON.stringify([
+          {
+            id: "alloc_999_giri",
+            type: "lead_allocated",
+            role: "bde",
+            targetUser: "giri",
+            leadId: 999,
+            company: "Wipro",
+            title: "New lead assigned by Master Admin: Wipro",
+            message: "Master Admin allocated Wipro to you.",
+            time: "Just now",
+            tone: "blue",
+          },
+        ]),
+      );
+      localStorage.setItem("leadgen_unseen_bde_leads_giri", JSON.stringify(["999"]));
+      localStorage.setItem("token", "bde-giri-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "bde", name: "giri", email: "giri@gmail.com" }),
+      );
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/bde"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      const bellBtn = screen.getByRole("button", { name: "Notifications" });
+      expect(bellBtn).toHaveTextContent("1");
+
+      const myLeadsLink = screen.getByRole("link", { name: /My Leads/i });
+      expect(myLeadsLink.parentElement).toHaveTextContent("1");
+
+      fireEvent.click(myLeadsLink);
+      expect(myLeadsLink.parentElement).not.toHaveTextContent("1");
     });
   });
 });

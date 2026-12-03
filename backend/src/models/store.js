@@ -288,10 +288,11 @@ class LeadGenStore {
     return { bde: targetBde.name, allocated: numAmount, credits: this.state.credits };
   }
 
-  assignLeads(leadIds, bde) {
+  assignLeads(leadIds, bde, assignedBy = "Master Admin") {
     const idSet = new Set(leadIds.map((id) => (typeof id === "string" && !isNaN(Number(id)) ? Number(id) : id)));
     let count = 0;
     const todayIso = new Date().toISOString().slice(0, 10);
+    const bdeLower = (bde || "").toLowerCase();
 
     this.state.leads = this.state.leads.map((l) => {
       if (idSet.has(l.id) || idSet.has(String(l.id))) {
@@ -301,7 +302,7 @@ class LeadGenStore {
           : l.assignedName
             ? [l.assignedName]
             : [];
-        if (!bdeList.map((x) => x.toLowerCase()).includes(bde.toLowerCase())) {
+        if (!bdeList.map((x) => x.toLowerCase()).includes(bdeLower)) {
           bdeList.push(bde);
         }
         return {
@@ -315,13 +316,18 @@ class LeadGenStore {
       return l;
     });
 
-    // Also update assignments list for BDE view
+    // Also update assignments list & BDE notifications
     this.state.assignments = this.state.assignments || [];
+    this.state.notifications = this.state.notifications || [];
+    const allocNotifs = [];
+
     for (const leadId of leadIds) {
+      const normalizedId =
+        typeof leadId === "string" && !isNaN(Number(leadId)) ? Number(leadId) : leadId;
       const matchIdx = this.state.assignments.findIndex(
         (a) =>
           String(a.leadId) === String(leadId) &&
-          a.bde?.toLowerCase() === bde?.toLowerCase()
+          a.bde?.toLowerCase() === bdeLower
       );
       if (matchIdx >= 0) {
         this.state.assignments[matchIdx] = {
@@ -331,17 +337,43 @@ class LeadGenStore {
         };
       } else {
         this.state.assignments.push({
-          leadId: typeof leadId === "string" && !isNaN(Number(leadId)) ? Number(leadId) : leadId,
+          leadId: normalizedId,
           bde,
           assignedOn: todayIso,
           stage: "New",
           unlocked: false,
           followUp: null,
           activity: [
-            { on: todayIso, text: `Lead assigned by Master Admin to ${bde}` },
+            { on: todayIso, text: `Lead assigned by ${assignedBy} to ${bde}` },
           ],
         });
       }
+
+      const leadObj = this.state.leads.find((l) => String(l.id) === String(leadId));
+      const companyName = leadObj?.company || `Lead #${leadId}`;
+      const contactInfo = leadObj?.contact ? ` (${leadObj.contact})` : "";
+      allocNotifs.push({
+        id: `alloc_${leadId}_${bdeLower}`,
+        type: "lead_allocated",
+        role: "bde",
+        targetUser: bde,
+        leadId: normalizedId,
+        company: companyName,
+        assignedBy,
+        title: `New lead assigned by ${assignedBy}: ${companyName}`,
+        message: `${assignedBy} allocated ${companyName}${contactInfo} to you. Open My Leads to unlock and follow up.`,
+        time: "Just now",
+        tone: "blue",
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    if (allocNotifs.length > 0) {
+      const allocIdSet = new Set(allocNotifs.map((n) => String(n.id)));
+      this.state.notifications = [
+        ...allocNotifs,
+        ...this.state.notifications.filter((n) => !allocIdSet.has(String(n.id))),
+      ];
     }
 
     this.persistState();
