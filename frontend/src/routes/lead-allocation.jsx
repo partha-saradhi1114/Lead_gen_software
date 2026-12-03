@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { api } from "@/lib/api";
+import { isSupportAdmin } from "@/lib/leadgen/roles";
 import { BDE_CATEGORIES } from "@/lib/leadgen/data";
 
 const ALLOCATION_CATEGORIES = [
@@ -104,20 +104,24 @@ export default function LeadAllocationPage() {
 
     try {
       setAllocating(true);
+      let assignedBy = "Master Admin";
+      try {
+        const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+        if (isSupportAdmin(storedUser)) {
+          assignedBy = storedUser.name
+            ? `Support Admin (${storedUser.name})`
+            : "Support Admin";
+        } else if (storedUser.name) {
+          assignedBy = `Master Admin (${storedUser.name})`;
+        }
+      } catch (_e) {}
 
-      // 1. Update local state in reducer immediately for responsive UI
+      // 1. Update local state in reducer (and sync via store.jsx)
       dispatch({
         type: "allocateLeads",
         leadIds: selectedIds,
         bde: targetBde,
-      });
-
-      // 2. Sync with backend API gracefully if available
-      api.assignLeads?.(selectedIds, targetBde).catch((err) => {
-        console.warn(
-          "[API] Lead assignment background sync note:",
-          err.message,
-        );
+        assignedBy,
       });
 
       toast.success(

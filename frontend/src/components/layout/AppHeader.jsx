@@ -78,8 +78,10 @@ export function AppHeader() {
       setReadIds(getStoredReadNotificationIds());
     };
     window.addEventListener("leadgen_notifications_read_change", handleReadChange);
+    window.addEventListener("storage", handleReadChange);
     return () => {
       window.removeEventListener("leadgen_notifications_read_change", handleReadChange);
+      window.removeEventListener("storage", handleReadChange);
     };
   }, []);
 
@@ -116,8 +118,8 @@ export function AppHeader() {
     (role === "ra" ? CURRENT_RA : role === "bde" ? CURRENT_BDE : "Sriram");
 
   const activeNotifications = useMemo(() => {
-    return getNotificationsForUser(role, displayName);
-  }, [role, displayName]);
+    return getNotificationsForUser(role, displayName, state?.notifications);
+  }, [role, displayName, state?.notifications, readIds]);
 
   const pendingDownloadCount = masterAdmin
     ? (state.downloadRequests || []).filter((r) => r.status === "pending").length

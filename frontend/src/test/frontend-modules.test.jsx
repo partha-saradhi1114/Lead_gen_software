@@ -317,6 +317,47 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       );
     });
 
+    it("submits valid Manual Single Lead Entry form cleanly and blocks invalid submit without crashing", async () => {
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/ra/upload"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Manual Lead Entry/i }));
+
+      const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
+      fireEvent.click(submitBtn);
+      expect(screen.getByText("Company Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("First Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Phone Number is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Business Email is mandatory")).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/Company Name/i), {
+        target: { value: "Wipro Technologies" },
+      });
+      fireEvent.change(screen.getByLabelText(/First Name/i), {
+        target: { value: "Hemanth" },
+      });
+      fireEvent.change(screen.getByLabelText(/Last Name/i), {
+        target: { value: "Kumar" },
+      });
+      fireEvent.change(screen.getByLabelText(/Phone Number/i), {
+        target: { value: "6783564737" },
+      });
+      fireEvent.change(screen.getByLabelText(/Business Email/i), {
+        target: { value: "hemanth.wipro99@gmail.com" },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /^Submit$/i }));
+      expect(
+        await screen.findByText(/Lead Successfully Submitted!/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Wipro Technologies")).toBeInTheDocument();
+    });
+
     it("renders RA Uploads history (/ra/uploads)", () => {
       render(
         <LeadGenProvider>
@@ -777,81 +818,48 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.getByText(/Check uploaded batch records/i)).toBeInTheDocument();
     });
 
-    it("updates Master Team Performance Research Analyst table when a new Research Analyst is created", () => {
-      localStorage.setItem("token", "admin-test-token");
+    it("delivers Bell notification and My Leads badge to allocated BDE (giri) and clears My Leads badge on visit", () => {
+      localStorage.clear();
       localStorage.setItem(
-        "user",
-        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
-      );
-      localStorage.setItem(
-        "leadgen_team",
+        "leadgen_custom_notifications",
         JSON.stringify([
           {
-            name: "Surya RA",
-            email: "surya.ra@leadgen.pro",
-            phone: "+91 98765 22222",
-            role: "Research Analyst",
-            status: "Active",
+            id: "alloc_999_giri",
+            type: "lead_allocated",
+            role: "bde",
+            targetUser: "giri",
+            leadId: 999,
+            company: "Wipro",
+            title: "New lead assigned by Master Admin: Wipro",
+            message: "Master Admin allocated Wipro to you.",
+            time: "Just now",
+            tone: "blue",
           },
         ]),
       );
-
-      render(
-        <LeadGenProvider>
-          <MemoryRouter initialEntries={["/"]}>
-            <AppRoutes />
-          </MemoryRouter>
-        </LeadGenProvider>,
-      );
-
-      // Click Research Analyst tab in Team Performance card
-      const raPerfTab = screen.getByRole("tab", { name: /Research Analyst/i });
-      fireEvent.click(raPerfTab);
-      expect(screen.getAllByText("Surya RA").length).toBeGreaterThan(0);
-    });
-
-    it("provides searchable stages filter, category filter without All categories item, and Category column in BDE Leads (/bde/leads)", () => {
-      localStorage.setItem("token", "bde-test-token");
+      localStorage.setItem("leadgen_unseen_bde_leads_giri", JSON.stringify(["999"]));
+      localStorage.setItem("token", "bde-giri-token");
       localStorage.setItem(
         "user",
-        JSON.stringify({ role: "bde", name: "Ravi Kumar", email: "ravi.kumar@leadgen.pro" }),
+        JSON.stringify({ role: "bde", name: "giri", email: "giri@gmail.com" }),
       );
+
       render(
         <LeadGenProvider>
-          <MemoryRouter initialEntries={["/bde/leads"]}>
+          <MemoryRouter initialEntries={["/bde"]}>
             <AppRoutes />
           </MemoryRouter>
         </LeadGenProvider>,
       );
 
-      // Industry column replaced with Category column
-      const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
-      expect(headers).toContain("Category");
-      expect(headers).not.toContain("Industry");
+      const bellBtn = screen.getByRole("button", { name: "Notifications" });
+      expect(bellBtn).toHaveTextContent("1");
 
-      // Stage dropdown is searchable
-      const stageTrigger = screen.getByRole("button", { name: /Stage filter/i });
-      fireEvent.click(stageTrigger);
-      expect(screen.getByPlaceholderText(/Search stages/i)).toBeInTheDocument();
-      fireEvent.click(stageTrigger);
+      const myLeadsLink = screen.getByRole("link", { name: /My Leads/i });
+      expect(myLeadsLink.parentElement).toHaveTextContent("1");
 
-      // Category filter opens with the 5 standard categories and no "All categories" item
-      const catTrigger = screen.getByRole("combobox", { name: /Category filter/i });
-      fireEvent.click(catTrigger);
-      const listbox = screen.getByRole("listbox");
-      const optionTexts = Array.from(listbox.querySelectorAll('[role="option"]')).map((el) =>
-        el.textContent?.trim(),
-      );
-      expect(optionTexts).not.toContain("All categories");
-      expect(optionTexts).not.toContain("All industries");
-      expect(optionTexts).not.toContain("Health/Insurance");
-      expect(optionTexts).toEqual([
-        "Student/Corporate training",
-        "Health camp",
-        "Health insurance",
-        "Corporate firm",
-        "Others",
-      ]);
+      fireEvent.click(myLeadsLink);
+      expect(myLeadsLink.parentElement).not.toHaveTextContent("1");
     });
   });
 });

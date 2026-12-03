@@ -15,7 +15,12 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { fmt, getNotificationsForUser, getStoredReadNotificationIds } from "@/lib/leadgen/data";
+import {
+  fmt,
+  getNotificationsForUser,
+  getStoredReadNotificationIds,
+  getUnseenAllocatedLeadCount,
+} from "@/lib/leadgen/data";
 import { NAV_BY_ROLE, findNavItem, roleForPath } from "./nav";
 import { CURRENT_BDE, selectBdeKpis } from "@/lib/leadgen/bde";
 
@@ -71,8 +76,10 @@ export function AppSidebar() {
       setReadIds(getStoredReadNotificationIds());
     };
     window.addEventListener("leadgen_notifications_read_change", handleReadChange);
+    window.addEventListener("storage", handleReadChange);
     return () => {
       window.removeEventListener("leadgen_notifications_read_change", handleReadChange);
+      window.removeEventListener("storage", handleReadChange);
     };
   }, []);
 
@@ -83,10 +90,18 @@ export function AppSidebar() {
         )
       : 0;
   const bdeNotifs =
-    role === "bde" ? getNotificationsForUser("bde", currentBdeName) : [];
+    role === "bde"
+      ? getNotificationsForUser("bde", currentBdeName, state?.notifications)
+      : [];
   const bdeUnreadCount = bdeNotifs.filter((n) => !readIds.has(String(n.id))).length;
+  const bdeNewLeadsCount =
+    role === "bde"
+      ? getUnseenAllocatedLeadCount(currentBdeName, bdeNotifs, readIds)
+      : 0;
   const adminNotifs =
-    role === "admin" ? getNotificationsForUser("admin", "Sriram") : [];
+    role === "admin"
+      ? getNotificationsForUser("admin", "Sriram", state?.notifications)
+      : [];
   const pendingDownloads = isMasterAdmin(storedUser)
     ? (state.downloadRequests || []).filter((r) => r.status === "pending").length
     : 0;
@@ -134,6 +149,11 @@ export function AppSidebar() {
                     {item.url === "/ra/rejected" && raRejected > 0 && (
                       <SidebarMenuBadge className="rounded-full bg-destructive px-1.5 text-[10px] font-semibold text-destructive-foreground peer-data-[active=true]/menu-button:text-destructive-foreground">
                         {fmt(raRejected)}
+                      </SidebarMenuBadge>
+                    )}
+                    {item.url === "/bde/leads" && bdeNewLeadsCount > 0 && (
+                      <SidebarMenuBadge className="rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground peer-data-[active=true]/menu-button:text-primary-foreground">
+                        {fmt(bdeNewLeadsCount)}
                       </SidebarMenuBadge>
                     )}
                     {item.url === "/bde/follow-ups" && bdeDue > 0 && (

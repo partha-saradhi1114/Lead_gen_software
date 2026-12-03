@@ -846,6 +846,119 @@ export const NOTIFICATIONS = [
   },
 ];
 
+const SEEN_BDE_LEADS_PREFIX = "leadgen_seen_bde_leads_";
+const UNSEEN_BDE_LEADS_PREFIX = "leadgen_unseen_bde_leads_";
+
+export function getSeenBdeLeadIds(bdeName) {
+  try {
+    if (typeof window !== "undefined" && window.localStorage && bdeName) {
+      const stored = JSON.parse(
+        localStorage.getItem(`${SEEN_BDE_LEADS_PREFIX}${bdeName.toLowerCase()}`) || "[]",
+      );
+      if (Array.isArray(stored)) return new Set(stored.map(String));
+    }
+  } catch (_e) {}
+  return new Set();
+}
+
+export function getUnseenBdeLeadIds(bdeName) {
+  try {
+    if (typeof window !== "undefined" && window.localStorage && bdeName) {
+      const stored = JSON.parse(
+        localStorage.getItem(`${UNSEEN_BDE_LEADS_PREFIX}${bdeName.toLowerCase()}`) || "[]",
+      );
+      if (Array.isArray(stored)) return new Set(stored.map(String));
+    }
+  } catch (_e) {}
+  return new Set();
+}
+
+export function recordAllocatedBdeLeads(bdeName, leadIds) {
+  try {
+    if (typeof window !== "undefined" && window.localStorage && bdeName) {
+      const keyLower = bdeName.toLowerCase();
+      const idStrs = (leadIds || []).map(String);
+      if (idStrs.length === 0) return;
+
+      const unseen = getUnseenBdeLeadIds(keyLower);
+      idStrs.forEach((id) => unseen.add(id));
+      localStorage.setItem(
+        `${UNSEEN_BDE_LEADS_PREFIX}${keyLower}`,
+        JSON.stringify(Array.from(unseen)),
+      );
+
+      const seen = getSeenBdeLeadIds(keyLower);
+      let seenChanged = false;
+      idStrs.forEach((id) => {
+        if (seen.delete(id)) seenChanged = true;
+      });
+      if (seenChanged) {
+        localStorage.setItem(
+          `${SEEN_BDE_LEADS_PREFIX}${keyLower}`,
+          JSON.stringify(Array.from(seen)),
+        );
+      }
+    }
+  } catch (_e) {}
+}
+
+export function markBdeLeadsSeen(bdeName, leadIds = []) {
+  try {
+    if (typeof window !== "undefined" && window.localStorage && bdeName) {
+      const keyLower = bdeName.toLowerCase();
+      const seen = getSeenBdeLeadIds(keyLower);
+      const unseen = getUnseenBdeLeadIds(keyLower);
+      let changed = false;
+
+      if (unseen.size > 0) {
+        for (const id of Array.from(unseen)) {
+          seen.add(id);
+          unseen.delete(id);
+          changed = true;
+        }
+      }
+      for (const rawId of leadIds || []) {
+        const idStr = String(rawId);
+        if (!seen.has(idStr)) {
+          seen.add(idStr);
+          changed = true;
+        }
+      }
+      if (changed) {
+        localStorage.setItem(
+          `${UNSEEN_BDE_LEADS_PREFIX}${keyLower}`,
+          JSON.stringify(Array.from(unseen)),
+        );
+        localStorage.setItem(
+          `${SEEN_BDE_LEADS_PREFIX}${keyLower}`,
+          JSON.stringify(Array.from(seen)),
+        );
+        window.dispatchEvent(new Event("leadgen_notifications_read_change"));
+      }
+    }
+  } catch (_e) {}
+}
+
+export function getUnseenAllocatedLeadCount(bdeName, bdeNotifications = [], readIds = new Set()) {
+  if (!bdeName) return 0;
+  const unseen = getUnseenBdeLeadIds(bdeName);
+  const seen = getSeenBdeLeadIds(bdeName);
+  const counted = new Set(unseen);
+
+  for (const n of bdeNotifications || []) {
+    if (
+      n &&
+      (n.type === "lead_allocated" || String(n.id).startsWith("alloc_")) &&
+      n.leadId != null &&
+      !readIds.has(String(n.id)) &&
+      !seen.has(String(n.leadId))
+    ) {
+      counted.add(String(n.leadId));
+    }
+  }
+  return counted.size;
+}
+
 export function getStoredReadNotificationIds() {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
@@ -883,7 +996,7 @@ export function markNotificationsAsRead(idList) {
  * - Research Analysts see only their own batch reviews, approvals, rejections, and assignments.
  * - BDEs see only their assigned leads, upcoming/overdue follow-ups, and personal credit balance.
  */
-export function getNotificationsForUser(role, userName) {
+export function getNotificationsForUser(role, userName, extraNotifs = []) {
   const normalizedRole = (role || "").toLowerCase();
   const normalizedUser = (userName || "").toLowerCase();
 
@@ -896,16 +1009,24 @@ export function getNotificationsForUser(role, userName) {
     }
   } catch (_e) {}
 
-  const rawNotifs =
-    Array.isArray(customNotifs) && customNotifs.length > 0
-      ? [...customNotifs, ...NOTIFICATIONS]
-      : NOTIFICATIONS;
+  const extraList = Array.isArray(extraNotifs) ? extraNotifs : [];
+  const customList = Array.isArray(customNotifs) ? customNotifs : [];
+  const rawNotifs = [...customList, ...extraList, ...NOTIFICATIONS];
 
-  // Deduplicate notifications so that each lead reminder or alert is never shown more than once
+  // Deduplicate notifications by category (alloc vs remind) + leadId + targetUser
   const seenKeys = new Set();
   const allNotifs = [];
   for (const n of rawNotifs) {
-    const key = n.leadId ? `lead_${n.leadId}` : String(n.id);
+    if (!n) continue;
+    const targetKey = (n.targetUser || "").toLowerCase();
+    const kind =
+      n.type ||
+      (String(n.id).startsWith("remind_")
+        ? "remind"
+        : String(n.id).startsWith("alloc_")
+          ? "alloc"
+          : "lead");
+    const key = n.leadId ? `${kind}_${n.leadId}_${targetKey}` : String(n.id);
     if (!seenKeys.has(key)) {
       seenKeys.add(key);
       allNotifs.push(n);
@@ -949,11 +1070,7 @@ export function getNotificationsForUser(role, userName) {
       return userMatches;
     }
     if (userMatches.length > 0) {
-      const fallback = NOTIFICATIONS.filter(
-        (n) =>
-          n.role === "bde" && (!n.targetUser || n.targetUser === "Ravi Kumar"),
-      );
-      return [...userMatches, ...fallback];
+      return userMatches;
     }
     // Default fallback to Ravi Kumar's BDE notifications or role-wide bde notifications
     return allNotifs.filter(

@@ -20,6 +20,7 @@ import {
   getStoredReadNotificationIds,
   markNotificationsAsRead,
 } from "@/lib/leadgen/data";
+import { useLeadGen } from "@/lib/leadgen/store";
 import { useBdeData } from "@/components/bde/useBdeData";
 
 const TONE_CLASSES = {
@@ -41,6 +42,7 @@ function getStoredAcknowledgedIds() {
 }
 
 export default function BdeNotifications() {
+  const { state } = useLeadGen();
   const { bde, rows } = useBdeData();
   const [tab, setTab] = useState("all");
   const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
@@ -69,8 +71,8 @@ export default function BdeNotifications() {
   }, [rows, bde]);
 
   const notifications = useMemo(() => {
-    return getNotificationsForUser("bde", bde);
-  }, [bde, rows]);
+    return getNotificationsForUser("bde", bde, state?.notifications);
+  }, [bde, rows, state?.notifications]);
 
   // When opening the notification panel, mark current notifications as read
   // so previous numbers decrease to 0, and new unread notifications will start counting afresh!
@@ -282,6 +284,20 @@ export default function BdeNotifications() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {(n.type === "lead_allocated" ||
+                      String(n.id).startsWith("alloc_")) && (
+                      <Button
+                        asChild
+                        size="xs"
+                        variant="outline"
+                        className="gap-1 font-semibold text-xs border-primary/30 text-primary hover:bg-primary/5"
+                      >
+                        <Link to="/bde/leads">
+                          <ExternalLink className="size-3" /> Open My Leads
+                        </Link>
+                      </Button>
+                    )}
+
                     {isUrgent && (
                       <Button
                         asChild

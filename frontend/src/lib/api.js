@@ -98,10 +98,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ bde, amount }),
     }),
-  assignLeads: (leadIds, bde) =>
+  assignLeads: (leadIds, bde, assignedBy) =>
     request("/leads/assign", {
       method: "POST",
-      body: JSON.stringify({ leadIds, bde }),
+      body: JSON.stringify({ leadIds, bde, assignedBy }),
     }),
   uploadBatch: (batch, rows) =>
     request("/leads/upload", {
