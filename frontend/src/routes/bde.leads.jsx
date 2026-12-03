@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Eye, EyeOff, LockOpen, Pencil } from "lucide-react";
+import { Eye, EyeOff, LockOpen, Pencil, X } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
 import { SearchBox, Toolbar } from "@/components/common/Toolbar";
@@ -16,8 +16,38 @@ import { SearchableStageSelect } from "@/components/bde/SearchableStageSelect";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { useUnlock } from "@/components/bde/useUnlock";
-import { BDE_STAGES, UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
-import { INDUSTRIES, fmt, formatDate, markBdeLeadsSeen } from "@/lib/leadgen/data";
+import { UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
+import { fmt, formatDate, markBdeLeadsSeen } from "@/lib/leadgen/data";
+
+const BDE_CATEGORY_OPTIONS = [
+  "Student/Corporate training",
+  "Health camp",
+  "Health insurance",
+  "Corporate firm",
+  "Others",
+];
+
+function matchesSelectedCategory(leadCategory, selectedCategory) {
+  if (!selectedCategory) return true;
+  const raw = String(leadCategory || "").trim().toLowerCase();
+  const sel = selectedCategory.toLowerCase();
+  if (raw === sel) return true;
+  if (sel === "health insurance" && raw === "health/insurance") return true;
+  if (sel === "health camp" && raw === "healthcare & pharma") return true;
+  if (sel === "student/corporate training" && raw === "students / education") return true;
+  if (sel === "others") {
+    return ![
+      "student/corporate training",
+      "students / education",
+      "health camp",
+      "healthcare & pharma",
+      "health insurance",
+      "health/insurance",
+      "corporate firm",
+    ].includes(raw);
+  }
+  return false;
+}
 
 export default function BdeLeads() {
   const data = useBdeData();
