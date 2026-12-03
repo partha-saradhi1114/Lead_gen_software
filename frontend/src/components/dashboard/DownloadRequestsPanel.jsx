@@ -24,6 +24,7 @@ export function DownloadRequestsList({ memberFilter = null }) {
   const masterAdmin = isMasterAdmin(storedUser);
   const supportAdmin = isSupportAdmin(storedUser);
   const [rejectReasons, setRejectReasons] = useState({});
+  const [processedIds, setProcessedIds] = useState(() => new Set());
 
   useEffect(() => {
     api
@@ -54,7 +55,10 @@ export function DownloadRequestsList({ memberFilter = null }) {
       : allRequests.filter((r) => matchesPerson(r, storedUser));
 
   const handleApprove = (req) => {
-    if (!masterAdmin) return;
+    if (!masterAdmin || req.status !== "pending" || processedIds.has(req.id)) {
+      return;
+    }
+    setProcessedIds((prev) => new Set(prev).add(req.id));
     dispatch({
       type: "approveDownload",
       requestId: req.id,
@@ -66,7 +70,10 @@ export function DownloadRequestsList({ memberFilter = null }) {
   };
 
   const handleReject = (req) => {
-    if (!masterAdmin) return;
+    if (!masterAdmin || req.status !== "pending" || processedIds.has(req.id)) {
+      return;
+    }
+    setProcessedIds((prev) => new Set(prev).add(req.id));
     const reason =
       (rejectReasons[req.id] || "").trim() || "Declined by Master Admin";
     dispatch({
@@ -167,6 +174,7 @@ export function DownloadRequestsList({ memberFilter = null }) {
                   <div className="flex items-center gap-2">
                     <Button
                       size="xs"
+                      disabled={processedIds.has(req.id)}
                       onClick={() => handleApprove(req)}
                       className="gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
                     >
@@ -175,6 +183,7 @@ export function DownloadRequestsList({ memberFilter = null }) {
                     <Button
                       size="xs"
                       variant="outline"
+                      disabled={processedIds.has(req.id)}
                       onClick={() => handleReject(req)}
                       className="gap-1 border-red-200 text-red-700 hover:bg-red-50"
                     >
@@ -208,6 +217,7 @@ export function DownloadRequestsBanner() {
   const masterAdmin = isMasterAdmin(storedUser);
   const supportAdmin = isSupportAdmin(storedUser);
   const requests = state?.downloadRequests || [];
+  const [approvedBannerIds, setApprovedBannerIds] = useState(() => new Set());
 
   useEffect(() => {
     if (!masterAdmin && !supportAdmin) return;
@@ -246,7 +256,12 @@ export function DownloadRequestsBanner() {
         <div className="flex items-center gap-2">
           <Button
             size="xs"
+            disabled={approvedBannerIds.has(latest.id) || latest.status !== "pending"}
             onClick={() => {
+              if (approvedBannerIds.has(latest.id) || latest.status !== "pending") {
+                return;
+              }
+              setApprovedBannerIds((prev) => new Set(prev).add(latest.id));
               dispatch({
                 type: "approveDownload",
                 requestId: latest.id,

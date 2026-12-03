@@ -629,7 +629,19 @@ export function bdeReducer(state, action) {
       );
       return {
         ...s,
-        assignments: updatedAssignments,
+        assignments: (s.assignments || []).map((asgn) =>
+          String(asgn.leadId) === leadIdStr
+            ? {
+                ...asgn,
+                adminReminded: false,
+                followUp: {
+                  ...(asgn.followUp || {}),
+                  done: true,
+                  doneOn: TODAY,
+                },
+              }
+            : asgn,
+        ),
         leads: (state.leads || []).map((l) =>
           String(l.id) === leadIdStr
             ? {
