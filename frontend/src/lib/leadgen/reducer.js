@@ -209,6 +209,7 @@ export function leadGenReducer(state, action) {
         ),
       );
       const todayIso = new Date().toISOString().slice(0, 10);
+      const nowIso = new Date().toISOString();
       const existingAssignments = state.assignments || [];
       const newAssignments = [...existingAssignments];
 
@@ -246,28 +247,37 @@ export function leadGenReducer(state, action) {
         }
       }
 
+      const updatedLeads = (state.leads || []).map((l) => {
+        if (ids.has(l.id) || ids.has(String(l.id))) {
+          const bdeList = Array.isArray(l.assignedBdes)
+            ? [...l.assignedBdes]
+            : l.assignedName
+              ? [l.assignedName]
+              : [];
+          if (!bdeList.map((x) => x.toLowerCase()).includes(action.bde.toLowerCase())) {
+            bdeList.push(action.bde);
+          }
+          return {
+            ...l,
+            assignedName: l.assignedName || action.bde,
+            assignedTo: l.assignedTo || action.bde,
+            assignedBdes: bdeList,
+            assignedOn: todayIso,
+            assignedAt: nowIso,
+          };
+        }
+        return l;
+      });
+      const allocatedNow = updatedLeads.filter(
+        (l) => ids.has(l.id) || ids.has(String(l.id)),
+      );
+      const remainingLeads = updatedLeads.filter(
+        (l) => !ids.has(l.id) && !ids.has(String(l.id)),
+      );
+
       return {
         ...state,
-        leads: (state.leads || []).map((l) => {
-          if (ids.has(l.id) || ids.has(String(l.id))) {
-            const bdeList = Array.isArray(l.assignedBdes)
-              ? [...l.assignedBdes]
-              : l.assignedName
-                ? [l.assignedName]
-                : [];
-            if (!bdeList.map((x) => x.toLowerCase()).includes(action.bde.toLowerCase())) {
-              bdeList.push(action.bde);
-            }
-            return {
-              ...l,
-              assignedName: l.assignedName || action.bde,
-              assignedTo: l.assignedTo || action.bde,
-              assignedBdes: bdeList,
-              assignedOn: todayIso,
-            };
-          }
-          return l;
-        }),
+        leads: [...allocatedNow, ...remainingLeads],
         assignments: newAssignments,
       };
     }

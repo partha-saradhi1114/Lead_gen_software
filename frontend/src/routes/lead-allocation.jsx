@@ -312,9 +312,6 @@ export default function LeadAllocationPage() {
                       </td>
                       <td className="px-3 py-3 text-muted-foreground">
                         <div>{lead.contact}</div>
-                        <div className="text-[10px] text-muted-foreground/70">
-                          {lead.designation}
-                        </div>
                       </td>
                       <td className="px-3 py-3">
                         <span className="inline-block rounded-xs bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
