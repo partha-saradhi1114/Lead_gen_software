@@ -168,7 +168,13 @@ export default function AdminNotificationsPage() {
     });
   }, [notifications, tab, readSet]);
 
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !readSet.has(String(n.id))).length,
+    [notifications, readSet],
+  );
+
   const markAllRead = () => {
+    if (unreadCount === 0) return;
     const updated = markNotificationsAsRead(notifications.map((n) => n.id));
     setReadSet(new Set(updated));
     toast.success("All admin notifications marked as read");
@@ -224,6 +230,7 @@ export default function AdminNotificationsPage() {
             <Button
               variant="outline"
               size="xs"
+              disabled={unreadCount === 0}
               onClick={markAllRead}
               className="gap-1.5 text-xs"
             >
