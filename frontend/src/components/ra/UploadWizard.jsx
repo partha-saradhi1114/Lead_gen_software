@@ -926,7 +926,7 @@ function ManualLeadForm({
         website: String(first.website || "").trim() || prev.website,
         country: isCompanyCountryDisabledCategory(cat)
           ? ""
-          : String(first.country || "").trim() || prev.country || "India",
+          : capitalizeStart(first.country) || prev.country || "India",
         stateCity: isCompanyCountryDisabledCategory(cat)
           ? ""
           : String(first.stateCity || "").trim() || prev.stateCity,
@@ -1020,6 +1020,14 @@ function ManualLeadForm({
     const errs = {};
     if (!isCompanyCountryDisabled && !formData.company.trim()) {
       errs.company = "Company Name is mandatory";
+    }
+    if (!isCompanyCountryDisabled) {
+      const trimmedCountry = formData.country.trim();
+      if (!trimmedCountry) {
+        errs.country = "Country is mandatory";
+      } else if (!/^[A-Z]/.test(trimmedCountry)) {
+        errs.country = "Country must start with a capital letter";
+      }
     }
     if (!formData.category.trim()) errs.category = "Category is mandatory";
     if (formData.category === "Others" && !customCategory.trim()) {
@@ -1397,9 +1405,65 @@ function ManualLeadForm({
                   isCompanyCountryDisabled ? "Not applicable" : "e.g. India"
                 }
                 value={formData.country}
-                onChange={(e) =>
-                  setFormData({ ...formData, country: e.target.value })
-                }
+                onKeyDown={(e) => {
+                  if (e.ctrlKey || e.metaKey || e.altKey) return;
+                  if (e.key.length !== 1) return;
+                  const selStart = e.currentTarget.selectionStart ?? 0;
+                  const selEnd = e.currentTarget.selectionEnd ?? 0;
+                  const nextVal =
+                    formData.country.slice(0, selStart) +
+                    e.key +
+                    formData.country.slice(selEnd);
+                  if (nextVal.length > 0 && !/^[A-Z]/.test(nextVal)) {
+                    e.preventDefault();
+                    setErrors((prev) => ({
+                      ...prev,
+                      country: "Country must start with a capital letter",
+                    }));
+                  }
+                }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData("text") ?? "";
+                  const selStart = e.currentTarget.selectionStart ?? 0;
+                  const selEnd = e.currentTarget.selectionEnd ?? 0;
+                  const nextVal =
+                    formData.country.slice(0, selStart) +
+                    pasted +
+                    formData.country.slice(selEnd);
+                  if (nextVal.length > 0 && !/^[A-Z]/.test(nextVal)) {
+                    e.preventDefault();
+                    setErrors((prev) => ({
+                      ...prev,
+                      country: "Country must start with a capital letter",
+                    }));
+                  }
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    setFormData((prev) => ({ ...prev, country: "" }));
+                    setErrors((prev) => {
+                      const { country: _removed, ...rest } = prev;
+                      return rest;
+                    });
+                    return;
+                  }
+                  if (/^[A-Z]/.test(val)) {
+                    setFormData((prev) => ({ ...prev, country: val }));
+                    setErrors((prev) => {
+                      const { country: _removed, ...rest } = prev;
+                      return rest;
+                    });
+                    return;
+                  }
+                  if (val.length < formData.country.length) {
+                    setFormData((prev) => ({ ...prev, country: val }));
+                  }
+                  setErrors((prev) => ({
+                    ...prev,
+                    country: "Country must start with a capital letter",
+                  }));
+                }}
                 disabled={isCompanyCountryDisabled}
                 required={!isCompanyCountryDisabled}
                 className={cn(

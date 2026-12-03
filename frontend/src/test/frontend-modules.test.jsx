@@ -267,6 +267,16 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.getByLabelText(/State \/ City/i)).not.toBeDisabled();
       expect(screen.getByLabelText(/Company Address/i)).not.toBeDisabled();
 
+      const countryInput = screen.getByLabelText(/Country/i);
+      fireEvent.keyDown(countryInput, { key: "i" });
+      expect(screen.getByText(/Country must start with a capital letter/i)).toBeInTheDocument();
+      fireEvent.change(countryInput, { target: { value: "india" } });
+      expect(countryInput.value).toBe("");
+      expect(screen.getByText(/Country must start with a capital letter/i)).toBeInTheDocument();
+      fireEvent.change(countryInput, { target: { value: "India" } });
+      expect(countryInput.value).toBe("India");
+      expect(screen.queryByText(/Country must start with a capital letter/i)).not.toBeInTheDocument();
+
       const phoneInput = screen.getByLabelText(/Phone Number/i);
 
       // Typing invalid keystrokes directly must be prevented
