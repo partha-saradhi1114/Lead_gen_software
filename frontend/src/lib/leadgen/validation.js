@@ -393,6 +393,17 @@ export const validateMemberEmail = (email, existingTeam = []) => {
 const pairKey = (company, contact) =>
   `${norm(company)}|${norm(contact.replace(/^(mr|ms|mrs|dr)\.?\s+/i, ""))}`;
 
+export const COMPANY_COUNTRY_DISABLED_CATEGORIES = new Set([
+  "student/corporate training",
+  "health insurance",
+]);
+
+export function isCompanyCountryDisabledCategory(category) {
+  return COMPANY_COUNTRY_DISABLED_CATEGORIES.has(
+    String(category ?? "").trim().toLowerCase(),
+  );
+}
+
 const REQUIRED_MSG = {
   company: "Missing Company Name",
   category: "Missing Category",
@@ -426,8 +437,10 @@ export function validateRows(rows, existing, allowedCategories = null) {
     const v = row.values;
     const errors = [];
     const duplicates = [];
+    const skipCompanyCountry = isCompanyCountryDisabledCategory(v.category);
 
     for (const [k, msg] of Object.entries(REQUIRED_MSG)) {
+      if (skipCompanyCountry && (k === "company" || k === "country")) continue;
       if (!v[k]) errors.push(msg);
     }
 

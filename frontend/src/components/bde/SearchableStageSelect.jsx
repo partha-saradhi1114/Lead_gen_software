@@ -4,13 +4,22 @@ import { BDE_STAGE_GROUPS, normalizeStage } from "@/lib/leadgen/bde";
 import { StageBadge } from "./StageBadge";
 import { cn } from "@/lib/utils";
 
-export function SearchableStageSelect({ value, onChange, placeholder = "Select stage..." }) {
+export function SearchableStageSelect({
+  value,
+  onChange,
+  placeholder = "Select stage...",
+  allOption = null,
+  allValue = "all",
+  compact = false,
+  className,
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef(null);
   const inputRef = useRef(null);
 
-  const normalizedVal = normalizeStage(value);
+  const isAllSelected = Boolean(allOption) && value === allValue;
+  const normalizedVal = isAllSelected ? "" : normalizeStage(value);
 
   // Close on click outside
   useEffect(() => {
@@ -30,11 +39,19 @@ export function SearchableStageSelect({ value, onChange, placeholder = "Select s
   }, [open]);
 
   // Filter groups and stages based on query
+  const stageGroups = useMemo(() => {
+    if (!allOption) return BDE_STAGE_GROUPS;
+    return [
+      { name: "Default", stages: ["New"] },
+      ...BDE_STAGE_GROUPS,
+    ];
+  }, [allOption]);
+
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return BDE_STAGE_GROUPS;
+    if (!q) return stageGroups;
 
-    return BDE_STAGE_GROUPS.map((group) => {
+    return stageGroups.map((group) => {
       const matchingStages = group.stages.filter((s) =>
         s.toLowerCase().includes(q) || group.name.toLowerCase().includes(q)
       );
@@ -43,7 +60,12 @@ export function SearchableStageSelect({ value, onChange, placeholder = "Select s
         stages: matchingStages,
       };
     }).filter((group) => group.stages.length > 0);
-  }, [query]);
+  }, [query, stageGroups]);
+
+  const showAllItem =
+    Boolean(allOption) &&
+    (!query.trim() ||
+      allOption.toLowerCase().includes(query.trim().toLowerCase()));
 
   const totalMatches = filteredGroups.reduce((acc, g) => acc + g.stages.length, 0);
 
@@ -54,20 +76,24 @@ export function SearchableStageSelect({ value, onChange, placeholder = "Select s
   };
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div ref={containerRef} className={cn("relative", compact ? "w-48" : "w-full", className)}>
       {/* Trigger Button */}
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
-          "flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1.5 text-xs ring-offset-background transition-colors hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+          "flex w-full items-center justify-between rounded-md border border-input bg-background px-3 text-xs ring-offset-background transition-colors hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+          compact ? "h-8 py-1" : "h-9 py-1.5",
           open && "ring-2 ring-ring ring-offset-2"
         )}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={allOption ? "Stage filter" : "Stage"}
       >
         <span className="flex items-center gap-2 truncate">
-          {normalizedVal ? (
+          {isAllSelected ? (
+            <span className="font-medium text-foreground">{allOption}</span>
+          ) : normalizedVal ? (
             <StageBadge stage={normalizedVal} />
           ) : (
             <span className="text-muted-foreground">{placeholder}</span>
@@ -87,7 +113,7 @@ export function SearchableStageSelect({ value, onChange, placeholder = "Select s
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search 36 stages (e.g. WhatsApp, Demo, Call Back)..."
+              placeholder="Search stages (e.g. WhatsApp, Demo, Call Back)..."
               className="flex h-7 w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
             />
             {query && (
@@ -103,7 +129,22 @@ export function SearchableStageSelect({ value, onChange, placeholder = "Select s
 
           {/* Grouped Options List */}
           <div className="max-h-60 overflow-y-auto p-1 text-xs scrollbar-thin">
-            {totalMatches === 0 ? (
+            {showAllItem && (
+              <button
+                type="button"
+                onClick={() => handleSelect(allValue)}
+                className={cn(
+                  "relative mb-1 flex w-full cursor-pointer select-none items-center justify-between rounded-sm px-2 py-1.5 text-xs outline-none transition-colors hover:bg-accent hover:text-accent-foreground text-left",
+                  isAllSelected && "bg-accent font-semibold text-accent-foreground"
+                )}
+                role="option"
+                aria-selected={isAllSelected}
+              >
+                <span>{allOption}</span>
+                {isAllSelected && <Check className="size-3.5 text-primary shrink-0 ml-2" />}
+              </button>
+            )}
+            {totalMatches === 0 && !showAllItem ? (
               <div className="py-6 text-center text-xs text-muted-foreground">
                 No stages matching <span className="font-semibold text-foreground">"{query}"</span>
               </div>

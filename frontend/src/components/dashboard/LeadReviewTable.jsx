@@ -714,17 +714,24 @@ export function LeadReviewTable({ pageSize = 6, className }) {
         <table className="w-full text-[13px]">
           <thead>
             <tr className="bg-muted/70 text-[11px] uppercase tracking-wide text-muted-foreground">
-              <th className="w-10 py-2 pl-4 pr-1 text-left">
-                <Checkbox
-                  aria-label="Select all on this page"
-                  disabled={tab !== "pending" || pendingRows.length === 0}
-                  checked={
-                    allOnPage ? true : someOnPage ? "indeterminate" : false
-                  }
-                  onCheckedChange={toggleAll}
-                />
-              </th>
-              <th className="whitespace-nowrap px-2 py-2 text-left font-semibold normal-case">
+              {tab === "pending" && (
+                <th className="w-10 py-2 pl-4 pr-1 text-left">
+                  <Checkbox
+                    aria-label="Select all on this page"
+                    disabled={pendingRows.length === 0}
+                    checked={
+                      allOnPage ? true : someOnPage ? "indeterminate" : false
+                    }
+                    onCheckedChange={toggleAll}
+                  />
+                </th>
+              )}
+              <th
+                className={cn(
+                  "whitespace-nowrap py-2 text-left font-semibold normal-case",
+                  tab === "pending" ? "px-2" : "pl-4 pr-2",
+                )}
+              >
                 S.No
               </th>
               <th className="whitespace-nowrap px-2 py-2 text-left font-semibold">
@@ -774,21 +781,28 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                       (isRowChecked || isRowIndeterminate) && "bg-primary-soft/60",
                     )}
                   >
-                    <td className="py-2 pl-4 pr-1">
-                      <Checkbox
-                        aria-label={`Select ${l.company}`}
-                        disabled={l.status !== "pending"}
-                        checked={
-                          isRowChecked
-                            ? true
-                            : isRowIndeterminate
-                              ? "indeterminate"
-                              : false
-                        }
-                        onCheckedChange={() => toggleGroup(l)}
-                      />
-                    </td>
-                    <td className="num px-2 py-2 text-muted-foreground">
+                    {tab === "pending" && (
+                      <td className="py-2 pl-4 pr-1">
+                        <Checkbox
+                          aria-label={`Select ${l.company}`}
+                          disabled={l.status !== "pending"}
+                          checked={
+                            isRowChecked
+                              ? true
+                              : isRowIndeterminate
+                                ? "indeterminate"
+                                : false
+                          }
+                          onCheckedChange={() => toggleGroup(l)}
+                        />
+                      </td>
+                    )}
+                    <td
+                      className={cn(
+                        "num py-2 text-muted-foreground",
+                        tab === "pending" ? "px-2" : "pl-4 pr-2",
+                      )}
+                    >
                       {(current - 1) * pageSize + i + 1}
                     </td>
                     <td className="max-w-48 px-2 py-2">
@@ -900,7 +914,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                   {/* Expandable sub-table for additional leads under this company */}
                   {hasAdditional && isExpanded && (
                     <tr className="border-b border-border/80 bg-muted/20">
-                      <td colSpan={tab === "pending" ? 10 : 11} className="py-2.5 px-3 pl-8 sm:pl-12">
+                      <td colSpan={10} className="py-2.5 px-3 pl-8 sm:pl-12">
                         <div className="rounded-lg border border-amber-500/20 bg-card/90 p-3 shadow-xs">
                           <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/50">
                             <div className="flex items-center gap-2">
@@ -1034,7 +1048,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
             {rows.length === 0 && (
               <tr>
                 <td
-                  colSpan={tab === "pending" ? 10 : 11}
+                  colSpan={10}
                   className="px-4 py-10 text-center text-sm text-muted-foreground"
                 >
                   No leads match your search or filters.
@@ -1086,12 +1100,12 @@ export function LeadReviewTable({ pageSize = 6, className }) {
         additionalLeads={
           detail
             ? (groupedLeads.find((g) => g.id === detail.id)?.additionalLeads ||
-               state.leads.filter(
-                 (l) =>
-                   (l.company || "").trim().toLowerCase() ===
-                     (detail.company || "").trim().toLowerCase() &&
-                   l.id !== detail.id,
-               ))
+              state.leads.filter(
+                (l) =>
+                  (l.company || "").trim().toLowerCase() ===
+                  (detail.company || "").trim().toLowerCase() &&
+                  l.id !== detail.id,
+              ))
             : []
         }
         onClose={() => setDetail(null)}

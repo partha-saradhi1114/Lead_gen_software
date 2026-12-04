@@ -456,9 +456,17 @@ export function AddMemberDialog({
   }, [open, defaultRole]);
 
   const handleSubmit = () => {
-    // 1. Full Name: Mandatory
+    // 1. Full Name: Mandatory and must start with a capital letter
     if (!name.trim()) {
+      setFieldErrors((prev) => ({ ...prev, name: "Full name is mandatory" }));
       return void toast.error("Full name is mandatory");
+    }
+    if (!/^[A-Z]/.test(name.trim())) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        name: "Full name must start with a capital letter",
+      }));
+      return void toast.error("Full name must start with a capital letter");
     }
 
     // 2. Email / Gmail: Must be in proper @gmail.com format & unique
@@ -568,9 +576,27 @@ export function AddMemberDialog({
         <Input
           id="m-name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            const raw = e.target.value.replace(/^\s+/, "");
+            const val = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
+            setName(val);
+            if (val.trim() && !/^[A-Z]/.test(val.trim())) {
+              setFieldErrors((prev) => ({
+                ...prev,
+                name: "Full name must start with a capital letter",
+              }));
+            } else {
+              setFieldErrors((prev) => ({ ...prev, name: undefined }));
+            }
+          }}
           placeholder="e.g. Sandeep Rao"
+          className={fieldErrors.name ? "border-destructive" : undefined}
         />
+        {fieldErrors.name && (
+          <p className="mt-1 text-[11px] font-medium text-destructive">
+            {fieldErrors.name}
+          </p>
+        )}
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
@@ -719,15 +745,12 @@ export function AddMemberDialog({
                 <SelectItem value="Student/Corporate training">
                   Student/Corporate training
                 </SelectItem>
-                <SelectItem value="Health/Insurance">
-                  Health/Insurance
+                <SelectItem value="Health camp">Health camp</SelectItem>
+                <SelectItem value="Health insurance">
+                  Health insurance
                 </SelectItem>
-                <SelectItem value="Corporate firm">
-                  Corporate firm
-                </SelectItem>
-                <SelectItem value="Others">
-                  Others
-                </SelectItem>
+                <SelectItem value="Corporate firm">Corporate firm</SelectItem>
+                <SelectItem value="Others">Others</SelectItem>
               </SelectContent>
             </Select>
           </Field>

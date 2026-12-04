@@ -278,12 +278,20 @@ export const leadService = {
         });
 
         const leadsToInsert = rows.map((r) => ({
-          company: r.company || "Unknown Company",
+            company: ["Student/Corporate training", "Health insurance"].includes(
+              r.category || category,
+            )
+              ? null
+              : r.company || "Unknown Company",
           contact: r.contact || "Unknown Contact",
           designation: r.designation || "Decision Maker",
           email: r.email || "",
           phone: r.phone || "",
-          country: r.country || "India",
+          country: ["Student/Corporate training", "Health insurance"].includes(
+            r.category || category,
+          )
+            ? null
+            : r.country || "India",
           stateCity: r.stateCity || r.location || "",
           companyAddress: r.companyAddress || "",
           website: r.website || "",

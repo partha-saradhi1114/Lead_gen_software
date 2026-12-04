@@ -134,7 +134,16 @@ export default function BdeNotifications() {
     });
   };
 
+  const hasPendingMarkAll = useMemo(
+    () =>
+      notifications.some(
+        (n) => !readSet.has(String(n.id)) || isNotifUrgent(n),
+      ),
+    [notifications, readSet, ackSet, completedLeadIds],
+  );
+
   const markAllRead = () => {
+    if (!hasPendingMarkAll) return;
     const allIds = notifications.map((n) => n.id);
     const updated = markNotificationsAsRead(allIds);
     setReadSet(new Set(updated));
@@ -158,6 +167,7 @@ export default function BdeNotifications() {
             <Button
               variant="outline"
               size="xs"
+              disabled={!hasPendingMarkAll}
               onClick={markAllRead}
               className="gap-1.5 text-xs"
             >

@@ -4,7 +4,7 @@ const leadSchema = new mongoose.Schema(
   {
     company: {
       type: String,
-      required: [true, "Company name is required"],
+      required: false,
       trim: true,
     },
     contact: {
@@ -41,7 +41,6 @@ const leadSchema = new mongoose.Schema(
     // Country (Mandatory in Lead Management Plan)
     country: {
       type: String,
-      default: "India",
       trim: true,
     },
     // State / City (Optional)

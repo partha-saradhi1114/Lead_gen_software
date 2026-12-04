@@ -55,6 +55,7 @@ import {
   MAX_FILE_MB,
   TEMPLATE_FIELDS,
   checkFile,
+  isCompanyCountryDisabledCategory,
   isValidEmail,
   phoneDigits,
   rowsFromSheet,
@@ -214,14 +215,15 @@ export function UploadWizard() {
       const v = r.values;
       const category =
         v.category || assignedCategories[0] || "Student/Corporate training";
+      const skipCompanyCountry = isCompanyCountryDisabledCategory(category);
       return {
-        company: v.company,
+        company: skipCompanyCountry ? v.company || null : v.company,
         category,
         contact: v.contact,
         email: v.email || "",
         phone: v.phone,
         website: v.website || undefined,
-        country: v.country || "India",
+        country: skipCompanyCountry ? v.country || null : v.country || "India",
         stateCity: v.stateCity || undefined,
         companyAddress: v.companyAddress || undefined,
         linkedin: v.linkedin || undefined,
@@ -230,7 +232,10 @@ export function UploadWizard() {
         source: v.source || "Excel Upload",
         designation: v.designation || undefined,
         industry: v.industry || undefined,
-        location: v.stateCity || v.country || "India",
+        location:
+          v.stateCity ||
+          v.country ||
+          (skipCompanyCountry ? "" : "India"),
         notes: v.description || undefined,
       };
     };
@@ -255,21 +260,6 @@ export function UploadWizard() {
       },
       rows: valid.map(toLead),
     });
-
-    api
-      .uploadBatch(
-        {
-          id,
-          fileName,
-          category: batchCategory,
-          uploadedBy: currentRa,
-          uploadedOn: currentDate(),
-        },
-        valid.map(toLead),
-      )
-      .catch((err) =>
-        console.warn("[API] uploadBatch sync failed:", err.message),
-      );
 
     setSubmitting(false);
     setConfirm(false);
@@ -807,8 +797,8 @@ function ManualLeadForm({
   const { state, dispatch } = useLeadGen();
   const categoryOptions = [
     "Student/Corporate training",
-    "Health camp",
     "Health insurance",
+    "Health camp",
     "Corporate firm",
     "Others",
   ];
@@ -820,12 +810,15 @@ function ManualLeadForm({
     email: "",
     phone: "",
     website: "",
-    country: "India",
+    country: "",
     stateCity: "",
     companyAddress: "",
     linkedin: "",
     description: "",
   });
+  const isCompanyCountryDisabled = isCompanyCountryDisabledCategory(
+    formData.category,
+  );
   const [customCategory, setCustomCategory] = useState("");
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -919,7 +912,9 @@ function ManualLeadForm({
 
       setFormData((prev) => ({
         ...prev,
-        company: capitalizeStart(first.company) || prev.company,
+        company: isCompanyCountryDisabledCategory(cat)
+          ? ""
+          : String(first.company || "").trim() || prev.company,
         category: cat,
         firstName: capitalizeStart(parsedFirst) || prev.firstName,
         lastName: capitalizeStart(parsedLast) || prev.lastName,
@@ -929,10 +924,15 @@ function ManualLeadForm({
             ? normalizedAutoPhone
             : String(first.phone || "").trim() || prev.phone,
         website: String(first.website || "").trim() || prev.website,
-        country: capitalizeStart(first.country) || prev.country || "India",
-        stateCity: capitalizeStart(first.stateCity) || prev.stateCity,
-        companyAddress:
-          capitalizeStart(first.companyAddress) || prev.companyAddress,
+        country: isCompanyCountryDisabledCategory(cat)
+          ? ""
+          : capitalizeStart(first.country) || prev.country || "India",
+        stateCity: isCompanyCountryDisabledCategory(cat)
+          ? ""
+          : String(first.stateCity || "").trim() || prev.stateCity,
+        companyAddress: isCompanyCountryDisabledCategory(cat)
+          ? ""
+          : capitalizeStart(first.companyAddress) || prev.companyAddress,
         linkedin: String(first.linkedin || "").trim() || prev.linkedin,
         description:
           String(first.description || "").trim() || prev.description,
@@ -1003,7 +1003,7 @@ function ManualLeadForm({
       email: "",
       phone: "",
       website: "",
-      country: "India",
+      country: "",
       stateCity: "",
       companyAddress: "",
       linkedin: "",
@@ -1018,27 +1018,15 @@ function ManualLeadForm({
 
   const validate = () => {
     const errs = {};
-    const requiredCapFields = [
-      ["company", "Company Name"],
-      ["firstName", "First Name"],
-      ["lastName", "Last Name"],
-      ["country", "Country"],
-    ];
-    for (const [field, label] of requiredCapFields) {
-      const val = formData[field].trim();
-      if (!val) errs[field] = `${label} is mandatory`;
-      else if (!/^[A-Z]/.test(val)) {
-        errs[field] = `${label} must start with a capital letter`;
-      }
+    if (!isCompanyCountryDisabled && !formData.company.trim()) {
+      errs.company = "Company Name is mandatory";
     }
-    const optionalCapFields = [
-      ["stateCity", "State / City"],
-      ["companyAddress", "Company Address"],
-    ];
-    for (const [field, label] of optionalCapFields) {
-      const val = formData[field].trim();
-      if (val && !/^[A-Z]/.test(val)) {
-        errs[field] = `${label} must start with a capital letter`;
+    if (!isCompanyCountryDisabled) {
+      const trimmedCountry = formData.country.trim();
+      if (!trimmedCountry) {
+        errs.country = "Country is mandatory";
+      } else if (!/^[A-Z]/.test(trimmedCountry)) {
+        errs.country = "Country must start with a capital letter";
       }
     }
     if (!formData.category.trim()) errs.category = "Category is mandatory";
@@ -1151,15 +1139,21 @@ function ManualLeadForm({
             Lead Successfully Submitted!
           </h2>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            Lead for{" "}
-            <strong className="text-foreground">{success.company}</strong> has
-            been added to the Master Admin review queue.
+            {success.company ? (
+              <>
+                Lead for{" "}
+                <strong className="text-foreground">{success.company}</strong>{" "}
+                has been added to the Master Admin review queue.
+              </>
+            ) : (
+              "The lead has been added to the Master Admin review queue."
+            )}
           </p>
 
           <div className="mt-4 grid w-full max-w-md grid-cols-2 gap-2 rounded-lg border bg-muted/40 p-3 text-left text-xs">
             <div>
-              <span className="text-muted-foreground">Batch ID:</span>{" "}
-              <span className="font-semibold">{success.batchId}</span>
+              <span className="text-muted-foreground">File Name:</span>{" "}
+              <span className="font-semibold">{success.fileName}</span>
             </div>
             <div>
               <span className="text-muted-foreground">Category:</span>{" "}
@@ -1182,7 +1176,7 @@ function ManualLeadForm({
             <Button asChild size="sm" variant="outline">
               <Link to="/ra/uploads">View in My Uploads</Link>
             </Button>
-            <Button size="sm" variant="ghost" onClick={onSwitchToBulk}>
+            <Button size="sm" variant="outline" onClick={onSwitchToBulk}>
               Switch to Bulk Upload
             </Button>
           </div>
@@ -1273,14 +1267,29 @@ function ManualLeadForm({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="company-name" className="text-xs font-semibold">
-                Company Name <span className="text-destructive">*</span>
+                Company Name{" "}
+                {!isCompanyCountryDisabled && (
+                  <span className="text-destructive">*</span>
+                )}
               </Label>
               <Input
                 id="company-name"
-                placeholder="e.g. Uplife India Pvt. Ltd"
+                placeholder={
+                  isCompanyCountryDisabled
+                    ? "Not applicable"
+                    : "e.g. Apollo Hospitals Ltd"
+                }
                 value={formData.company}
-                onChange={handleCapitalizedChange("company", "Company Name")}
-                className={cn(errors.company && "border-destructive")}
+                onChange={(e) =>
+                  setFormData({ ...formData, company: e.target.value })
+                }
+                disabled={isCompanyCountryDisabled}
+                required={!isCompanyCountryDisabled}
+                className={cn(
+                  isCompanyCountryDisabled &&
+                    "bg-muted text-muted-foreground cursor-not-allowed",
+                  errors.company && "border-destructive",
+                )}
               />
               {errors.company && (
                 <p className="text-[11px] text-destructive font-medium">
@@ -1297,13 +1306,37 @@ function ManualLeadForm({
               <Select
                 value={formData.category}
                 onValueChange={(val) => {
-                  setFormData({ ...formData, category: val });
+                  const disableCompanyCountry =
+                    isCompanyCountryDisabledCategory(val);
+                  setFormData({
+                    ...formData,
+                    category: val,
+                    ...(disableCompanyCountry
+                      ? {
+                          company: "",
+                          country: "",
+                          stateCity: "",
+                          companyAddress: "",
+                        }
+                      : {
+                          country: formData.country || "India",
+                        }),
+                  });
                   if (val !== "Others") setCustomCategory("");
                   if (errors.category || errors.customCategory) {
                     setErrors((prev) => ({
                       ...prev,
                       category: undefined,
                       customCategory: undefined,
+                    }));
+                  }
+                  if (disableCompanyCountry) {
+                    setErrors((prev) => ({
+                      ...prev,
+                      company: undefined,
+                      country: undefined,
+                      stateCity: undefined,
+                      companyAddress: undefined,
                     }));
                   }
                 }}
@@ -1363,14 +1396,25 @@ function ManualLeadForm({
 
             <div className="space-y-1.5">
               <Label htmlFor="country" className="text-xs font-semibold">
-                Country <span className="text-destructive">*</span>
+                Country{" "}
+                {!isCompanyCountryDisabled && (
+                  <span className="text-destructive">*</span>
+                )}
               </Label>
               <Input
                 id="country"
-                placeholder="e.g. India"
+                placeholder={
+                  isCompanyCountryDisabled ? "Not applicable" : "e.g. India"
+                }
                 value={formData.country}
                 onChange={handleCapitalizedChange("country", "Country")}
-                className={cn(errors.country && "border-destructive")}
+                disabled={isCompanyCountryDisabled}
+                required={!isCompanyCountryDisabled}
+                className={cn(
+                  isCompanyCountryDisabled &&
+                    "bg-muted text-muted-foreground cursor-not-allowed",
+                  errors.country && "border-destructive",
+                )}
               />
               {errors.country && (
                 <p className="text-[11px] text-destructive font-medium">
@@ -1382,14 +1426,25 @@ function ManualLeadForm({
             <div className="space-y-1.5">
               <Label htmlFor="state-city" className="text-xs font-medium">
                 State / City{" "}
-                <span className="text-muted-foreground">(Optional)</span>
+                {!isCompanyCountryDisabled && (
+                  <span className="text-muted-foreground">(Optional)</span>
+                )}
               </Label>
               <Input
                 id="state-city"
-                placeholder="e.g. Telangana / Hyderabad"
+                placeholder={
+                  isCompanyCountryDisabled
+                    ? "Not applicable"
+                    : "e.g. Telangana / Hyderabad"
+                }
                 value={formData.stateCity}
                 onChange={handleCapitalizedChange("stateCity", "State / City")}
-                className={cn(errors.stateCity && "border-destructive")}
+                disabled={isCompanyCountryDisabled}
+                className={cn(
+                  isCompanyCountryDisabled &&
+                    "bg-muted text-muted-foreground cursor-not-allowed",
+                  errors.stateCity && "border-destructive",
+                )}
               />
               {errors.stateCity && (
                 <p className="text-[11px] text-destructive font-medium">
@@ -1401,17 +1456,28 @@ function ManualLeadForm({
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="company-address" className="text-xs font-medium">
                 Company Address{" "}
-                <span className="text-muted-foreground">(Optional)</span>
+                {!isCompanyCountryDisabled && (
+                  <span className="text-muted-foreground">(Optional)</span>
+                )}
               </Label>
               <Input
                 id="company-address"
-                placeholder="e.g. Road No 2, Banjara Hills, Hyderabad"
+                placeholder={
+                  isCompanyCountryDisabled
+                    ? "Not applicable"
+                    : "e.g. Road No 2, Banjara Hills, Hyderabad"
+                }
                 value={formData.companyAddress}
                 onChange={handleCapitalizedChange(
                   "companyAddress",
                   "Company Address",
                 )}
-                className={cn(errors.companyAddress && "border-destructive")}
+                disabled={isCompanyCountryDisabled}
+                className={cn(
+                  isCompanyCountryDisabled &&
+                    "bg-muted text-muted-foreground cursor-not-allowed",
+                  errors.companyAddress && "border-destructive",
+                )}
               />
               {errors.companyAddress && (
                 <p className="text-[11px] text-destructive font-medium">
@@ -1481,6 +1547,7 @@ function ManualLeadForm({
                   id="phone-number"
                   type="tel"
                   inputMode="numeric"
+                  maxLength={10}
                   placeholder="e.g. 9876543210"
                   value={formData.phone}
                   onKeyDown={(e) => {
@@ -1524,21 +1591,55 @@ function ManualLeadForm({
                       }));
                       return;
                     }
-                    const selectionLen =
-                      (e.currentTarget.selectionEnd ?? 0) -
-                      (e.currentTarget.selectionStart ?? 0);
+                    const selStart = e.currentTarget.selectionStart ?? 0;
+                    const selEnd = e.currentTarget.selectionEnd ?? 0;
+                    const selectionLen = selEnd - selStart;
                     if (formData.phone.length - selectionLen >= 10) {
                       e.preventDefault();
                       setErrors((prev) => ({
                         ...prev,
                         phone: "Mobile number must be exactly 10 digits",
                       }));
+                      return;
+                    }
+                    const nextVal =
+                      formData.phone.slice(0, selStart) +
+                      e.key +
+                      formData.phone.slice(selEnd);
+                    if (nextVal.length > 0 && !/^[6-9]/.test(nextVal)) {
+                      e.preventDefault();
+                      setErrors((prev) => ({
+                        ...prev,
+                        phone: "Mobile number must start with 6, 7, 8, or 9",
+                      }));
+                    }
+                  }}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData("text") ?? "";
+                    const selStart = e.currentTarget.selectionStart ?? 0;
+                    const selEnd = e.currentTarget.selectionEnd ?? 0;
+                    const nextVal =
+                      formData.phone.slice(0, selStart) +
+                      pasted +
+                      formData.phone.slice(selEnd);
+                    const check = validateLeadPhone(nextVal, leads, {
+                      allowCountryCode: false,
+                    });
+                    if (
+                      /[^0-9]/.test(pasted) ||
+                      nextVal.length > 10 ||
+                      (nextVal.length > 0 && !/^[6-9]/.test(nextVal))
+                    ) {
+                      e.preventDefault();
+                      if (!check.valid) {
+                        setErrors((prev) => ({ ...prev, phone: check.error }));
+                      }
                     }
                   }}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setFormData({ ...formData, phone: val });
                     if (!val) {
+                      setFormData({ ...formData, phone: "" });
                       setErrors((prev) => {
                         const { phone: _removed, ...rest } = prev;
                         return rest;
@@ -1548,9 +1649,26 @@ function ManualLeadForm({
                     const check = validateLeadPhone(val, leads, {
                       allowCountryCode: false,
                     });
+                    const isAllowedPartial =
+                      /^[6-9]\d{0,9}$/.test(val);
+                    if (isAllowedPartial) {
+                      setFormData({ ...formData, phone: val });
+                    }
                     if (!check.valid) {
                       setErrors((prev) => ({ ...prev, phone: check.error }));
                     } else {
+                      setErrors((prev) => {
+                        const { phone: _removed, ...rest } = prev;
+                        return rest;
+                      });
+                    }
+                  }}
+                  onBlur={() => {
+                    if (!formData.phone) return;
+                    const check = validateLeadPhone(formData.phone, leads, {
+                      allowCountryCode: false,
+                    });
+                    if (check.valid) {
                       setErrors((prev) => {
                         const { phone: _removed, ...rest } = prev;
                         return rest;

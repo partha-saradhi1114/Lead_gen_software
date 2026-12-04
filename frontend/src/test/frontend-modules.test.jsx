@@ -229,7 +229,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
     });
 
-    it("renders RA Upload (/ra/upload) and enforces strict phone validation in Manual Lead Entry", () => {
+    it("renders RA Upload (/ra/upload) and enforces strict phone validation in Manual Lead Entry", async () => {
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/ra/upload"]}>
@@ -245,16 +245,52 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       fireEvent.click(manualBtn);
 
       const categoryTrigger = screen.getByRole("combobox", { name: /Category/i });
+      // Default "Student/Corporate training" puts Company, Country, State/City, and Company Address into Not applicable state
+      expect(screen.getByLabelText(/Company Name/i)).toBeDisabled();
+      expect(screen.getByLabelText(/Country/i)).toBeDisabled();
+      expect(screen.getByLabelText(/State \/ City/i)).toBeDisabled();
+      expect(screen.getByLabelText(/Company Address/i)).toBeDisabled();
+      expect(screen.getAllByPlaceholderText("Not applicable")).toHaveLength(4);
+
       fireEvent.click(categoryTrigger);
       expect(screen.getByRole("option", { name: "Health camp" })).toBeInTheDocument();
       expect(screen.getByRole("option", { name: "Health insurance" })).toBeInTheDocument();
       expect(screen.queryByRole("option", { name: "Health/Insurance" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("option", { name: "Health insurance" }));
+      expect(screen.getByLabelText(/State \/ City/i)).toBeDisabled();
+      expect(screen.getByLabelText(/Company Address/i)).toBeDisabled();
+
+      fireEvent.click(categoryTrigger);
       fireEvent.click(screen.getByRole("option", { name: "Health camp" }));
+      expect(screen.getByLabelText(/Company Name/i)).not.toBeDisabled();
+      expect(screen.getByLabelText(/Country/i)).not.toBeDisabled();
+      expect(screen.getByLabelText(/State \/ City/i)).not.toBeDisabled();
+      expect(screen.getByLabelText(/Company Address/i)).not.toBeDisabled();
+
+      const countryInput = screen.getByLabelText(/Country/i);
+      expect(countryInput.value).toBe("India");
+      fireEvent.change(countryInput, { target: { value: "united states" } });
+      expect(countryInput.value).toBe("United states");
+      expect(screen.queryByText(/Country must start with a capital letter/i)).not.toBeInTheDocument();
+      fireEvent.change(countryInput, { target: { value: "india" } });
+      expect(countryInput.value).toBe("India");
 
       const phoneInput = screen.getByLabelText(/Phone Number/i);
 
+      // Typing invalid keystrokes directly must be prevented
+      fireEvent.keyDown(phoneInput, { key: "1" });
+      expect(screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i)).toBeInTheDocument();
+      expect(phoneInput.value).toBe("");
+
+      fireEvent.keyDown(phoneInput, { key: "a" });
+      expect(screen.getByText(/Letters are not allowed in the phone number/i)).toBeInTheDocument();
+
+      fireEvent.keyDown(phoneInput, { key: "@" });
+      expect(screen.getByText(/Special characters are not allowed in the phone number/i)).toBeInTheDocument();
+
       fireEvent.change(phoneInput, { target: { value: "1234567890" } });
       expect(screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i)).toBeInTheDocument();
+      expect(phoneInput.value).toBe("");
 
       fireEvent.change(phoneInput, { target: { value: "987654321" } });
       expect(screen.getByText(/Mobile number must be exactly 10 digits/i)).toBeInTheDocument();
@@ -269,7 +305,65 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.getByText(/Special characters are not allowed in the phone number/i)).toBeInTheDocument();
 
       fireEvent.change(phoneInput, { target: { value: "9876543210" } });
+      expect(phoneInput.value).toBe("9876543210");
       expect(screen.queryByText(/not allowed|exactly 10 digits|start with 6, 7, 8, or 9/i)).not.toBeInTheDocument();
+
+      // Submitting a valid manual lead should pass validation without throwing
+      fireEvent.change(phoneInput, { target: { value: "9123409876" } });
+      fireEvent.change(screen.getByLabelText(/Company Name/i), { target: { value: "Apollo Clinics" } });
+      fireEvent.change(screen.getByLabelText(/Country/i), { target: { value: "India" } });
+      fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: "Hari" } });
+      fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: "Prasad" } });
+      fireEvent.change(screen.getByLabelText(/Business Email/i), { target: { value: "hari@apolloclinics.com" } });
+      const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
+      fireEvent.submit(submitBtn.closest("form"));
+      await waitFor(
+        () => {
+          expect(screen.getByText(/Lead Successfully Submitted!/i)).toBeInTheDocument();
+        },
+        { timeout: 2500 },
+      );
+    });
+
+    it("submits valid Manual Single Lead Entry form cleanly and blocks invalid submit without crashing", async () => {
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/ra/upload"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Manual Lead Entry/i }));
+
+      const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
+      fireEvent.click(submitBtn);
+      expect(screen.getByText("Company Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("First Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Phone Number is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Business Email is mandatory")).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/Company Name/i), {
+        target: { value: "Wipro Technologies" },
+      });
+      fireEvent.change(screen.getByLabelText(/First Name/i), {
+        target: { value: "Hemanth" },
+      });
+      fireEvent.change(screen.getByLabelText(/Last Name/i), {
+        target: { value: "Kumar" },
+      });
+      fireEvent.change(screen.getByLabelText(/Phone Number/i), {
+        target: { value: "6783564737" },
+      });
+      fireEvent.change(screen.getByLabelText(/Business Email/i), {
+        target: { value: "hemanth.wipro99@gmail.com" },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /^Submit$/i }));
+      expect(
+        await screen.findByText(/Lead Successfully Submitted!/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Wipro Technologies")).toBeInTheDocument();
     });
 
     it("submits valid Manual Single Lead Entry form cleanly and blocks invalid submit without crashing", async () => {

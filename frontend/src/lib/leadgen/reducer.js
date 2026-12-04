@@ -57,13 +57,13 @@ export function leadGenReducer(state, action) {
         leads: state.leads.map((l) =>
           (ids.has(l.id) || ids.has(String(l.id))) && l.status === "pending"
             ? {
-                ...l,
-                status: "approved",
-                reviewedOn: currentDate(),
-                approvedBy: action.approvedBy || l.approvedBy || "Sriram",
-                approvedAt:
-                  action.approvedAt || l.approvedAt || new Date().toISOString(),
-              }
+              ...l,
+              status: "approved",
+              reviewedOn: currentDate(),
+              approvedBy: action.approvedBy || l.approvedBy || "Sriram",
+              approvedAt:
+                action.approvedAt || l.approvedAt || new Date().toISOString(),
+            }
             : l,
         ),
       };
@@ -209,6 +209,7 @@ export function leadGenReducer(state, action) {
         ),
       );
       const todayIso = new Date().toISOString().slice(0, 10);
+      const nowIso = new Date().toISOString();
       const assignedBy = action.assignedBy || "Master Admin";
       const bdeLower = (action.bde || "").toLowerCase();
       const existingAssignments = state.assignments || [];
@@ -299,7 +300,7 @@ export function leadGenReducer(state, action) {
           recordAllocatedBdeLeads(action.bde, action.leadIds);
           window.dispatchEvent(new Event("leadgen_notifications_read_change"));
         }
-      } catch (_e) {}
+      } catch (_e) { }
 
       const allocIdSet = new Set(allocNotifs.map((n) => String(n.id)));
       const existingNotifs = (state.notifications || []).filter(
@@ -490,10 +491,10 @@ export function leadGenReducer(state, action) {
         ...state,
         downloadRequests: exists
           ? list.map((r) =>
-              String(r.id) === String(action.tempId) || String(r.id) === String(serverReq.id)
-                ? serverReq
-                : r,
-            )
+            String(r.id) === String(action.tempId) || String(r.id) === String(serverReq.id)
+              ? serverReq
+              : r,
+          )
           : [serverReq, ...list],
       };
     }
@@ -503,11 +504,11 @@ export function leadGenReducer(state, action) {
         downloadRequests: (state.downloadRequests || []).map((r) =>
           String(r.id) === String(action.requestId) && r.status === "pending"
             ? {
-                ...r,
-                status: "approved",
-                reviewedBy: action.reviewedBy || "Master Admin",
-                reviewedOn: currentDate(),
-              }
+              ...r,
+              status: "approved",
+              reviewedBy: action.reviewedBy || "Master Admin",
+              reviewedOn: currentDate(),
+            }
             : r,
         ),
       };
@@ -518,13 +519,13 @@ export function leadGenReducer(state, action) {
         downloadRequests: (state.downloadRequests || []).map((r) =>
           String(r.id) === String(action.requestId) && r.status === "pending"
             ? {
-                ...r,
-                status: "rejected",
-                reviewedBy: action.reviewedBy || "Master Admin",
-                reviewedOn: currentDate(),
-                rejectionReason:
-                  action.rejectionReason || "Declined by Master Admin",
-              }
+              ...r,
+              status: "rejected",
+              reviewedBy: action.reviewedBy || "Master Admin",
+              reviewedOn: currentDate(),
+              rejectionReason:
+                action.rejectionReason || "Declined by Master Admin",
+            }
             : r,
         ),
       };
@@ -535,10 +536,10 @@ export function leadGenReducer(state, action) {
         downloadRequests: (state.downloadRequests || []).map((r) =>
           String(r.id) === String(action.requestId) && r.status === "approved"
             ? {
-                ...r,
-                status: "consumed",
-                consumedOn: new Date().toISOString(),
-              }
+              ...r,
+              status: "consumed",
+              consumedOn: new Date().toISOString(),
+            }
             : r,
         ),
       };
@@ -628,4 +629,55 @@ export function selectRaKpis(state, researcher) {
     )
     .reduce((a, b) => a + (b.duplicates || 0), 0);
   return { total, pending, approved, rejected, duplicates };
+}
+
+export function selectRaPerformance(state, baseRows = []) {
+  const seen = new Set();
+  const rows = [];
+
+  for (const r of baseRows) {
+    if (!r?.name) continue;
+    const key = r.name.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ ...r });
+  }
+
+  for (const m of state?.team || []) {
+    if (!m?.name) continue;
+    const lowerRole = String(m.role || "").toLowerCase().trim();
+    const isRaMember =
+      lowerRole !== "bde" &&
+      !lowerRole.includes("admin") &&
+      !lowerRole.includes("support") &&
+      (lowerRole.includes("research") ||
+        lowerRole === "ra" ||
+        lowerRole.includes("analyst"));
+    if (!isRaMember) continue;
+
+    const key = m.name.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const k = selectRaKpis(state, m.name);
+    const rate = pctOrZero(k.approved, k.total);
+    rows.push({
+      name: m.name,
+      email: m.email || "",
+      uploaded: k.total,
+      approved: k.approved,
+      rejected: k.rejected,
+      duplicates: k.duplicates,
+      accuracy: rate,
+      speed: k.total > 0 ? "Active" : "New",
+      status: k.total > 0 ? "Solid Contributor" : "Onboarding",
+      topIndustry: m.category || "All Categories",
+    });
+  }
+
+  return rows;
+}
+
+function pctOrZero(part, total) {
+  return total === 0 ? 0 : Number(((part / total) * 100).toFixed(1));
 }

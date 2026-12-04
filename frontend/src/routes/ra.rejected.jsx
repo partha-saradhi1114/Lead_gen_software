@@ -18,22 +18,39 @@ import {
 } from "@/components/ui/dialog";
 import { useRaData } from "@/components/ra/useRaData";
 import {
-  INDUSTRIES,
   REJECTION_REASONS,
   fmt,
   formatDate,
 } from "@/lib/leadgen/data";
 import { isValidEmail, validateLeadPhone } from "@/lib/leadgen/validation";
 
+const CATEGORY_OPTIONS = [
+  "Student/Corporate training",
+  "Health camp",
+  "Health insurance",
+  "Corporate firm",
+  "Others",
+];
+
 export default function RejectedLeads() {
   const { leads } = useRaData();
   const [q, setQ] = useState("");
   const [reason, setReason] = useState("all");
-  const [industry, setIndustry] = useState("all");
+  const [category, setCategory] = useState("all");
   const [edit, setEdit] = useState(null);
   const rejected = useMemo(
     () => leads.filter((l) => l.status === "rejected"),
     [leads],
+  );
+  const categories = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...CATEGORY_OPTIONS,
+          ...rejected.map((l) => l.category || l.industry).filter(Boolean),
+        ]),
+      ),
+    [rejected],
   );
   const resubmitted = leads.filter(
     (l) => l.status === "pending" && l.history?.length,
@@ -44,12 +61,12 @@ export default function RejectedLeads() {
     return rejected.filter(
       (l) =>
         (reason === "all" || (l.rejectionReason ?? "").startsWith(reason)) &&
-        (industry === "all" || l.industry === industry) &&
+        (category === "all" || (l.category || l.industry) === category) &&
         (!s ||
           (l.company || "").toLowerCase().includes(s) ||
           (l.contact || "").toLowerCase().includes(s)),
     );
-  }, [rejected, q, reason, industry]);
+  }, [rejected, q, reason, category]);
 
   return (
     <Panel>
@@ -78,17 +95,17 @@ export default function RejectedLeads() {
           label="Rejection reason"
         />
         <FilterSelect
-          value={industry}
-          onChange={setIndustry}
-          all="All industries"
-          options={INDUSTRIES}
-          label="Industry"
+          value={category}
+          onChange={setCategory}
+          all="All categories"
+          options={categories}
+          label="Category"
         />
       </Toolbar>
       <DataTable
         rows={rows}
         rowKey={(l) => l.id}
-        resetKey={`${q}|${reason}|${industry}`}
+        resetKey={`${q}|${reason}|${category}`}
         empty={
           <EmptyState
             title="No rejected leads"
@@ -108,7 +125,11 @@ export default function RejectedLeads() {
             className: "whitespace-nowrap",
             render: (l) => l.contact,
           },
-          { key: "i", header: "Industry", render: (l) => l.industry ?? "—" },
+          {
+            key: "i",
+            header: "Category",
+            render: (l) => l.category || l.industry || "—",
+          },
           {
             key: "s",
             header: "Submitted",

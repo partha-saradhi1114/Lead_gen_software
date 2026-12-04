@@ -6,7 +6,7 @@ import {
   SEED_CREDITS,
   SEED_TEAM,
 } from "./data";
-import { leadGenReducer, selectKpis } from "./reducer";
+import { leadGenReducer, selectKpis, selectRaPerformance } from "./reducer";
 
 const seed = () => {
   const leads = buildSeedLeads();
@@ -233,5 +233,46 @@ describe("Support Admin & One-Time Download Permission rules", () => {
     });
     expect(s.downloadRequests[0].status).toBe("rejected");
     expect(s.downloadRequests[0].rejectionReason).toBe("Export restricted this week");
+  });
+
+  it("includes newly created Research Analysts in selectRaPerformance with their live lead counts", () => {
+    let s = seed();
+    s = leadGenReducer(s, {
+      type: "addMember",
+      member: {
+        name: "Surya",
+        email: "surya@leadgen.pro",
+        phone: "+91 98765 44444",
+        role: "Research Analyst",
+      },
+    });
+    s = leadGenReducer(s, {
+      type: "submitBatch",
+      batch: {
+        id: "BT-SURYA-1",
+        fileName: "surya.xlsx",
+        uploadedOn: "2026-12-02",
+        researcher: "Surya",
+        totalRecords: 1,
+        validRecords: 1,
+        invalidRecords: 0,
+        duplicates: 0,
+      },
+      rows: [
+        {
+          company: "Test Lead",
+          contact: "Hari Prasad",
+          phone: "9876543210",
+          email: "hari@test.com",
+          source: "Manual Entry",
+        },
+      ],
+    });
+    const rows = selectRaPerformance(s, [{ name: "Priya M", uploaded: 1250, approved: 1020, rejected: 60 }]);
+    const surya = rows.find((r) => r.name === "Surya");
+    expect(surya).toBeDefined();
+    expect(surya.uploaded).toBe(1);
+    expect(surya.approved).toBe(0);
+    expect(surya.rejected).toBe(0);
   });
 });

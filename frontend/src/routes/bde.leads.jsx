@@ -1,15 +1,57 @@
 import { useEffect, useMemo, useState } from "react";
+<<<<<<< HEAD
 import { Eye, EyeOff, LockOpen, Pencil } from "lucide-react";
+=======
+import { Eye, EyeOff, LockOpen, Pencil, X } from "lucide-react";
+>>>>>>> 421e983e297d98f356d19fda541cf7e2a9b76052
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
-import { FilterSelect, SearchBox, Toolbar } from "@/components/common/Toolbar";
+import { SearchBox, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { StageBadge, mask } from "@/components/bde/StageBadge";
+import { SearchableStageSelect } from "@/components/bde/SearchableStageSelect";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { useUnlock } from "@/components/bde/useUnlock";
-import { BDE_STAGES, UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
-import { INDUSTRIES, fmt, formatDate, markBdeLeadsSeen } from "@/lib/leadgen/data";
+import { UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
+import { fmt, formatDate, markBdeLeadsSeen } from "@/lib/leadgen/data";
+
+const BDE_CATEGORY_OPTIONS = [
+  "Student/Corporate training",
+  "Health camp",
+  "Health insurance",
+  "Corporate firm",
+  "Others",
+];
+
+function matchesSelectedCategory(leadCategory, selectedCategory) {
+  if (!selectedCategory) return true;
+  const raw = String(leadCategory || "").trim().toLowerCase();
+  const sel = selectedCategory.toLowerCase();
+  if (raw === sel) return true;
+  if (sel === "health insurance" && raw === "health/insurance") return true;
+  if (sel === "health camp" && raw === "healthcare & pharma") return true;
+  if (sel === "student/corporate training" && raw === "students / education") return true;
+  if (sel === "others") {
+    return ![
+      "student/corporate training",
+      "students / education",
+      "health camp",
+      "healthcare & pharma",
+      "health insurance",
+      "health/insurance",
+      "corporate firm",
+    ].includes(raw);
+  }
+  return false;
+}
 
 export default function BdeLeads() {
   const data = useBdeData();
@@ -26,7 +68,7 @@ export default function BdeLeads() {
   }, [bde, rows]);
   const [q, setQ] = useState("");
   const [stage, setStage] = useState("all");
-  const [industry, setIndustry] = useState("all");
+  const [category, setCategory] = useState("");
   const [editId, setEditId] = useState(null);
   const [viewedOpenIds, setViewedOpenIds] = useState(() => new Set());
   const [viewTimes, setViewTimes] = useState(() => {
@@ -124,6 +166,8 @@ export default function BdeLeads() {
     return viewedOpenIds.has(r.leadId); // Viewed mode: shown only if eye is open
   };
 
+  const categoryOptions = BDE_CATEGORY_OPTIONS;
+
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows.filter(
@@ -131,12 +175,12 @@ export default function BdeLeads() {
         (stage === "all" ||
           r.stage === stage ||
           normalizeStage(r.stage) === stage) &&
-        (industry === "all" || r.lead.industry === industry) &&
+        matchesSelectedCategory(r.lead?.category || data.category, category) &&
         (!s ||
           (r.lead?.company || "").toLowerCase().includes(s) ||
           (r.lead?.contact || "").toLowerCase().includes(s)),
     );
-  }, [rows, q, stage, industry]);
+  }, [rows, q, stage, category, data.category]);
 
   return (
     <Panel>
@@ -150,25 +194,44 @@ export default function BdeLeads() {
           onChange={setQ}
           placeholder="Search company or contact…"
         />
-        <FilterSelect
+        <SearchableStageSelect
           value={stage}
           onChange={setStage}
-          all="All stages"
-          options={BDE_STAGES}
-          label="Stage"
+          allOption="All stages"
+          allValue="all"
+          compact
         />
-        <FilterSelect
-          value={industry}
-          onChange={setIndustry}
-          all="All industries"
-          options={INDUSTRIES}
-          label="Industry"
-        />
+        <div className="flex items-center gap-1">
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger className="h-8 w-48 text-xs" aria-label="Category filter">
+              <SelectValue placeholder="All categories" />
+            </SelectTrigger>
+            <SelectContent>
+              {categoryOptions.map((c) => (
+                <SelectItem key={c} value={c} className="text-xs">
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {category && (
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              aria-label="Clear category filter"
+              title="Reset to all categories"
+              onClick={() => setCategory("")}
+            >
+              <X className="size-3.5 text-muted-foreground" />
+            </Button>
+          )}
+        </div>
       </Toolbar>
       <DataTable
         rows={list}
         rowKey={(r) => r.leadId}
-        resetKey={`${q}|${stage}|${industry}`}
+        resetKey={`${q}|${stage}|${category}`}
         empty={
           <EmptyState
             title="No leads match"
@@ -181,12 +244,7 @@ export default function BdeLeads() {
             header: "Company",
             className: "max-w-48 truncate font-semibold",
             render: (r) => (
-              <div>
-                <div className="font-semibold">{r.lead.company}</div>
-                <span className="inline-block rounded-xs bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground font-normal">
-                  {r.lead.category || data.category}
-                </span>
-              </div>
+              <div className="font-semibold">{r.lead?.company || "—"}</div>
             ),
           },
           {
@@ -196,9 +254,14 @@ export default function BdeLeads() {
             render: (r) => r.lead.contact,
           },
           {
-            key: "i",
-            header: "Industry",
-            render: (r) => r.lead.industry ?? "—",
+            key: "cat",
+            header: "Category",
+            className: "whitespace-nowrap",
+            render: (r) => (
+              <span className="inline-block rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
+                {r.lead?.category || data.category || "—"}
+              </span>
+            ),
           },
           {
             key: "ph",
