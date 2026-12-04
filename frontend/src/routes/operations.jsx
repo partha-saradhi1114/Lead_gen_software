@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   CalendarClock,
   PhoneCall,
@@ -72,25 +73,34 @@ export default function OperationsPage() {
     <div className="space-y-4">
       {/* Top Operations KPI summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/lead-allocation"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <CalendarClock className="size-4 text-primary" /> Active Pipeline
           </div>
           <div className="mt-2 text-2xl font-bold text-foreground">
             {followUpLeads.length}
           </div>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/reports"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <PhoneCall className="size-4 text-emerald-500" /> Connected Leads
           </div>
           <div className="mt-2 text-2xl font-bold text-emerald-600">
             {connectedCount}
           </div>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/reports"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <CheckCircle2 className="size-4 text-blue-500" /> Interested
             Prospects
@@ -98,16 +108,19 @@ export default function OperationsPage() {
           <div className="mt-2 text-2xl font-bold text-blue-600">
             {interestedCount}
           </div>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/notifications"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <Clock className="size-4 text-amber-500" /> Scheduled Follow-ups
           </div>
           <div className="mt-2 text-2xl font-bold text-amber-600">
             {followUpCount}
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* Main Operations Follow-up Board */}
