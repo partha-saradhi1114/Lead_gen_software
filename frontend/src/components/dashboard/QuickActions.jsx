@@ -429,7 +429,8 @@ export function AddMemberDialog({
   const roleOptions = canCreateSupportAdmin
     ? ["Research Analyst", "BDE", "Support Admin"]
     : ["Research Analyst", "BDE"];
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState(defaultRole);
@@ -442,7 +443,8 @@ export function AddMemberDialog({
 
   useEffect(() => {
     if (open) {
-      setName("");
+      setFirstName("");
+      setLastName("");
       setEmail("");
       setPhone("");
       setRole(defaultRole);
@@ -455,19 +457,40 @@ export function AddMemberDialog({
     }
   }, [open, defaultRole]);
 
-  const handleSubmit = () => {
-    // 1. Full Name: Mandatory and must start with a capital letter
-    if (!name.trim()) {
-      setFieldErrors((prev) => ({ ...prev, name: "Full name is mandatory" }));
-      return void toast.error("Full name is mandatory");
-    }
-    if (!/^[A-Z]/.test(name.trim())) {
+  const handleNameChange = (setter, field, label) => (e) => {
+    const raw = e.target.value.replace(/^\s+/, "");
+    const val = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
+    setter(val);
+    if (val.trim() && !/^[A-Z]/.test(val.trim())) {
       setFieldErrors((prev) => ({
         ...prev,
-        name: "Full name must start with a capital letter",
+        [field]: `${label} must start with a capital letter`,
       }));
-      return void toast.error("Full name must start with a capital letter");
+    } else {
+      setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
     }
+  };
+
+  const handleSubmit = () => {
+    // 1. First Name & Last Name: Mandatory and both must start with a capital letter (all roles)
+    const nameFields = [
+      ["firstName", "First Name", firstName],
+      ["lastName", "Last Name", lastName],
+    ];
+    for (const [field, label, value] of nameFields) {
+      if (!value.trim()) {
+        setFieldErrors((prev) => ({ ...prev, [field]: `${label} is mandatory` }));
+        return void toast.error(`${label} is mandatory`);
+      }
+      if (!/^[A-Z]/.test(value.trim())) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          [field]: `${label} must start with a capital letter`,
+        }));
+        return void toast.error(`${label} must start with a capital letter`);
+      }
+    }
+    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
 
     // 2. Email / Gmail: Must be in proper @gmail.com format & unique
     const emailResult = validateMemberEmail(email, state.team);
@@ -504,7 +527,9 @@ export function AddMemberDialog({
     dispatch({
       type: "addMember",
       member: {
-        name: name.trim(),
+        name: fullName,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         email: emailResult.email,
         phone: phoneResult.formatted,
         role,
@@ -516,7 +541,7 @@ export function AddMemberDialog({
 
     onOpenChange(false);
     onMemberAdded?.(role);
-    toast.success(`${name.trim()} added as ${role}`, {
+    toast.success(`${fullName} added as ${role}`, {
       description:
         role === "BDE"
           ? `Category: ${resolvedCategory} · Mobile: ${phoneResult.formatted}`
@@ -572,32 +597,37 @@ export function AddMemberDialog({
         )}
       </Field>
 
-      <Field label="Full name" htmlFor="m-name">
-        <Input
-          id="m-name"
-          value={name}
-          onChange={(e) => {
-            const raw = e.target.value.replace(/^\s+/, "");
-            const val = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
-            setName(val);
-            if (val.trim() && !/^[A-Z]/.test(val.trim())) {
-              setFieldErrors((prev) => ({
-                ...prev,
-                name: "Full name must start with a capital letter",
-              }));
-            } else {
-              setFieldErrors((prev) => ({ ...prev, name: undefined }));
-            }
-          }}
-          placeholder="e.g. Sandeep Rao"
-          className={fieldErrors.name ? "border-destructive" : undefined}
-        />
-        {fieldErrors.name && (
-          <p className="mt-1 text-[11px] font-medium text-destructive">
-            {fieldErrors.name}
-          </p>
-        )}
-      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="First Name" htmlFor="m-first-name">
+          <Input
+            id="m-first-name"
+            value={firstName}
+            onChange={handleNameChange(setFirstName, "firstName", "First Name")}
+            placeholder="e.g. Sandeep"
+            className={fieldErrors.firstName ? "border-destructive" : undefined}
+          />
+          {fieldErrors.firstName && (
+            <p className="mt-1 text-[11px] font-medium text-destructive">
+              {fieldErrors.firstName}
+            </p>
+          )}
+        </Field>
+
+        <Field label="Last Name" htmlFor="m-last-name">
+          <Input
+            id="m-last-name"
+            value={lastName}
+            onChange={handleNameChange(setLastName, "lastName", "Last Name")}
+            placeholder="e.g. Rao"
+            className={fieldErrors.lastName ? "border-destructive" : undefined}
+          />
+          {fieldErrors.lastName && (
+            <p className="mt-1 text-[11px] font-medium text-destructive">
+              {fieldErrors.lastName}
+            </p>
+          )}
+        </Field>
+      </div>
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Email / Gmail" htmlFor="m-email">
