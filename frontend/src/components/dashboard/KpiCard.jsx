@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -19,11 +20,11 @@ export function KpiCard({
   hintTone = "muted",
   delta,
   subtext,
+  to,
 }) {
   const displayHint = hint || delta || subtext;
-
-  return (
-    <div className="panel min-w-0 px-3.5 py-3">
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-2">
         <div className="num pt-1 text-[22px] font-bold leading-none tracking-tight">
           {value}
@@ -56,6 +57,19 @@ export function KpiCard({
           </div>
         )}
       </div>
-    </div>
+    </>
   );
+
+  if (to) {
+    return (
+      <Link
+        to={to}
+        className="panel block min-w-0 px-3.5 py-3 transition-all hover:border-primary/40 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+      >
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className="panel min-w-0 px-3.5 py-3">{content}</div>;
 }
