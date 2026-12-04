@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { BDE_STAGE_GROUPS, normalizeStage } from "@/lib/leadgen/bde";
-import { StageBadge } from "./StageBadge";
 import { cn } from "@/lib/utils";
 
 export function SearchableStageSelect({
@@ -94,7 +93,7 @@ export function SearchableStageSelect({
           {isAllSelected ? (
             <span className="font-medium text-foreground">{allOption}</span>
           ) : normalizedVal ? (
-            <StageBadge stage={normalizedVal} />
+            <span className="font-medium text-foreground">{normalizedVal}</span>
           ) : (
             <span className="text-muted-foreground">{placeholder}</span>
           )}
@@ -168,9 +167,7 @@ export function SearchableStageSelect({
                         role="option"
                         aria-selected={isSelected}
                       >
-                        <div className="flex items-center gap-2">
-                          <StageBadge stage={stage} />
-                        </div>
+                        <span className="text-foreground">{stage}</span>
                         {isSelected && <Check className="size-3.5 text-primary shrink-0 ml-2" />}
                       </button>
                     );
