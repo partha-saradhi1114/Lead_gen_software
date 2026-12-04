@@ -1018,8 +1018,13 @@ function ManualLeadForm({
 
   const validate = () => {
     const errs = {};
-    if (!isCompanyCountryDisabled && !formData.company.trim()) {
-      errs.company = "Company Name is mandatory";
+    if (!isCompanyCountryDisabled) {
+      const trimmedCompany = formData.company.trim();
+      if (!trimmedCompany) {
+        errs.company = "Company Name is mandatory";
+      } else if (!/^[A-Z]/.test(trimmedCompany)) {
+        errs.company = "Company Name must start with a capital letter";
+      }
     }
     if (!isCompanyCountryDisabled) {
       const trimmedCountry = formData.country.trim();
@@ -1097,7 +1102,11 @@ function ManualLeadForm({
         notes: formData.description.trim() || undefined,
       };
 
-      const batchFileName = autoFilledFile?.name || formData.company.trim();
+      const batchFileName =
+        autoFilledFile?.name ||
+        formData.company.trim() ||
+        leadRecord.contact ||
+        resolvedCategory;
 
       dispatch({
         type: "submitBatch",
@@ -1115,9 +1124,9 @@ function ManualLeadForm({
         rows: [leadRecord],
       });
 
-      setSuccess({ ...leadRecord, batchId });
+      setSuccess({ ...leadRecord, batchId, fileName: batchFileName });
       toast.success(
-        `Lead for "${leadRecord.company}" submitted for admin review`,
+        `Lead for "${leadRecord.company || leadRecord.contact}" submitted for admin review`,
       );
       onSubmitSuccess?.(leadRecord);
     } catch (err) {
@@ -1280,9 +1289,7 @@ function ManualLeadForm({
                     : "e.g. Apollo Hospitals Ltd"
                 }
                 value={formData.company}
-                onChange={(e) =>
-                  setFormData({ ...formData, company: e.target.value })
-                }
+                onChange={handleCapitalizedChange("company", "Company Name")}
                 disabled={isCompanyCountryDisabled}
                 required={!isCompanyCountryDisabled}
                 className={cn(

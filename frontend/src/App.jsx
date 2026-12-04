@@ -31,6 +31,7 @@ import MyUploads from "./routes/ra.uploads";
 import ApprovalStatus from "./routes/ra.status";
 import RejectedLeads from "./routes/ra.rejected";
 import RaReportsPage from "./routes/ra.reports";
+import RaNotifications from "./routes/ra.notifications";
 
 // Business Development Executive (BDE) routes
 import BdeDashboard from "./routes/bde.index";
@@ -239,6 +240,7 @@ export function AppRoutes() {
         <Route path="/ra/status" element={<RoleRoute allowedRoles={["ra", "admin"]}><ApprovalStatus /></RoleRoute>} />
         <Route path="/ra/rejected" element={<RoleRoute allowedRoles={["ra", "admin"]}><RejectedLeads /></RoleRoute>} />
         <Route path="/ra/reports" element={<RoleRoute allowedRoles={["ra", "admin"]}><RaReportsPage /></RoleRoute>} />
+        <Route path="/ra/notifications" element={<RoleRoute allowedRoles={["ra", "admin"]}><RaNotifications /></RoleRoute>} />
 
         {/* Business Development Executive (BDE) */}
         <Route path="/bde" element={<RoleRoute allowedRoles={["bde", "admin"]}><BdeDashboard /></RoleRoute>} />

@@ -255,6 +255,8 @@ export function AppHeader() {
           onClick={() => {
             if (role === "admin") {
               navigate("/notifications");
+            } else if (role === "ra") {
+              navigate("/ra/notifications");
             } else {
               navigate("/bde/notifications");
             }
