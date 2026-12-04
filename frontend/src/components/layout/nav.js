@@ -118,6 +118,12 @@ export const RA_NAV_ITEMS = [
     icon: BarChart3,
     subtitle: "My performance report",
   },
+  {
+    title: "Notifications",
+    url: "/ra/notifications",
+    icon: Bell,
+    subtitle: "Batch reviews, approvals, and admin alerts",
+  },
 ];
 
 /** BDE navigation (role-specific menu, same sidebar design). */

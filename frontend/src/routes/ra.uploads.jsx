@@ -50,7 +50,7 @@ export default function MyUploads() {
       return b.fileName;
     }
     const firstLead = leads.find((l) => l.batchId === b.id);
-    return firstLead?.company || b.fileName || "—";
+    return firstLead?.company || firstLead?.contact || b.category || b.fileName || "—";
   };
 
 
