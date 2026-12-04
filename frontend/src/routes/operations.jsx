@@ -36,15 +36,22 @@ export default function OperationsPage() {
 
   // Filter leads that have follow-ups or are assigned to BDEs
   const followUpLeads = useMemo(() => {
-    return (state.leads || []).filter((l) => {
-      const isAssigned = Boolean(l.assignedName || l.assignedTo);
-      const matchesBde = bdeFilter === "all" || l.assignedName === bdeFilter;
-      const matchesSearch =
-        !searchTerm ||
-        (l.company || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (l.contact || "").toLowerCase().includes(searchTerm.toLowerCase());
-      return isAssigned && matchesBde && matchesSearch;
-    });
+    return (state.leads || [])
+      .filter((l) => {
+        const isAssigned = Boolean(l.assignedName || l.assignedTo);
+        const matchesBde = bdeFilter === "all" || l.assignedName === bdeFilter;
+        const matchesSearch =
+          !searchTerm ||
+          (l.company || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (l.contact || "").toLowerCase().includes(searchTerm.toLowerCase());
+        return isAssigned && matchesBde && matchesSearch;
+      })
+      .sort((a, b) => {
+        const ta = a.assignedAt || a.assignedOn || "";
+        const tb = b.assignedAt || b.assignedOn || "";
+        if (ta !== tb) return ta > tb ? -1 : 1;
+        return 0;
+      });
   }, [state.leads, bdeFilter, searchTerm]);
 
   // Operational metrics

@@ -222,14 +222,18 @@ leadsRouter.post("/allocate", async (req, res) => {
 // POST /api/leads/assign - Assign approved leads to a BDE
 leadsRouter.post("/assign", async (req, res) => {
   try {
-    const { leadIds, bde } = req.body;
+    const { leadIds, bde, assignedBy } = req.body;
     if (!Array.isArray(leadIds) || leadIds.length === 0) {
       return res.status(400).json({ error: "leadIds array is required" });
     }
     if (!bde) {
       return res.status(400).json({ error: "bde name is required" });
     }
-    const result = await leadService.assignLeads(leadIds, bde);
+    const callerRole = getJwtRole(req);
+    const resolvedAssignedBy =
+      assignedBy ||
+      (callerRole === "support_admin" ? "Support Admin" : "Master Admin");
+    const result = await leadService.assignLeads(leadIds, bde, resolvedAssignedBy);
     res.json({ message: "Leads assigned successfully", ...result });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to assign leads" });

@@ -1,4 +1,4 @@
-import { makeLead, TODAY, currentDate } from "./data";
+import { makeLead, TODAY, currentDate, recordAllocatedBdeLeads } from "./data";
 import { bdeReducer } from "./bde";
 
 export function leadGenReducer(state, action) {
@@ -209,8 +209,12 @@ export function leadGenReducer(state, action) {
         ),
       );
       const todayIso = new Date().toISOString().slice(0, 10);
+      const nowIso = new Date().toISOString();
+      const assignedBy = action.assignedBy || "Master Admin";
+      const bdeLower = (action.bde || "").toLowerCase();
       const existingAssignments = state.assignments || [];
       const newAssignments = [...existingAssignments];
+      const allocNotifs = [];
 
       for (const rawId of action.leadIds) {
         const id =
@@ -220,7 +224,7 @@ export function leadGenReducer(state, action) {
         const existingIdx = newAssignments.findIndex(
           (a) =>
             (a.leadId === id || a.leadId === String(id)) &&
-            a.bde?.toLowerCase() === action.bde?.toLowerCase(),
+            a.bde?.toLowerCase() === bdeLower,
         );
         if (existingIdx >= 0) {
           newAssignments[existingIdx] = {
@@ -239,12 +243,69 @@ export function leadGenReducer(state, action) {
             activity: [
               {
                 on: todayIso,
-                text: `Lead assigned by Master Admin to ${action.bde}`,
+                text: `Lead assigned by ${assignedBy} to ${action.bde}`,
               },
             ],
           });
         }
+
+        const matchedLead = (state.leads || []).find(
+          (l) => l.id === id || String(l.id) === String(id),
+        );
+        const companyName = matchedLead?.company || `Lead #${id}`;
+        const contactInfo = matchedLead?.contact ? ` (${matchedLead.contact})` : "";
+        allocNotifs.push({
+          id: `alloc_${id}_${bdeLower}`,
+          type: "lead_allocated",
+          role: "bde",
+          targetUser: action.bde,
+          leadId: id,
+          company: companyName,
+          assignedBy,
+          title: `New lead assigned by ${assignedBy}: ${companyName}`,
+          message: `${assignedBy} allocated ${companyName}${contactInfo} to you. Open My Leads to unlock and follow up.`,
+          time: "Just now",
+          tone: "blue",
+          createdAt: new Date().toISOString(),
+        });
       }
+
+      try {
+        if (typeof window !== "undefined" && window.localStorage && allocNotifs.length > 0) {
+          const allocIds = new Set(allocNotifs.map((n) => String(n.id)));
+          const storedNotifs = JSON.parse(
+            localStorage.getItem("leadgen_custom_notifications") || "[]",
+          );
+          const filteredStored = Array.isArray(storedNotifs)
+            ? storedNotifs.filter((n) => !allocIds.has(String(n.id)))
+            : [];
+          localStorage.setItem(
+            "leadgen_custom_notifications",
+            JSON.stringify([...allocNotifs, ...filteredStored]),
+          );
+
+          const storedRead = JSON.parse(
+            localStorage.getItem("leadgen_read_notification_ids") || "[]",
+          );
+          if (Array.isArray(storedRead)) {
+            const nextRead = storedRead.filter((rid) => !allocIds.has(String(rid)));
+            if (nextRead.length !== storedRead.length) {
+              localStorage.setItem(
+                "leadgen_read_notification_ids",
+                JSON.stringify(nextRead),
+              );
+            }
+          }
+
+          recordAllocatedBdeLeads(action.bde, action.leadIds);
+          window.dispatchEvent(new Event("leadgen_notifications_read_change"));
+        }
+      } catch (_e) {}
+
+      const allocIdSet = new Set(allocNotifs.map((n) => String(n.id)));
+      const existingNotifs = (state.notifications || []).filter(
+        (n) => !allocIdSet.has(String(n.id)),
+      );
 
       return {
         ...state,
@@ -255,7 +316,7 @@ export function leadGenReducer(state, action) {
               : l.assignedName
                 ? [l.assignedName]
                 : [];
-            if (!bdeList.map((x) => x.toLowerCase()).includes(action.bde.toLowerCase())) {
+            if (!bdeList.map((x) => x.toLowerCase()).includes(bdeLower)) {
               bdeList.push(action.bde);
             }
             return {
@@ -269,6 +330,7 @@ export function leadGenReducer(state, action) {
           return l;
         }),
         assignments: newAssignments,
+        notifications: [...allocNotifs, ...existingNotifs],
       };
     }
     case "addMember": {

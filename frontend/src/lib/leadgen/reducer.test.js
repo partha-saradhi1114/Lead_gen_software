@@ -102,11 +102,16 @@ describe("LeadGen admin rules", () => {
       type: "allocateLeads",
       leadIds: [1, 2],
       bde: "Ravi Kumar",
+      assignedBy: "Support Admin",
     });
     expect(next.leads.find((l) => l.id === 1)?.assignedName).toBe("Ravi Kumar");
     expect(
       next.assignments?.some((a) => a.leadId === 1 && a.bde === "Ravi Kumar"),
     ).toBe(true);
+    expect(next.notifications?.length).toBeGreaterThanOrEqual(2);
+    expect(next.notifications[0]?.targetUser).toBe("Ravi Kumar");
+    expect(next.notifications[0]?.type).toBe("lead_allocated");
+    expect(next.notifications[0]?.title).toContain("Support Admin");
   });
 });
 

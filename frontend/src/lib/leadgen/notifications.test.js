@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { getNotificationsForUser, CURRENT_RA } from "./data";
+import { describe, expect, it, beforeEach } from "vitest";
+import {
+  getNotificationsForUser,
+  getUnseenAllocatedLeadCount,
+  markBdeLeadsSeen,
+  recordAllocatedBdeLeads,
+  CURRENT_RA,
+} from "./data";
 import { CURRENT_BDE } from "./bde";
 
 describe("Role-based notifications scoping", () => {
@@ -51,16 +57,29 @@ describe("Role-based notifications scoping", () => {
     expect(anithaNotifs.some((n) => n.title.includes("84% credits used"))).toBe(false);
   });
 
-  it("decreases unread notifications count when opening an admin notification", () => {
-    const { markNotificationsAsRead, getStoredReadNotificationIds } = require("./data");
-    const adminNotifs = getNotificationsForUser("admin", "Sriram");
-    const latestNotif = adminNotifs[0]; // The latest notification (e.g. 48 leads uploaded by Priya M)
+  it("delivers lead allocation notifications and unseen My Leads count for allocated BDEs", () => {
+    localStorage.clear();
+    const extra = [
+      {
+        id: "alloc_501_giri",
+        type: "lead_allocated",
+        role: "bde",
+        targetUser: "giri",
+        leadId: 501,
+        company: "Wipro",
+        title: "New lead assigned by Master Admin: Wipro",
+        time: "Just now",
+        tone: "blue",
+      },
+    ];
+    recordAllocatedBdeLeads("giri", [501]);
 
-    // Mark latest notification as read (simulating opening it)
-    const readSet = markNotificationsAsRead([latestNotif.id]);
-    expect(readSet.has(String(latestNotif.id))).toBe(true);
+    const giriNotifs = getNotificationsForUser("bde", "giri", extra);
+    expect(giriNotifs).toHaveLength(1);
+    expect(giriNotifs[0].title).toContain("Wipro");
+    expect(getUnseenAllocatedLeadCount("giri", giriNotifs, new Set())).toBe(1);
 
-    const remainingUnread = adminNotifs.filter((n) => !readSet.has(String(n.id))).length;
-    expect(remainingUnread).toBe(adminNotifs.length - 1);
+    markBdeLeadsSeen("giri", [501]);
+    expect(getUnseenAllocatedLeadCount("giri", giriNotifs, new Set(["alloc_501_giri"]))).toBe(0);
   });
 });

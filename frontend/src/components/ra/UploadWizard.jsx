@@ -906,6 +906,10 @@ function ManualLeadForm({
         first.lastName || (contactParts.length > 1 ? contactParts.slice(1).join(" ") : ""),
       ).trim();
 
+      const normalizedAutoPhone = first.phone
+        ? phoneDigits(first.phone)
+        : "";
+
       setFormData((prev) => ({
         ...prev,
         company: isCompanyCountryDisabledCategory(cat)
@@ -915,11 +919,14 @@ function ManualLeadForm({
         firstName: capitalizeStart(parsedFirst) || prev.firstName,
         lastName: capitalizeStart(parsedLast) || prev.lastName,
         email: String(first.email || "").trim() || prev.email,
-        phone: String(first.phone || "").trim() || prev.phone,
+        phone:
+          normalizedAutoPhone && /^[6-9]\d{9}$/.test(normalizedAutoPhone)
+            ? normalizedAutoPhone
+            : String(first.phone || "").trim() || prev.phone,
         website: String(first.website || "").trim() || prev.website,
         country: isCompanyCountryDisabledCategory(cat)
           ? ""
-          : String(first.country || "").trim() || prev.country || "India",
+          : capitalizeStart(first.country) || prev.country || "India",
         stateCity: isCompanyCountryDisabledCategory(cat)
           ? ""
           : String(first.stateCity || "").trim() || prev.stateCity,
@@ -996,7 +1003,7 @@ function ManualLeadForm({
       email: "",
       phone: "",
       website: "",
-      country: "India",
+      country: "",
       stateCity: "",
       companyAddress: "",
       linkedin: "",
@@ -1014,28 +1021,23 @@ function ManualLeadForm({
     if (!isCompanyCountryDisabled && !formData.company.trim()) {
       errs.company = "Company Name is mandatory";
     }
+    if (!isCompanyCountryDisabled) {
+      const trimmedCountry = formData.country.trim();
+      if (!trimmedCountry) {
+        errs.country = "Country is mandatory";
+      } else if (!/^[A-Z]/.test(trimmedCountry)) {
+        errs.country = "Country must start with a capital letter";
+      }
+    }
     if (!formData.category.trim()) errs.category = "Category is mandatory";
     if (formData.category === "Others" && !customCategory.trim()) {
       errs.customCategory = "Please enter a custom category name";
     }
-    if (!formData.firstName.trim()) {
-      errs.firstName = "First Name is mandatory";
-    }
-    if (!formData.lastName.trim()) {
-      errs.lastName = "Last Name is mandatory";
-    }
-    if (!isCompanyCountryDisabled && !formData.country.trim()) {
-      errs.country = "Country is mandatory";
-    }
-    if (!formData.phone.trim()) {
-      errs.phone = "Phone Number is mandatory";
-    } else {
-      const phoneCheck = validateLeadPhone(formData.phone, leads, {
-        allowCountryCode: false,
-      });
-      if (!phoneCheck.valid) {
-        errs.phone = phoneCheck.error;
-      }
+    const phoneCheck = validateLeadPhone(formData.phone, leads, {
+      allowCountryCode: false,
+    });
+    if (!phoneCheck.valid) {
+      errs.phone = phoneCheck.error;
     }
 
     if (!formData.email.trim()) {
@@ -1043,6 +1045,8 @@ function ManualLeadForm({
     } else if (!isValidEmail(formData.email)) {
       errs.email =
         "Enter a valid business email format (e.g. name@company.com)";
+    } else if (emailDuplicate) {
+      errs.email = `Duplicate email: already exists in Lead #${emailDuplicate.id} (${emailDuplicate.company})`;
     }
     return errs;
   };
@@ -1052,83 +1056,76 @@ function ManualLeadForm({
     const errs = validate();
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
-      toast.error("Please fill all mandatory fields properly");
+      toast.error("Please enter valid details");
       return;
     }
     setErrors({});
     setSubmitting(true);
-    await new Promise((r) => setTimeout(r, 600));
+    try {
+      await new Promise((r) => setTimeout(r, 400));
 
-    let seq = 1;
-    while (
-      state.batches.some((b) => b.id === batchIdFor(currentRa, currentDate(), seq))
-    ) {
-      seq++;
-    }
-    const batchId = batchIdFor(currentRa, currentDate(), seq);
+      let seq = 1;
+      while (
+        state.batches.some((b) => b.id === batchIdFor(currentRa, currentDate(), seq))
+      ) {
+        seq++;
+      }
+      const batchId = batchIdFor(currentRa, currentDate(), seq);
 
-    const resolvedCategory =
-      formData.category === "Others"
-        ? customCategory.trim()
-        : formData.category.trim();
+      const resolvedCategory =
+        formData.category === "Others"
+          ? customCategory.trim()
+          : formData.category.trim();
 
-    const leadRecord = {
-      company: isCompanyCountryDisabled ? null : formData.company.trim(),
-      category: resolvedCategory,
-      contact: `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim(),
-      firstName: formData.firstName.trim(),
-      lastName: formData.lastName.trim(),
-      email: formData.email.trim() || "",
-      phone: formData.phone.trim(),
-      countryCode: "+91",
-      website: formData.website.trim() || undefined,
-      country: isCompanyCountryDisabled ? null : formData.country.trim(),
-      stateCity: isCompanyCountryDisabled
-        ? undefined
-        : formData.stateCity.trim() || undefined,
-      companyAddress: isCompanyCountryDisabled
-        ? undefined
-        : formData.companyAddress.trim() || undefined,
-      linkedin: formData.linkedin.trim() || undefined,
-      description: formData.description.trim() || undefined,
-      location:
-        (!isCompanyCountryDisabled &&
-          (formData.stateCity.trim() || formData.country.trim())) ||
-        "India",
-      source: "Manual Entry",
-      notes: formData.description.trim() || undefined,
-    };
-
-    const batchFileName =
-      autoFilledFile?.name ||
-      formData.company.trim() ||
-      `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim() ||
-      "Manual Lead Entry";
-
-    dispatch({
-      type: "submitBatch",
-      batch: {
-        id: batchId,
-        fileName: batchFileName,
+      const leadRecord = {
+        company: formData.company.trim(),
         category: resolvedCategory,
-        uploadedOn: currentDate(),
-        researcher: currentRa,
-        totalRecords: 1,
-        validRecords: 1,
-        invalidRecords: 0,
-        duplicates: 0,
-      },
-      rows: [leadRecord],
-    });
+        contact: `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim(),
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        email: formData.email.trim() || "",
+        phone: formData.phone.trim(),
+        countryCode: "+91",
+        website: formData.website.trim() || undefined,
+        country: formData.country.trim(),
+        stateCity: formData.stateCity.trim() || undefined,
+        companyAddress: formData.companyAddress.trim() || undefined,
+        linkedin: formData.linkedin.trim() || undefined,
+        description: formData.description.trim() || undefined,
+        location: formData.stateCity.trim() || formData.country.trim() || "India",
+        source: "Manual Entry",
+        notes: formData.description.trim() || undefined,
+      };
 
-    setSubmitting(false);
-    setSuccess({ ...leadRecord, batchId, fileName: batchFileName });
-    toast.success(
-      leadRecord.company
-        ? `Lead for "${leadRecord.company}" submitted for admin review`
-        : "Lead submitted for admin review",
-    );
-    onSubmitSuccess?.(leadRecord);
+      const batchFileName = autoFilledFile?.name || formData.company.trim();
+
+      dispatch({
+        type: "submitBatch",
+        batch: {
+          id: batchId,
+          fileName: batchFileName,
+          category: resolvedCategory,
+          uploadedOn: currentDate(),
+          researcher: currentRa,
+          totalRecords: 1,
+          validRecords: 1,
+          invalidRecords: 0,
+          duplicates: 0,
+        },
+        rows: [leadRecord],
+      });
+
+      setSuccess({ ...leadRecord, batchId });
+      toast.success(
+        `Lead for "${leadRecord.company}" submitted for admin review`,
+      );
+      onSubmitSuccess?.(leadRecord);
+    } catch (err) {
+      console.error("[ManualLeadForm] Submit failed:", err);
+      toast.error(err?.message || "Failed to submit lead. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (success) {
@@ -1222,7 +1219,7 @@ function ManualLeadForm({
           </div>
         }
       />
-      <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-6 space-y-6">
         {/* Auto-fill feedback banner */}
         {autoFilledFile && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs animate-in fade-in-50">
@@ -1321,7 +1318,9 @@ function ManualLeadForm({
                           stateCity: "",
                           companyAddress: "",
                         }
-                      : {}),
+                      : {
+                          country: formData.country || "India",
+                        }),
                   });
                   if (val !== "Others") setCustomCategory("");
                   if (errors.category || errors.customCategory) {
@@ -1408,9 +1407,7 @@ function ManualLeadForm({
                   isCompanyCountryDisabled ? "Not applicable" : "e.g. India"
                 }
                 value={formData.country}
-                onChange={(e) =>
-                  setFormData({ ...formData, country: e.target.value })
-                }
+                onChange={handleCapitalizedChange("country", "Country")}
                 disabled={isCompanyCountryDisabled}
                 required={!isCompanyCountryDisabled}
                 className={cn(
@@ -1735,7 +1732,7 @@ function ManualLeadForm({
                   {errors.email}
                 </p>
               )}
-              {emailDuplicate && (
+              {emailDuplicate && !errors.email && (
                 <div className="flex items-center gap-1 text-[11px] font-medium text-amber-600">
                   <AlertTriangle className="size-3.5 shrink-0" />
                   Warning: Email exists in Lead #{emailDuplicate.id} (

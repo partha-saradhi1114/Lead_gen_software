@@ -475,7 +475,7 @@ export function LeadGenProvider({ children }) {
         api.allocateCredits(action.bde, action.amount).catch(() => {});
         break;
       case "allocateLeads":
-        api.assignLeads(action.leadIds, action.bde).catch(() => {});
+        api.assignLeads(action.leadIds, action.bde, action.assignedBy).catch(() => {});
         break;
       case "addMember":
         api.addTeamMember(action.member).catch(() => {});
