@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Trophy } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLeadGen } from "@/lib/leadgen/store";
@@ -8,6 +10,9 @@ import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
 
 export function TeamPerformanceCard() {
   const { state } = useLeadGen();
+  const { pathname } = useLocation();
+  const [activeTab, setActiveTab] = useState("bde");
+  const canRedirect = pathname === "/";
   const bdes = (state.bdes || []).map((b) => {
     const assignedLeads = (state.leads || []).filter(
       (l) => l.assignedName === b.name || l.assignedTo === b.name,
@@ -133,9 +138,15 @@ export function TeamPerformanceCard() {
     },
   ];
 
+  const targetRoute = activeTab === "ra" ? "/team?tab=ra" : "/team?tab=bde";
+
   return (
-    <Panel className="h-full">
-      <Tabs defaultValue="bde" className="flex h-full flex-col gap-0">
+    <Panel className="h-full" to={canRedirect ? targetRoute : undefined}>
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="flex h-full flex-col gap-0"
+      >
         <PanelHeader
           title={`Team Performance – ${state.dateRange === "Custom" ? "Custom Range" : state.dateRange}`}
           subtitle="Credits, connections and conversions by team member"
@@ -146,10 +157,18 @@ export function TeamPerformanceCard() {
           }
           actions={
             <TabsList className="h-8">
-              <TabsTrigger value="bde" className="px-3 text-xs">
+              <TabsTrigger
+                value="bde"
+                onClick={() => setActiveTab("bde")}
+                className="px-3 text-xs"
+              >
                 BDE
               </TabsTrigger>
-              <TabsTrigger value="ra" className="px-3 text-xs">
+              <TabsTrigger
+                value="ra"
+                onClick={() => setActiveTab("ra")}
+                className="px-3 text-xs"
+              >
                 Research Analyst
               </TabsTrigger>
             </TabsList>

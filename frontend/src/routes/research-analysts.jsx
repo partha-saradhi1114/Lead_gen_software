@@ -109,54 +109,38 @@ export default function ResearchAnalystsPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Link
+        <KpiCard
+          label="Active Research Analysts"
+          value={raMetrics.length}
+          icon={Users}
+          hint="Assigned across 5 sectors"
+          tone="blue"
           to="/team?tab=ra"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Active Research Analysts"
-            value={raMetrics.length}
-            icon={Users}
-            hint="Assigned across 5 sectors"
-            tone="blue"
-          />
-        </Link>
-        <Link
+        />
+        <KpiCard
+          label="Total Uploads Reviewed"
+          value={fmt(totalUploaded)}
+          icon={CheckCircle2}
+          hint={`${fmt(totalApproved)} approved`}
+          tone="green"
           to="/leads-review?tab=approved"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Total Uploads Reviewed"
-            value={fmt(totalUploaded)}
-            icon={CheckCircle2}
-            hint={`${fmt(totalApproved)} approved`}
-            tone="green"
-          />
-        </Link>
-        <Link
+        />
+        <KpiCard
+          label="Overall Quality Rate"
+          value={`${overallApprovalRate.toFixed(1)}%`}
+          icon={Sparkles}
+          hint="+2.1% quality gain"
+          tone="purple"
           to="/reports"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Overall Quality Rate"
-            value={`${overallApprovalRate.toFixed(1)}%`}
-            icon={Sparkles}
-            hint="+2.1% quality gain"
-            tone="purple"
-          />
-        </Link>
-        <Link
+        />
+        <KpiCard
+          label="Flagged Duplicates / Defects"
+          value={fmt(totalRejected)}
+          icon={XCircle}
+          hint="Filtered before BDEs"
+          tone="red"
           to="/leads-review?tab=rejected"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Flagged Duplicates / Defects"
-            value={fmt(totalRejected)}
-            icon={XCircle}
-            hint="Filtered before BDEs"
-            tone="red"
-          />
-        </Link>
+        />
       </div>
 
       {/* Researcher Performance Table */}

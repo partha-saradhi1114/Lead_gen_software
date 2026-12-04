@@ -351,13 +351,14 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Manual Lead Entry/i }));
 
-      const categoryTrigger = screen.getByRole("combobox", { name: /Category/i });
-      fireEvent.click(categoryTrigger);
+      fireEvent.click(screen.getByRole("combobox", { name: /Category/i }));
       fireEvent.click(screen.getByRole("option", { name: "Corporate firm" }));
 
       const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
       fireEvent.click(submitBtn);
       expect(screen.getByText("Company Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("First Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Last Name is mandatory")).toBeInTheDocument();
       expect(screen.getByText("Phone Number is mandatory")).toBeInTheDocument();
       expect(screen.getByText("Business Email is mandatory")).toBeInTheDocument();
 
@@ -381,7 +382,9 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(
         await screen.findByText(/Lead Successfully Submitted!/i),
       ).toBeInTheDocument();
-      expect(screen.getByText("Wipro Technologies")).toBeInTheDocument();
+      expect(
+        screen.getAllByText("Wipro Technologies").length,
+      ).toBeGreaterThanOrEqual(1);
     });
 
     it("renders RA Uploads history (/ra/uploads)", () => {

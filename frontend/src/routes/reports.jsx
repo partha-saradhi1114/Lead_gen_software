@@ -237,54 +237,38 @@ export default function ReportsPage() {
 
         return (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Link
+            <KpiCard
+              label="Total Ingested Leads"
+              value={fmt(total)}
+              icon={Layers}
+              hint="+12.4% vs prev period"
+              tone="blue"
               to="/leads-review"
-              className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <KpiCard
-                label="Total Ingested Leads"
-                value={fmt(total)}
-                icon={Layers}
-                hint="+12.4% vs prev period"
-                tone="blue"
-              />
-            </Link>
-            <Link
+            />
+            <KpiCard
+              label="Approval Quality Rate"
+              value={`${approvalRate.toFixed(1)}%`}
+              icon={CheckCircle2}
+              hint={`${approved} approved leads`}
+              tone="green"
               to="/leads-review?tab=approved"
-              className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <KpiCard
-                label="Approval Quality Rate"
-                value={`${approvalRate.toFixed(1)}%`}
-                icon={CheckCircle2}
-                hint={`${approved} approved leads`}
-                tone="green"
-              />
-            </Link>
-            <Link
+            />
+            <KpiCard
+              label="Rejection / Defect Rate"
+              value={`${defectRate.toFixed(1)}%`}
+              icon={XCircle}
+              hint={`${rejected} defective records`}
+              tone="red"
               to="/leads-review?tab=rejected"
-              className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <KpiCard
-                label="Rejection / Defect Rate"
-                value={`${defectRate.toFixed(1)}%`}
-                icon={XCircle}
-                hint={`${rejected} defective records`}
-                tone="red"
-              />
-            </Link>
-            <Link
+            />
+            <KpiCard
+              label="Credit Utilization"
+              value={`${utilization.toFixed(0)}%`}
+              icon={Coins}
+              hint={`${creditsUsed} / ${creditsAllocated} used`}
+              tone="purple"
               to="/credits"
-              className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <KpiCard
-                label="Credit Utilization"
-                value={`${utilization.toFixed(0)}%`}
-                icon={Coins}
-                hint={`${creditsUsed} / ${creditsAllocated} used`}
-                tone="purple"
-              />
-            </Link>
+            />
           </div>
         );
       })()}

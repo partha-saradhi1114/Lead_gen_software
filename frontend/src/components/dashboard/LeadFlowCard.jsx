@@ -1,4 +1,5 @@
 import { GitBranch } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { useLeadGen } from "@/lib/leadgen/store";
 import {
@@ -11,6 +12,8 @@ import { DonutChart } from "./DonutChart";
 
 export function LeadFlowCard() {
   const { state, kpis } = useLeadGen();
+  const { pathname } = useLocation();
+  const canRedirect = pathname !== "/reports";
   const leads = state?.leads || [];
 
   const total = kpis?.total || leads.length || 0;
@@ -121,7 +124,7 @@ export function LeadFlowCard() {
       : STATUS_DISTRIBUTION;
 
   return (
-    <Panel className="h-full">
+    <Panel className="h-full" to={canRedirect ? "/reports" : undefined}>
       <PanelHeader
         title="Lead Flow & Status Conversion"
         subtitle="From upload to interested prospect"

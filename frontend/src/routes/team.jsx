@@ -37,16 +37,16 @@ function matchesMemberRequest(req, member) {
 export default function TeamPage() {
   const { state, dispatch } = useLeadGen();
   const [searchParams] = useSearchParams();
-  const tabParam = searchParams.get("tab");
+  const urlTab = searchParams.get("tab");
   const [open, setOpen] = useState(false);
   const [roleTab, setRoleTab] = useState(() =>
-    tabParam && ["bde", "ra", "support"].includes(tabParam) ? tabParam : "bde",
+    ["bde", "ra", "support_admin"].includes(urlTab) ? urlTab : "bde",
   );
   useEffect(() => {
-    if (tabParam && ["bde", "ra", "support"].includes(tabParam)) {
-      setRoleTab(tabParam);
+    if (["bde", "ra", "support_admin"].includes(urlTab)) {
+      setRoleTab(urlTab);
     }
-  }, [tabParam]);
+  }, [urlTab]);
   const [selectedMember, setSelectedMember] = useState(null);
   const [memberModalTab, setMemberModalTab] = useState("permissions");
   const masterAdmin = isMasterAdmin();
