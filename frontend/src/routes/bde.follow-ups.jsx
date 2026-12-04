@@ -79,6 +79,13 @@ export default function BdeFollowUps() {
   }, [rows, targetLeadId]);
 
   const [tab, setTab] = useState(() => {
+    const requestedTab = searchParams.get("tab");
+    if (
+      requestedTab &&
+      ["overdue", "today", "upcoming", "done"].includes(requestedTab)
+    ) {
+      return requestedTab;
+    }
     if (targetLeadId) {
       const match = rows.find(
         (r) => String(r.leadId) === String(targetLeadId),
