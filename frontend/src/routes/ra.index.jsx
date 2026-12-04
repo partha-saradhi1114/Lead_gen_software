@@ -36,6 +36,7 @@ export default function RaDashboard() {
           icon={Users}
           tone="blue"
           hint={`${batches.filter((b) => !b.draft).length} batches`}
+          to="/ra/uploads"
         />
         <KpiCard
           label="Pending Review"
@@ -43,6 +44,7 @@ export default function RaDashboard() {
           icon={Clock}
           tone="amber"
           hint="Awaiting Master Admin"
+          to="/ra/status?tab=pending"
         />
         <KpiCard
           label="Approved Leads"
@@ -51,6 +53,7 @@ export default function RaDashboard() {
           tone="green"
           hint={`${pct(kpis.approved, reviewed).toFixed(1)}% approval rate`}
           hintTone="up"
+          to="/ra/status?tab=approved"
         />
         <KpiCard
           label="Rejected Leads"
@@ -59,6 +62,7 @@ export default function RaDashboard() {
           tone="red"
           hint={`${pct(kpis.rejected, reviewed).toFixed(1)}% of rejected`}
           hintTone="down"
+          to="/ra/rejected"
         />
         <KpiCard
           label="Duplicate Records"
@@ -66,6 +70,7 @@ export default function RaDashboard() {
           icon={Copy}
           tone="violet"
           hint="Caught before submission"
+          to="/ra/uploads"
         />
       </div>
 
