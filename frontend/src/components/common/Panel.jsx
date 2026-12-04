@@ -1,9 +1,53 @@
+import { useInRouterContext, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
-export function Panel({ className, children }) {
+function InteractivePanel({ to, className, children, ...props }) {
+  const navigate = useNavigate();
+  return (
+    <section
+      role="link"
+      tabIndex={0}
+      onClick={(e) => {
+        if (
+          e.target.closest(
+            'button, a, [role="tab"], [role="dialog"], input, select, textarea',
+          )
+        ) {
+          return;
+        }
+        navigate(to);
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigate(to);
+        }
+      }}
+      className={cn(
+        "panel flex min-w-0 max-w-full flex-col cursor-pointer transition-all hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </section>
+  );
+}
+
+export function Panel({ className, children, to, ...props }) {
+  const inRouter = useInRouterContext();
+  if (to && inRouter) {
+    return (
+      <InteractivePanel to={to} className={className} {...props}>
+        {children}
+      </InteractivePanel>
+    );
+  }
   return (
     <section
       className={cn("panel flex min-w-0 max-w-full flex-col", className)}
+      {...props}
     >
       {children}
     </section>

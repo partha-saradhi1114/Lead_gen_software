@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Check,
   ChevronDown,
@@ -358,7 +359,16 @@ function UploadedViewCell({ lead }) {
 
 export function LeadReviewTable({ pageSize = 6, className }) {
   const { state, dispatch, kpis } = useLeadGen();
-  const [tab, setTab] = useState("pending");
+  const [searchParams] = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const [tab, setTab] = useState(() =>
+    urlTab && TABS.some((t) => t.key === urlTab) ? urlTab : "pending",
+  );
+  useEffect(() => {
+    if (urlTab && TABS.some((t) => t.key === urlTab)) {
+      setTab(urlTab);
+    }
+  }, [urlTab]);
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("all");
   const [category, setCategory] = useState("all");

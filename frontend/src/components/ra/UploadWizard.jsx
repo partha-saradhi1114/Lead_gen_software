@@ -1033,6 +1033,12 @@ function ManualLeadForm({
     if (formData.category === "Others" && !customCategory.trim()) {
       errs.customCategory = "Please enter a custom category name";
     }
+    if (!formData.firstName.trim()) {
+      errs.firstName = "First Name is mandatory";
+    }
+    if (!formData.lastName.trim()) {
+      errs.lastName = "Last Name is mandatory";
+    }
     const phoneCheck = validateLeadPhone(formData.phone, leads, {
       allowCountryCode: false,
     });
@@ -1078,7 +1084,7 @@ function ManualLeadForm({
           : formData.category.trim();
 
       const leadRecord = {
-        company: formData.company.trim(),
+        company: isCompanyCountryDisabled ? null : formData.company.trim(),
         category: resolvedCategory,
         contact: `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim(),
         firstName: formData.firstName.trim(),
@@ -1087,17 +1093,28 @@ function ManualLeadForm({
         phone: formData.phone.trim(),
         countryCode: "+91",
         website: formData.website.trim() || undefined,
-        country: formData.country.trim(),
-        stateCity: formData.stateCity.trim() || undefined,
-        companyAddress: formData.companyAddress.trim() || undefined,
+        country: isCompanyCountryDisabled ? null : formData.country.trim(),
+        stateCity: isCompanyCountryDisabled
+          ? undefined
+          : formData.stateCity.trim() || undefined,
+        companyAddress: isCompanyCountryDisabled
+          ? undefined
+          : formData.companyAddress.trim() || undefined,
         linkedin: formData.linkedin.trim() || undefined,
         description: formData.description.trim() || undefined,
-        location: formData.stateCity.trim() || formData.country.trim() || "India",
+        location:
+          (!isCompanyCountryDisabled &&
+            (formData.stateCity.trim() || formData.country.trim())) ||
+          "India",
         source: "Manual Entry",
         notes: formData.description.trim() || undefined,
       };
 
-      const batchFileName = autoFilledFile?.name || formData.company.trim();
+      const batchFileName =
+        autoFilledFile?.name ||
+        formData.company.trim() ||
+        `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim() ||
+        "Manual Lead Entry";
 
       dispatch({
         type: "submitBatch",
@@ -1115,9 +1132,11 @@ function ManualLeadForm({
         rows: [leadRecord],
       });
 
-      setSuccess({ ...leadRecord, batchId });
+      setSuccess({ ...leadRecord, batchId, fileName: batchFileName });
       toast.success(
-        `Lead for "${leadRecord.company}" submitted for admin review`,
+        leadRecord.company
+          ? `Lead for "${leadRecord.company}" submitted for admin review`
+          : "Lead submitted for admin review",
       );
       onSubmitSuccess?.(leadRecord);
     } catch (err) {

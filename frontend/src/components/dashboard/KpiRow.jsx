@@ -22,6 +22,7 @@ export function KpiRow() {
         tone="blue"
         hint="↑ 12.4% vs prev."
         hintTone="up"
+        to="/reports"
       />
       <KpiCard
         label="Pending Review"
@@ -29,6 +30,7 @@ export function KpiRow() {
         icon={Clock}
         tone="amber"
         hint={`${pct(kpis.pending, kpis.total).toFixed(1)}% of total`}
+        to="/leads-review?tab=pending"
       />
       <KpiCard
         label="Approved Leads"
@@ -37,6 +39,7 @@ export function KpiRow() {
         tone="green"
         hint={`${pct(kpis.approved, kpis.total).toFixed(1)}% approval`}
         hintTone="up"
+        to="/leads-review?tab=approved"
       />
       <KpiCard
         label="Rejected Leads"
@@ -45,6 +48,7 @@ export function KpiRow() {
         tone="red"
         hint={`${pct(kpis.rejected, kpis.total).toFixed(1)}% of total`}
         hintTone="down"
+        to="/leads-review?tab=rejected"
       />
       <KpiCard
         label="Credits Allocated"
@@ -52,6 +56,7 @@ export function KpiRow() {
         icon={Database}
         tone="blue"
         hint={`${fmt(kpis.creditsAvailable)} available`}
+        to="/credits"
       />
       <KpiCard
         label="Credits Used"
@@ -60,6 +65,7 @@ export function KpiRow() {
         tone="violet"
         hint="↑ 8.1% vs prev."
         hintTone="up"
+        to="/credits"
       />
       <KpiCard
         label="Lead Utilization"
@@ -67,6 +73,7 @@ export function KpiRow() {
         icon={TrendingUp}
         tone="cyan"
         hint="Used / allocated"
+        to="/credits"
       />
     </div>
   );

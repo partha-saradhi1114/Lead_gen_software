@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Coins, Database, Wallet } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -16,6 +17,8 @@ import { fmt, pct } from "@/lib/leadgen/data";
 export function CreditSummaryCard() {
   const { kpis, state } = useLeadGen();
   const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const canRedirect = pathname !== "/credits";
   const rows = [
     {
       label: "Total Credits",
@@ -37,7 +40,8 @@ export function CreditSummaryCard() {
     },
   ];
   return (
-    <Panel className="h-full">
+    <>
+      <Panel className="h-full" to={canRedirect ? "/credits" : undefined}>
       <PanelHeader
         title="Credit Summary"
         icon={
@@ -97,6 +101,7 @@ export function CreditSummaryCard() {
           <Progress value={kpis.utilization} className="h-2" />
         </div>
       </div>
+    </Panel>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -122,6 +127,6 @@ export function CreditSummaryCard() {
           </ul>
         </DialogContent>
       </Dialog>
-    </Panel>
+    </>
   );
 }

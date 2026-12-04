@@ -216,6 +216,7 @@ export default function ResearchAnalystsPage() {
           icon={Users}
           hint="Assigned across 5 sectors"
           tone="blue"
+          to="/team?tab=ra"
         />
         <KpiCard
           label="Total Uploads Reviewed"
@@ -223,6 +224,7 @@ export default function ResearchAnalystsPage() {
           icon={CheckCircle2}
           hint={`${fmt(totalApproved)} approved`}
           tone="green"
+          to="/leads-review?tab=approved"
         />
         <KpiCard
           label="Overall Quality Rate"
@@ -230,6 +232,7 @@ export default function ResearchAnalystsPage() {
           icon={Sparkles}
           hint="+2.1% quality gain"
           tone="purple"
+          to="/reports"
         />
         <KpiCard
           label="Flagged Duplicates / Defects"
@@ -237,6 +240,7 @@ export default function ResearchAnalystsPage() {
           icon={XCircle}
           hint="Filtered before BDEs"
           tone="red"
+          to="/leads-review?tab=rejected"
         />
       </div>
 

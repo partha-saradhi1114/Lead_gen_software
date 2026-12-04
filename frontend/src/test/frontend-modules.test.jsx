@@ -336,10 +336,14 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Manual Lead Entry/i }));
 
+      fireEvent.click(screen.getByRole("combobox", { name: /Category/i }));
+      fireEvent.click(screen.getByRole("option", { name: "Corporate firm" }));
+
       const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
       fireEvent.click(submitBtn);
       expect(screen.getByText("Company Name is mandatory")).toBeInTheDocument();
       expect(screen.getByText("First Name is mandatory")).toBeInTheDocument();
+      expect(screen.getByText("Last Name is mandatory")).toBeInTheDocument();
       expect(screen.getByText("Phone Number is mandatory")).toBeInTheDocument();
       expect(screen.getByText("Business Email is mandatory")).toBeInTheDocument();
 
@@ -363,48 +367,9 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(
         await screen.findByText(/Lead Successfully Submitted!/i),
       ).toBeInTheDocument();
-      expect(screen.getByText("Wipro Technologies")).toBeInTheDocument();
-    });
-
-    it("submits valid Manual Single Lead Entry form cleanly and blocks invalid submit without crashing", async () => {
-      render(
-        <LeadGenProvider>
-          <MemoryRouter initialEntries={["/ra/upload"]}>
-            <AppRoutes />
-          </MemoryRouter>
-        </LeadGenProvider>
-      );
-
-      fireEvent.click(screen.getByRole("button", { name: /Manual Lead Entry/i }));
-
-      const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
-      fireEvent.click(submitBtn);
-      expect(screen.getByText("Company Name is mandatory")).toBeInTheDocument();
-      expect(screen.getByText("First Name is mandatory")).toBeInTheDocument();
-      expect(screen.getByText("Phone Number is mandatory")).toBeInTheDocument();
-      expect(screen.getByText("Business Email is mandatory")).toBeInTheDocument();
-
-      fireEvent.change(screen.getByLabelText(/Company Name/i), {
-        target: { value: "Wipro Technologies" },
-      });
-      fireEvent.change(screen.getByLabelText(/First Name/i), {
-        target: { value: "Hemanth" },
-      });
-      fireEvent.change(screen.getByLabelText(/Last Name/i), {
-        target: { value: "Kumar" },
-      });
-      fireEvent.change(screen.getByLabelText(/Phone Number/i), {
-        target: { value: "6783564737" },
-      });
-      fireEvent.change(screen.getByLabelText(/Business Email/i), {
-        target: { value: "hemanth.wipro99@gmail.com" },
-      });
-
-      fireEvent.click(screen.getByRole("button", { name: /^Submit$/i }));
       expect(
-        await screen.findByText(/Lead Successfully Submitted!/i),
-      ).toBeInTheDocument();
-      expect(screen.getByText("Wipro Technologies")).toBeInTheDocument();
+        screen.getAllByText("Wipro Technologies").length,
+      ).toBeGreaterThanOrEqual(1);
     });
 
     it("renders RA Uploads history (/ra/uploads)", () => {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BellRing, CalendarClock } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Button } from "@/components/ui/button";
@@ -42,9 +43,12 @@ const BUCKETS = [
 
 export function FollowUpCard() {
   const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const canRedirect = pathname !== "/operations";
   const total = FOLLOW_UPS.overdue + FOLLOW_UPS.today + FOLLOW_UPS.soon;
   return (
-    <Panel className="h-full">
+    <>
+      <Panel className="h-full" to={canRedirect ? "/operations" : undefined}>
       <PanelHeader
         title="Follow-ups Due"
         icon={
@@ -117,6 +121,7 @@ export function FollowUpCard() {
           </ul>
         </div>
       </div>
+    </Panel>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-2xl">
@@ -178,6 +183,6 @@ export function FollowUpCard() {
           </div>
         </DialogContent>
       </Dialog>
-    </Panel>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Eye, Microscope } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -18,6 +19,8 @@ import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
 export function RaPerformanceCard() {
   const { state } = useLeadGen();
   const [selected, setSelected] = useState(null);
+  const { pathname } = useLocation();
+  const canRedirect = pathname !== "/research-analysts";
   const raRows = selectRaPerformance(state, RA_EXTENDED);
   const cols = [
     {
@@ -68,38 +71,43 @@ export function RaPerformanceCard() {
     },
   ];
   return (
-    <Panel className="h-full">
-      <PanelHeader
-        title="Research Analyst Performance"
-        subtitle="Upload quality by researcher"
-        icon={
-          <div className="flex size-8 items-center justify-center rounded-lg bg-tint-violet text-tint-violet-foreground">
-            <Microscope className="size-4" />
-          </div>
-        }
-        actions={
-          <Button
-            variant="soft"
-            size="xs"
-            onClick={() => setSelected(raRows[0] ?? null)}
-          >
-            View Details
-          </Button>
-        }
-      />
-      <PerformanceTable
-        columns={cols}
-        rows={raRows}
-        rowKey={(r) => r.name}
-        maxHeight="295px"
-      />
+    <>
+      <Panel
+        className="h-full"
+        to={canRedirect ? "/research-analysts" : undefined}
+      >
+        <PanelHeader
+          title="Research Analyst Performance"
+          subtitle="Upload quality by researcher"
+          icon={
+            <div className="flex size-8 items-center justify-center rounded-lg bg-tint-violet text-tint-violet-foreground">
+              <Microscope className="size-4" />
+            </div>
+          }
+          actions={
+            <Button
+              variant="soft"
+              size="xs"
+              onClick={() => setSelected(raRows[0] ?? null)}
+            >
+              View Details
+            </Button>
+          }
+        />
+        <PerformanceTable
+          columns={cols}
+          rows={raRows}
+          rowKey={(r) => r.name}
+          maxHeight="295px"
+        />
+      </Panel>
       <RaDetailsDialog
         ra={selected}
         raRows={raRows}
         onClose={() => setSelected(null)}
         onSelect={setSelected}
       />
-    </Panel>
+    </>
   );
 }
 
