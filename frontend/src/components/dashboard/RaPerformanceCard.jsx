@@ -11,14 +11,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { RA_EXTENDED, fmt, formatDate, pct } from "@/lib/leadgen/data";
+import { fmt, formatDate, pct } from "@/lib/leadgen/data";
 import { selectRaPerformance } from "@/lib/leadgen/reducer";
 import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
 
 export function RaPerformanceCard() {
   const { state } = useLeadGen();
   const [selected, setSelected] = useState(null);
-  const raRows = selectRaPerformance(state, RA_EXTENDED);
+  const raRows = selectRaPerformance(state, []);
   const cols = [
     {
       key: "name",

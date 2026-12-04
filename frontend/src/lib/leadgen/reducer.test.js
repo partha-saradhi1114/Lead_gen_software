@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildSeedBatches,
   buildSeedLeads,
-  SEED_BDES,
-  SEED_CREDITS,
-  SEED_TEAM,
+  SEED_TEST_BDES as SEED_BDES,
+  SEED_TEST_CREDITS as SEED_CREDITS,
+  SEED_TEST_TEAM as SEED_TEAM,
 } from "./data";
 import { leadGenReducer, selectKpis, selectRaPerformance } from "./reducer";
 

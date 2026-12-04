@@ -7,15 +7,12 @@ import {
 } from "react";
 import { api } from "../api";
 import {
-  buildSeedBatches,
-  buildSeedLeads,
   LEAD_CATEGORIES,
   SEED_BDES,
   SEED_CREDITS,
   SEED_TEAM,
   getMemberCategory,
 } from "./data";
-import { buildSeedAssignments } from "./bde";
 import { leadGenReducer, selectKpis } from "./reducer";
 
 export const DEFAULT_SETTINGS = {
@@ -138,18 +135,41 @@ export function loadStoredDownloadRequests() {
   return [];
 }
 
+const WORKSPACE_STATE_KEY = "leadgen_workspace_state";
+
+function loadStoredWorkspaceState() {
+  try {
+    const raw =
+      typeof window !== "undefined"
+        ? localStorage.getItem(WORKSPACE_STATE_KEY)
+        : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && Array.isArray(parsed.leads)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 function initState() {
-  const leads = buildSeedLeads();
+  const stored = loadStoredWorkspaceState();
+  const baseBdes = SEED_BDES.map((b) => ({ ...b }));
   return {
-    leads,
-    bdes: SEED_BDES,
-    credits: SEED_CREDITS,
+    leads: stored?.leads || [],
+    bdes: Array.isArray(stored?.bdes) ? stored.bdes : baseBdes,
+    credits: stored?.credits || { ...SEED_CREDITS },
     team: loadStoredTeam(),
-    batches: buildSeedBatches(leads),
-    dateRange: "Last 30 Days",
-    nextId: leads.length + 1,
-    assignments: buildSeedAssignments(leads, SEED_BDES),
-    creditLog: [],
+    batches: Array.isArray(stored?.batches) ? stored.batches : [],
+    dateRange: stored?.dateRange || "Last 30 Days",
+    nextId: typeof stored?.nextId === "number" ? stored.nextId : 1,
+    assignments: Array.isArray(stored?.assignments) ? stored.assignments : [],
+    creditLog: Array.isArray(stored?.creditLog) ? stored.creditLog : [],
+    creditRequests: Array.isArray(stored?.creditRequests) ? stored.creditRequests : [],
+    notifications: Array.isArray(stored?.notifications) ? stored.notifications : [],
     downloadRequests: loadStoredDownloadRequests(),
     settings: loadStoredSettings(),
   };
@@ -189,8 +209,7 @@ export function LeadGenProvider({ children }) {
       .then((serverState) => {
         if (
           serverState &&
-          Array.isArray(serverState.leads) &&
-          serverState.leads.length > 0
+          Array.isArray(serverState.leads)
         ) {
           const batchUploaderById = new Map();
           if (Array.isArray(serverState.batches)) {
@@ -223,7 +242,7 @@ export function LeadGenProvider({ children }) {
               (isValidUploaderName(l.uploadedBy) && l.uploadedBy.trim()) ||
               (isValidUploaderName(l.researcher) && l.researcher.trim()) ||
               (l.batchId && batchUploaderById.get(l.batchId)) ||
-              ["Priya M", "Arjun K", "Neha R"][idx % 3];
+              "Research Analyst";
 
             const category =
               l.category ||
@@ -397,6 +416,40 @@ export function LeadGenProvider({ children }) {
       }
     }
   }, [state.downloadRequests]);
+
+  // Persist live leads, batches, assignments, credits, and creditLog across reloads
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        WORKSPACE_STATE_KEY,
+        JSON.stringify({
+          leads: state.leads || [],
+          bdes: state.bdes || [],
+          credits: state.credits || { ...SEED_CREDITS },
+          batches: state.batches || [],
+          dateRange: state.dateRange || "Last 30 Days",
+          nextId: state.nextId || 1,
+          assignments: state.assignments || [],
+          creditLog: state.creditLog || [],
+          creditRequests: state.creditRequests || [],
+          notifications: state.notifications || [],
+        }),
+      );
+    } catch (_e) {
+      // ignore storage quota errors
+    }
+  }, [
+    state.leads,
+    state.bdes,
+    state.credits,
+    state.batches,
+    state.dateRange,
+    state.nextId,
+    state.assignments,
+    state.creditLog,
+    state.creditRequests,
+    state.notifications,
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

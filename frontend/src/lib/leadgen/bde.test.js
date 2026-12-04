@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSeedLeads, SEED_BDES, SEED_CREDITS } from "./data";
+import {
+  buildSeedLeads,
+  SEED_TEST_BDES as SEED_BDES,
+  SEED_TEST_CREDITS as SEED_CREDITS,
+} from "./data";
 import { buildSeedAssignments, CURRENT_BDE, selectBdeKpis } from "./bde";
 import { leadGenReducer } from "./reducer";
 

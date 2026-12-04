@@ -472,7 +472,7 @@ export function buildSeedBatches(leads) {
   );
 }
 
-export const SEED_BDES = [
+export const SEED_TEST_BDES = [
   {
     name: "Ravi Kumar",
     allocated: 500,
@@ -497,127 +497,68 @@ export const SEED_BDES = [
   { name: "Megha S", allocated: 300, used: 200, connected: 60, interested: 40 },
 ];
 
-/** Credits allocated to BDEs not shown in the performance table (pool reserve). */
-export const SEED_CREDITS = { allocated: 2000, used: 1320 };
+export const SEED_TEST_CREDITS = { allocated: 2000, used: 1320 };
 
-export const RA_PERFORMANCE = [
-  { name: "Priya M", uploaded: 1250, approved: 1020, rejected: 60 },
-  { name: "Arjun K", uploaded: 980, approved: 760, rejected: 50 },
-  { name: "Neha R", uploaded: 860, approved: 690, rejected: 40 },
-];
+export const SEED_BDES = [];
 
-export const RA_EXTENDED = [
-  ...RA_PERFORMANCE,
-  { name: "Sneha T", uploaded: 720, approved: 560, rejected: 52 },
-  { name: "Rahul P", uploaded: 470, approved: 390, rejected: 38 },
-];
+/** Credits pool starts at 0 until Master Admin allocates credits to BDEs. */
+export const SEED_CREDITS = { allocated: 0, used: 0 };
 
-export const FUNNEL_STATIC = { viewed: 1320, connected: 920, interested: 310 };
+export const RA_PERFORMANCE = [];
+
+export const RA_EXTENDED = [];
+
+export const FUNNEL_STATIC = { viewed: 0, connected: 0, interested: 0 };
 
 export const STATUS_DISTRIBUTION = [
   {
     key: "connected",
     label: "Connected",
-    percent: 35,
-    count: 462,
+    percent: 0,
+    count: 0,
     color: "var(--chart-1)",
   },
   {
     key: "ooc",
     label: "Out of Coverage",
-    percent: 12,
-    count: 158,
+    percent: 0,
+    count: 0,
     color: "var(--chart-2)",
   },
   {
     key: "interested",
     label: "Interested",
-    percent: 23,
-    count: 304,
+    percent: 0,
+    count: 0,
     color: "var(--chart-3)",
   },
   {
     key: "notInterested",
     label: "Not Interested",
-    percent: 18,
-    count: 238,
+    percent: 0,
+    count: 0,
     color: "var(--chart-4)",
   },
   {
     key: "followUp",
     label: "Follow-up",
-    percent: 12,
-    count: 158,
+    percent: 0,
+    count: 0,
     color: "var(--chart-5)",
   },
 ];
 
 export const FOLLOW_UPS = {
-  overdue: 48,
-  today: 36,
-  soon: 69,
+  overdue: 0,
+  today: 0,
+  soon: 0,
 };
 
-export const FOLLOW_UP_ITEMS = [
-  {
-    company: "Lotus Diagnostics",
-    contact: "Ms. Kavya Iyer",
-    bde: "Ravi Kumar",
-    due: "2026-11-15",
-    bucket: "overdue",
-  },
-  {
-    company: "Metro Eye Hospital",
-    contact: "Mr. Harish Rao",
-    bde: "Anitha Reddy",
-    due: "2026-11-16",
-    bucket: "overdue",
-  },
-  {
-    company: "Aster Clinics",
-    contact: "Mr. Naveen Gupta",
-    bde: "Kiran Varma",
-    due: "2026-11-17",
-    bucket: "overdue",
-  },
-  {
-    company: "Sunrise Hospitals Pvt Ltd",
-    contact: "Ms. Deepa Menon",
-    bde: "Ravi Kumar",
-    due: "2026-11-18",
-    bucket: "today",
-  },
-  {
-    company: "Pulse Labs",
-    contact: "Mr. Ajay Patel",
-    bde: "Megha S",
-    due: "2026-11-18",
-    bucket: "today",
-  },
-  {
-    company: "Harmony Dental Care",
-    contact: "Ms. Pooja Naidu",
-    bde: "Anitha Reddy",
-    due: "2026-11-19",
-    bucket: "soon",
-  },
-  {
-    company: "Nova Medical Centre",
-    contact: "Mr. Srinivas Varma",
-    bde: "Kiran Varma",
-    due: "2026-11-20",
-    bucket: "soon",
-  },
-  {
-    company: "Kaveri Healthcare LLP",
-    contact: "Ms. Swathi Reddy",
-    bde: "Megha S",
-    due: "2026-11-21",
-    bucket: "soon",
-  },
-];
+export const FOLLOW_UP_ITEMS = [];
 
-export const SEED_TEAM = [
+export const SEED_TEAM = [];
+
+export const SEED_TEST_TEAM = [
   {
     name: "Priya M",
     email: "priya.m@leadgen.pro",
@@ -683,168 +624,7 @@ export const SEED_TEAM = [
   },
 ];
 
-export const NOTIFICATIONS = [
-  // 1. MASTER ADMIN NOTIFICATIONS (High-level supervisory oversight across all RAs and BDEs)
-  {
-    id: 1,
-    role: "admin",
-    title: "48 leads uploaded by Priya M awaiting review",
-    time: "10 min ago",
-    tone: "blue",
-  },
-  {
-    id: 2,
-    role: "admin",
-    title: "Ravi Kumar used 84% of allocated credits",
-    time: "1 hr ago",
-    tone: "amber",
-  },
-  {
-    id: 3,
-    role: "admin",
-    title: "12 follow-ups became overdue across BDE team",
-    time: "3 hrs ago",
-    tone: "red",
-  },
-  {
-    id: 4,
-    role: "admin",
-    title: "Anitha Reddy marked 6 leads Interested",
-    time: "Yesterday",
-    tone: "green",
-  },
-  {
-    id: 5,
-    role: "admin",
-    title: "Kiran Varma submitted a credit top-up request (200 credits)",
-    time: "Yesterday",
-    tone: "blue",
-  },
-
-  // 2. RESEARCH ANALYST (RA) NOTIFICATIONS (Personal batch approvals, rejections, QA feedback, sector quotas)
-  {
-    id: 101,
-    role: "ra",
-    targetUser: "Priya M",
-    title: "Batch Reviewed: 42 leads approved from your latest upload",
-    time: "15 min ago",
-    tone: "green",
-  },
-  {
-    id: 102,
-    role: "ra",
-    targetUser: "Priya M",
-    title: "6 leads rejected from Batch #202611-09 (Invalid contact phone)",
-    time: "45 min ago",
-    tone: "red",
-  },
-  {
-    id: 103,
-    role: "ra",
-    targetUser: "Priya M",
-    title: "Priority assignment: Source Healthcare & Clinic leads for Telangana",
-    time: "2 hrs ago",
-    tone: "blue",
-  },
-  {
-    id: 104,
-    role: "ra",
-    targetUser: "Priya M",
-    title: "Quality milestone: Your lead approval rate reached 81.6%",
-    time: "Yesterday",
-    tone: "blue",
-  },
-  {
-    id: 105,
-    role: "ra",
-    targetUser: "Arjun K",
-    title: "Batch Reviewed: 38 leads approved by Admin",
-    time: "30 min ago",
-    tone: "green",
-  },
-  {
-    id: 106,
-    role: "ra",
-    targetUser: "Arjun K",
-    title: "5 leads flagged for duplicate verification in Diagnostics",
-    time: "2 hrs ago",
-    tone: "amber",
-  },
-  {
-    id: 107,
-    role: "ra",
-    targetUser: "Arjun K",
-    title: "Upload confirmed: 50 leads received for verification",
-    time: "Yesterday",
-    tone: "blue",
-  },
-
-  // 3. BUSINESS DEVELOPMENT EXECUTIVE (BDE) NOTIFICATIONS (Personal allocated leads, follow-ups, personal credit quota)
-  {
-    id: 201,
-    role: "bde",
-    targetUser: "Ravi Kumar",
-    title: "25 freshly approved leads allocated to your active pipeline",
-    time: "20 min ago",
-    tone: "blue",
-  },
-  {
-    id: 202,
-    role: "bde",
-    targetUser: "Ravi Kumar",
-    title: "3 follow-up calls are overdue today (Carewell, Lotus Clinics)",
-    time: "1 hr ago",
-    tone: "red",
-  },
-  {
-    id: 203,
-    role: "bde",
-    targetUser: "Ravi Kumar",
-    title: "Credit Alert: 84% credits used (80 credits remaining)",
-    time: "2 hrs ago",
-    tone: "amber",
-  },
-  {
-    id: 204,
-    role: "bde",
-    targetUser: "Ravi Kumar",
-    title: "Prospect converted: Vasavi Multi-Speciality Hospital",
-    time: "Yesterday",
-    tone: "green",
-  },
-  {
-    id: 205,
-    role: "bde",
-    targetUser: "Anitha Reddy",
-    title: "20 verified leads allocated to your pipeline",
-    time: "25 min ago",
-    tone: "blue",
-  },
-  {
-    id: 206,
-    role: "bde",
-    targetUser: "Anitha Reddy",
-    title: "Credit Top-Up: Admin approved 100 bonus credits for your account",
-    time: "1 hr ago",
-    tone: "green",
-  },
-  {
-    id: 207,
-    role: "bde",
-    targetUser: "Anitha Reddy",
-    title: "2 client follow-ups due in the next 30 minutes",
-    time: "3 hrs ago",
-    tone: "amber",
-  },
-  {
-    id: 208,
-    role: "bde",
-    targetUser: "Anitha Reddy",
-    title: "Monthly milestone: 66 leads converted (On track)",
-    time: "Yesterday",
-    tone: "blue",
-  },
-];
+export const NOTIFICATIONS = [];
 
 const SEEN_BDE_LEADS_PREFIX = "leadgen_seen_bde_leads_";
 const UNSEEN_BDE_LEADS_PREFIX = "leadgen_unseen_bde_leads_";
@@ -1042,16 +822,11 @@ export function getNotificationsForUser(role, userName, extraNotifs = []) {
     normalizedRole.includes("research") ||
     normalizedRole.includes("analyst")
   ) {
-    const userMatches = allNotifs.filter(
+    return allNotifs.filter(
       (n) =>
         n.role === "ra" &&
-        n.targetUser &&
-        n.targetUser.toLowerCase() === normalizedUser,
-    );
-    if (userMatches.length > 0) return userMatches;
-    // Default fallback to Priya M's RA notifications or role-wide ra notifications
-    return allNotifs.filter(
-      (n) => n.role === "ra" && (!n.targetUser || n.targetUser === CURRENT_RA),
+        (!n.targetUser ||
+          (normalizedUser && n.targetUser.toLowerCase() === normalizedUser)),
     );
   }
 
@@ -1060,22 +835,11 @@ export function getNotificationsForUser(role, userName, extraNotifs = []) {
     normalizedRole.includes("business") ||
     normalizedRole.includes("executive")
   ) {
-    const userMatches = allNotifs.filter(
-      (n) =>
-        n.role === "bde" &&
-        n.targetUser &&
-        n.targetUser.toLowerCase() === normalizedUser,
-    );
-    if (normalizedUser === "ravi kumar" || normalizedUser === "anitha reddy") {
-      return userMatches;
-    }
-    if (userMatches.length > 0) {
-      return userMatches;
-    }
-    // Default fallback to Ravi Kumar's BDE notifications or role-wide bde notifications
     return allNotifs.filter(
       (n) =>
-        n.role === "bde" && (!n.targetUser || n.targetUser === "Ravi Kumar"),
+        n.role === "bde" &&
+        (!n.targetUser ||
+          (normalizedUser && n.targetUser.toLowerCase() === normalizedUser)),
     );
   }
 

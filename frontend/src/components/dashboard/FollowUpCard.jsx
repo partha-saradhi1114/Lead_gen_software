@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { BellRing, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
@@ -10,7 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FOLLOW_UPS, FOLLOW_UP_ITEMS, formatDate } from "@/lib/leadgen/data";
+import { useLeadGen } from "@/lib/leadgen/store";
+import { followUpBucket } from "@/lib/leadgen/bde";
+import { formatDate } from "@/lib/leadgen/data";
 import { cn } from "@/lib/utils";
 
 const BUCKETS = [
@@ -41,8 +43,34 @@ const BUCKETS = [
 ];
 
 export function FollowUpCard() {
+  const { state } = useLeadGen();
   const [open, setOpen] = useState(false);
-  const total = FOLLOW_UPS.overdue + FOLLOW_UPS.today + FOLLOW_UPS.soon;
+
+  const { counts, items } = useMemo(() => {
+    const byId = new Map((state?.leads || []).map((l) => [String(l.id), l]));
+    const c = { overdue: 0, today: 0, soon: 0 };
+    const list = [];
+
+    for (const a of state?.assignments || []) {
+      if (!a?.followUp || a.followUp.done || !a.followUp.on) continue;
+      const bucket = followUpBucket(a.followUp.on);
+      if (!bucket) continue;
+      c[bucket] = (c[bucket] || 0) + 1;
+      const lead = byId.get(String(a.leadId));
+      list.push({
+        id: `${a.leadId}-${a.bde}`,
+        company: lead?.company || `Lead #${a.leadId}`,
+        contact: lead?.contact || "—",
+        bde: a.bde,
+        due: a.followUp.on,
+        bucket,
+      });
+    }
+    list.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+    return { counts: c, items: list };
+  }, [state?.assignments, state?.leads]);
+
+  const total = counts.overdue + counts.today + counts.soon;
   return (
     <Panel className="h-full">
       <PanelHeader
@@ -70,7 +98,9 @@ export function FollowUpCard() {
             <div
               key={b.key}
               className={b.bar}
-              style={{ width: `${(FOLLOW_UPS[b.key] / total) * 100}%` }}
+              style={{
+                width: `${total > 0 ? (counts[b.key] / total) * 100 : 0}%`,
+              }}
             />
           ))}
         </div>
@@ -86,7 +116,7 @@ export function FollowUpCard() {
               <span className={cn("size-2 rounded-full", b.dot)} />
               <span className="flex-1 text-[13px] font-medium">{b.label}</span>
               <span className={cn("num text-sm font-bold", b.text)}>
-                {FOLLOW_UPS[b.key]}
+                {counts[b.key]}
               </span>
             </li>
           ))}
@@ -95,26 +125,32 @@ export function FollowUpCard() {
           <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Most overdue
           </div>
-          <ul className="space-y-1.5">
-            {FOLLOW_UP_ITEMS.slice(0, 2).map((f) => (
-              <li
-                key={f.company}
-                className="flex items-center justify-between gap-2 text-xs"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">
-                    {f.company}
+          {items.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No pending follow-ups scheduled yet.
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {items.slice(0, 2).map((f) => (
+                <li
+                  key={f.id}
+                  className="flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">
+                      {f.company}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {f.bde}
+                    </span>
                   </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {f.bde}
+                  <span className="num shrink-0 font-semibold text-tint-red-foreground">
+                    {formatDate(f.due).slice(0, 6)}
                   </span>
-                </span>
-                <span className="num shrink-0 font-semibold text-tint-red-foreground">
-                  {formatDate(f.due).slice(0, 6)}
-                </span>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
 
@@ -137,42 +173,53 @@ export function FollowUpCard() {
                 </tr>
               </thead>
               <tbody>
-                {FOLLOW_UP_ITEMS.map((f) => {
-                  const b = BUCKETS.find((x) => x.key === f.bucket);
-                  return (
-                    <tr key={f.company} className="border-t">
-                      <td className="px-3 py-2">
-                        <div className="font-medium">{f.company}</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {f.contact}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2">{f.bde}</td>
-                      <td className="px-3 py-2">
-                        <span
-                          className={cn(
-                            "rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                            b.tint,
-                            b.text,
-                          )}
-                        >
-                          {formatDate(f.due)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() =>
-                            toast.success(`Reminder sent to ${f.bde}`)
-                          }
-                        >
-                          <BellRing /> Remind
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {items.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="px-3 py-6 text-center text-xs text-muted-foreground"
+                    >
+                      No pending follow-ups found.
+                    </td>
+                  </tr>
+                ) : (
+                  items.map((f) => {
+                    const b = BUCKETS.find((x) => x.key === f.bucket);
+                    return (
+                      <tr key={f.id} className="border-t">
+                        <td className="px-3 py-2">
+                          <div className="font-medium">{f.company}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {f.contact}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">{f.bde}</td>
+                        <td className="px-3 py-2">
+                          <span
+                            className={cn(
+                              "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                              b?.tint,
+                              b?.text,
+                            )}
+                          >
+                            {formatDate(f.due)}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() =>
+                              toast.success(`Reminder sent to ${f.bde}`)
+                            }
+                          >
+                            <BellRing /> Remind
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>

@@ -71,23 +71,27 @@ export function CreditSummaryCard() {
           <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Usage by BDE
           </div>
-          {[...state.bdes]
-            .sort((a, b) => pct(b.used, b.allocated) - pct(a.used, a.allocated))
-            .slice(0, 3)
-            .map((b) => (
-              <div key={b.name} className="flex items-center gap-2 text-xs">
-                <span className="w-20 truncate">{b.name}</span>
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-tint-violet-foreground"
-                    style={{ width: `${pct(b.used, b.allocated)}%` }}
-                  />
+          {state.bdes.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No BDEs added yet.</p>
+          ) : (
+            [...state.bdes]
+              .sort((a, b) => pct(b.used, b.allocated) - pct(a.used, a.allocated))
+              .slice(0, 3)
+              .map((b) => (
+                <div key={b.name} className="flex items-center gap-2 text-xs">
+                  <span className="w-20 truncate">{b.name}</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-tint-violet-foreground"
+                      style={{ width: `${pct(b.used, b.allocated)}%` }}
+                    />
+                  </div>
+                  <span className="num w-9 text-right font-semibold">
+                    {Math.round(pct(b.used, b.allocated))}%
+                  </span>
                 </div>
-                <span className="num w-9 text-right font-semibold">
-                  {Math.round(pct(b.used, b.allocated))}%
-                </span>
-              </div>
-            ))}
+              ))
+          )}
         </div>
         <div className="mt-auto pt-3">
           <div className="mb-1 flex justify-between text-[11px]">

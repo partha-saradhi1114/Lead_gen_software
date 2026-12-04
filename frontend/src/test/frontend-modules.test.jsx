@@ -98,6 +98,14 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("renders Team Management (/team) with member directory and diverse categories", () => {
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          { name: "Ravi Kumar", email: "ravi@gmail.com", phone: "+91 90000 44444", role: "BDE", category: "Student/Corporate training", status: "Active" },
+          { name: "Anitha Reddy", email: "anitha@gmail.com", phone: "+91 90000 55555", role: "BDE", category: "Health/Insurance", status: "Active" },
+          { name: "Kiran Varma", email: "kiran@gmail.com", phone: "+91 90000 66666", role: "BDE", category: "Corporate firm", status: "Active" },
+        ]),
+      );
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/team"]}>
@@ -118,6 +126,13 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("shifts and segregates team members between BDE and Research Analyst tabs", () => {
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          { name: "Ravi Kumar", email: "ravi@gmail.com", phone: "+91 90000 44444", role: "BDE", category: "Student/Corporate training", status: "Active" },
+          { name: "Priya M", email: "priya@gmail.com", phone: "+91 90000 11111", role: "Research Analyst", category: "Market Research", status: "Active" },
+        ]),
+      );
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/team"]}>
@@ -336,10 +351,13 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Manual Lead Entry/i }));
 
+      const categoryTrigger = screen.getByRole("combobox", { name: /Category/i });
+      fireEvent.click(categoryTrigger);
+      fireEvent.click(screen.getByRole("option", { name: "Corporate firm" }));
+
       const submitBtn = screen.getByRole("button", { name: /^Submit$/i });
       fireEvent.click(submitBtn);
       expect(screen.getByText("Company Name is mandatory")).toBeInTheDocument();
-      expect(screen.getByText("First Name is mandatory")).toBeInTheDocument();
       expect(screen.getByText("Phone Number is mandatory")).toBeInTheDocument();
       expect(screen.getByText("Business Email is mandatory")).toBeInTheDocument();
 
@@ -367,6 +385,41 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("renders RA Uploads history (/ra/uploads)", () => {
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [
+            {
+              id: 101,
+              company: "Care Clinics",
+              contact: "Dr. Rao",
+              phone: "9876543210",
+              email: "rao@care.in",
+              category: "Health camp",
+              status: "pending",
+              uploadedBy: "Priya M",
+              uploadedOn: "2026-12-04",
+              batchId: "BT-261204-PM",
+            },
+          ],
+          batches: [
+            {
+              id: "BT-261204-PM",
+              fileName: "hyderabad_clinics.xlsx",
+              uploadedOn: "2026-12-04",
+              researcher: "Priya M",
+              totalRecords: 1,
+              validRecords: 1,
+              invalidRecords: 0,
+              duplicates: 0,
+            },
+          ],
+          assignments: [],
+          bdes: [],
+          credits: { allocated: 0, used: 0 },
+          nextId: 102,
+        }),
+      );
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/ra/uploads"]}>
@@ -379,7 +432,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(searchInput).toBeInTheDocument();
       expect(screen.queryByPlaceholderText(/batch ID/i)).not.toBeInTheDocument();
 
-      fireEvent.change(searchInput, { target: { value: "BAT-" } });
+      fireEvent.change(searchInput, { target: { value: "NOMATCH-" } });
       expect(screen.getByText(/No batches match/i)).toBeInTheDocument();
 
       fireEvent.change(searchInput, { target: { value: "" } });
@@ -440,7 +493,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       );
       expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
       expect(screen.getByText("Assigned Leads")).toBeInTheDocument();
-      expect(screen.getByText("48")).toBeInTheDocument();
+      expect(screen.getAllByText("0").length).toBeGreaterThan(0);
     });
 
     it("renders BDE Leads (/bde/leads) with unlock button controls", () => {
@@ -455,6 +508,39 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("renders BDE Follow-ups (/bde/follow-ups)", () => {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [
+            {
+              id: 201,
+              company: "Sunrise Academy",
+              contact: "Arvind Kumar",
+              phone: "9876501234",
+              email: "arvind@sunrise.edu",
+              category: "Student/Corporate training",
+              status: "approved",
+              assignedName: "Ravi Kumar",
+            },
+          ],
+          assignments: [
+            {
+              leadId: 201,
+              bde: "Ravi Kumar",
+              assignedOn: todayIso,
+              stage: "Connected",
+              unlocked: true,
+              followUp: { on: "2026-11-15", note: "Call back", done: false },
+              activity: [],
+            },
+          ],
+          batches: [],
+          bdes: [{ name: "Ravi Kumar", allocated: 100, used: 1, connected: 1, interested: 0 }],
+          credits: { allocated: 100, used: 1 },
+          nextId: 202,
+        }),
+      );
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/bde/follow-ups"]}>
@@ -510,7 +596,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.queryByText("Arah Infotech")).not.toBeInTheDocument();
     });
 
-    it("populates Research Analyst credentials via Demo Credentials helper", () => {
+    it("populates Master Admin credentials via Demo Credentials helper with only Master Admin by default", () => {
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/login"]}>
@@ -519,19 +605,27 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
 
-      // Open the subtle demo credentials modal
       const demoHelperBtn = screen.getByText("Demo Credentials");
       fireEvent.click(demoHelperBtn);
 
-      // Select Research Analyst
-      const raCard = screen.getByText(/Research Analyst \(Priya M\)/i);
-      fireEvent.click(raCard);
+      expect(screen.queryByText(/Research Analyst \(Priya M\)/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Admissions BDE \(Ravi Kumar\)/i)).not.toBeInTheDocument();
+
+      const adminCard = screen.getByText(/Master Admin \(Sriram\)/i);
+      fireEvent.click(adminCard);
 
       const emailInput = screen.getByLabelText(/Work Email Address/i);
-      expect(emailInput.value).toBe("priya.m@leadgen.pro");
+      expect(emailInput.value).toBe("sriram@leadgen.pro");
     });
 
-    it("populates Admissions BDE credentials via Demo Credentials helper", () => {
+    it("populates newly created Research Analyst and BDE credentials via Demo Credentials helper", () => {
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          { name: "Surya RA", email: "surya.ra@gmail.com", role: "Research Analyst", status: "Active" },
+          { name: "Ramesh BDE", email: "ramesh.bde@gmail.com", role: "BDE", status: "Active" },
+        ]),
+      );
       render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/login"]}>
@@ -540,16 +634,35 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>
       );
 
-      // Open the subtle demo credentials modal
       const demoHelperBtn = screen.getByText("Demo Credentials");
       fireEvent.click(demoHelperBtn);
 
-      // Select Admissions BDE
-      const bdeCard = screen.getByText(/Admissions BDE \(Ravi Kumar\)/i);
-      fireEvent.click(bdeCard);
+      expect(screen.getByText("Created Team Members:")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Surya RA"));
 
       const emailInput = screen.getByLabelText(/Work Email Address/i);
-      expect(emailInput.value).toBe("ravi.kumar@leadgen.pro");
+      expect(emailInput.value).toBe("surya.ra@gmail.com");
+    });
+
+    it("displays Account not exist when signing in with a non-existent account", async () => {
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/login"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      fireEvent.change(screen.getByLabelText(/Work Email Address/i), {
+        target: { value: "ghost.user@gmail.com" },
+      });
+      fireEvent.change(screen.getByLabelText(/Password/i), {
+        target: { value: "Password@123" },
+      });
+      const signInBtn = screen.getByRole("button", { name: /Sign In/i });
+      fireEvent.submit(signInBtn.closest("form"));
+
+      expect(await screen.findByText("Account not exist")).toBeInTheDocument();
     });
   });
 
@@ -676,6 +789,39 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("enforces Master Admin download permission for BDE follow-up leads on /bde/follow-ups", () => {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [
+            {
+              id: 202,
+              company: "Metro Clinics",
+              contact: "Kavya Iyer",
+              phone: "9876501235",
+              email: "kavya@metro.in",
+              category: "Health camp",
+              status: "approved",
+              assignedName: "Ravi Kumar",
+            },
+          ],
+          assignments: [
+            {
+              leadId: 202,
+              bde: "Ravi Kumar",
+              assignedOn: todayIso,
+              stage: "Connected",
+              unlocked: true,
+              followUp: { on: todayIso, note: "Follow up", done: false },
+              activity: [],
+            },
+          ],
+          batches: [],
+          bdes: [{ name: "Ravi Kumar", allocated: 100, used: 1, connected: 1, interested: 0 }],
+          credits: { allocated: 100, used: 1 },
+          nextId: 203,
+        }),
+      );
       localStorage.setItem("token", "bde-test-token");
       localStorage.setItem(
         "user",
@@ -697,6 +843,12 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("renders View button beside Status in Team Management (/team) with Permission Approval tab for BDE and Support Admin", () => {
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          { name: "Ravi Kumar", email: "ravi.kumar@leadgen.pro", phone: "+91 90000 44444", role: "BDE", category: "Student/Corporate training", status: "Active" },
+        ]),
+      );
       localStorage.setItem("token", "admin-test-token");
       localStorage.setItem(
         "user",
@@ -763,6 +915,41 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("enforces Master Admin download permission for Research Analyst leads only on My Uploads (/ra/uploads)", () => {
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [
+            {
+              id: 301,
+              company: "GreenLeaf Labs",
+              contact: "Deepa Menon",
+              phone: "9876501236",
+              email: "deepa@greenleaf.in",
+              category: "Health camp",
+              status: "approved",
+              uploadedBy: "Priya M",
+              uploadedOn: "2026-12-04",
+              batchId: "BT-261204-PM-2",
+            },
+          ],
+          batches: [
+            {
+              id: "BT-261204-PM-2",
+              fileName: "greenleaf.xlsx",
+              uploadedOn: "2026-12-04",
+              researcher: "Priya M",
+              totalRecords: 1,
+              validRecords: 1,
+              invalidRecords: 0,
+              duplicates: 0,
+            },
+          ],
+          assignments: [],
+          bdes: [],
+          credits: { allocated: 0, used: 0 },
+          nextId: 302,
+        }),
+      );
       localStorage.setItem("token", "ra-test-token");
       localStorage.setItem(
         "user",
@@ -785,6 +972,12 @@ describe("Frontend Modules, Components & Actions Audit", () => {
     });
 
     it("shows Master-only View permission button on Research Analyst tab in /team", () => {
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          { name: "Priya M", email: "priya.m@leadgen.pro", phone: "+91 90000 11111", role: "Research Analyst", category: "Market Research", status: "Active" },
+        ]),
+      );
       localStorage.setItem("token", "admin-test-token");
       localStorage.setItem(
         "user",

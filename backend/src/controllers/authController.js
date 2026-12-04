@@ -11,55 +11,6 @@ const DEMO_ACCOUNTS = [
     credits: 0,
     creditsUsed: 0,
   },
-  {
-    name: "Priya M",
-    email: "priya.m@leadgen.pro",
-    role: "ra",
-    credits: 0,
-    creditsUsed: 0,
-  },
-  {
-    name: "Arjun K",
-    email: "arjun.k@leadgen.pro",
-    role: "ra",
-    credits: 0,
-    creditsUsed: 0,
-  },
-  {
-    name: "Neha R",
-    email: "neha.r@leadgen.pro",
-    role: "ra",
-    credits: 0,
-    creditsUsed: 0,
-  },
-  {
-    name: "Ravi Kumar",
-    email: "ravi.kumar@leadgen.pro",
-    role: "bde",
-    credits: 500,
-    creditsUsed: 420,
-  },
-  {
-    name: "Anitha Reddy",
-    email: "anitha.reddy@leadgen.pro",
-    role: "bde",
-    credits: 400,
-    creditsUsed: 280,
-  },
-  {
-    name: "Kiran Varma",
-    email: "kiran.varma@leadgen.pro",
-    role: "bde",
-    credits: 300,
-    creditsUsed: 210,
-  },
-  {
-    name: "Megha S",
-    email: "megha.s@leadgen.pro",
-    role: "bde",
-    credits: 300,
-    creditsUsed: 200,
-  },
 ];
 
 // @desc    Authenticate user & get token
@@ -95,29 +46,33 @@ export const login = async (req, res) => {
         });
         if (user) {
           const isMatch = await user.matchPassword(password);
-          if (isMatch) {
-            if (!user.active) {
-              return res.status(403).json({
-                success: false,
-                message: "Account deactivated. Please contact your administrator.",
-              });
-            }
-
-            const token = generateToken(user._id.toString(), user.role, user.name);
-            return res.json({
-              success: true,
-              token,
-              user: {
-                id: user._id.toString(),
-                name: user.name,
-                email: user.email || cleanEmail,
-                phone: user.phone || "",
-                role: user.role,
-                credits: user.credits,
-                creditsUsed: user.creditsUsed,
-              },
+          if (!isMatch) {
+            return res.status(401).json({
+              success: false,
+              message: "Invalid email or password",
             });
           }
+          if (!user.active) {
+            return res.status(403).json({
+              success: false,
+              message: "Account deactivated. Please contact your administrator.",
+            });
+          }
+
+          const token = generateToken(user._id.toString(), user.role, user.name);
+          return res.json({
+            success: true,
+            token,
+            user: {
+              id: user._id.toString(),
+              name: user.name,
+              email: user.email || cleanEmail,
+              phone: user.phone || "",
+              role: user.role,
+              credits: user.credits,
+              creditsUsed: user.creditsUsed,
+            },
+          });
         }
       } catch (err) {
         console.warn("[Auth] Mongo user lookup failed, falling back to local accounts:", err.message);
@@ -161,7 +116,7 @@ export const login = async (req, res) => {
               : "bde";
 
       const bdeInfo = leadStore.getBdes().find((b) => b.name === candidate.name);
-      const credits = bdeInfo ? Math.max(0, bdeInfo.allocated - bdeInfo.used) : (candidate.credits ?? 500);
+      const credits = bdeInfo ? Math.max(0, bdeInfo.allocated - bdeInfo.used) : (candidate.credits ?? 0);
       const creditsUsed = bdeInfo ? bdeInfo.used : (candidate.creditsUsed ?? 0);
 
       const userId = candidate.id || candidate.email;
@@ -182,9 +137,9 @@ export const login = async (req, res) => {
       });
     }
 
-    return res.status(401).json({
+    return res.status(404).json({
       success: false,
-      message: "Invalid email or password",
+      message: "Account not exist",
     });
   } catch (error) {
     res.status(500).json({

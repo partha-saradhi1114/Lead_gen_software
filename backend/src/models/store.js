@@ -2,9 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  buildSeedBatches,
-  buildSeedLeads,
-  isoDaysBefore,
   SEED_BDES,
   SEED_CREDITS,
   SEED_TEAM,
@@ -12,48 +9,12 @@ import {
 } from "./seedData.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DB_FILE = path.resolve(__dirname, "../../data/leadgen_local_db.json");
-
-function buildSeedAssignments(leads, bdes) {
-  const approved = leads.filter((l) => l.status === "approved");
-  const out = [];
-  const pattern = [
-    "New", "New", "Awaiting Response", "Connected", "Interested", "Not Interested", "Temporarily Unavailable", "Converted", "New", "Connected",
-  ];
-  bdes.forEach((b, bi) => {
-    const mine = approved.slice(bi * 48, bi * 48 + 48);
-    mine.forEach((l, i) => {
-      const stage = pattern[i % pattern.length];
-      const assignedOn = isoDaysBefore(TODAY, (i % 14) + 1);
-      const due =
-        i % 3 === 0 &&
-          stage !== "Not Interested" &&
-          stage !== "Converted" &&
-          stage !== "New"
-          ? {
-            on: isoDaysBefore(TODAY, (i % 7) - 3),
-            note: "Call back to discuss requirement",
-            done: false,
-          }
-          : null;
-      out.push({
-        leadId: l.id,
-        bde: b.name,
-        assignedOn,
-        stage,
-        unlocked: stage !== "New",
-        followUp: due,
-        activity: [
-          { on: assignedOn, text: "Lead assigned by Master Admin" },
-          ...(stage !== "New"
-            ? [{ on: assignedOn, text: `Marked ${stage}` }]
-            : []),
-        ],
-      });
-    });
-  });
-  return out;
-}
+const DB_FILE = path.resolve(
+  __dirname,
+  process.env.NODE_ENV === "test"
+    ? "../../data/leadgen_test_db.json"
+    : "../../data/leadgen_local_db.json",
+);
 
 class LeadGenStore {
   constructor() {
@@ -65,7 +26,7 @@ class LeadGenStore {
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, "utf-8");
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.leads) && parsed.leads.length > 0) {
+        if (parsed && Array.isArray(parsed.leads)) {
           const LEAD_CATS = [
             "Students / Education",
             "IT & Upskilling",
@@ -90,22 +51,22 @@ class LeadGenStore {
         }
       }
     } catch (e) {
-      console.warn("[Store] Error loading local db file, seeding fresh state:", e.message);
+      console.warn("[Store] Error loading local db file, initializing empty state:", e.message);
     }
 
-    const leads = buildSeedLeads();
     const initialState = {
-      leads,
-      bdes: [...SEED_BDES],
+      leads: [],
+      bdes: SEED_BDES.map((b) => ({ ...b })),
       credits: { ...SEED_CREDITS },
-      team: [...SEED_TEAM],
-      batches: buildSeedBatches(leads),
-      assignments: buildSeedAssignments(leads, SEED_BDES),
+      team: SEED_TEAM.map((m) => ({ ...m })),
+      batches: [],
+      assignments: [],
       dateRange: "Last 30 Days",
-      nextId: leads.length + 1,
+      nextId: 1,
       creditLog: [],
       creditRequests: [],
       downloadRequests: [],
+      notifications: [],
       settings: {
         general: {
           workspaceName: "Lead Generation Software",
@@ -457,7 +418,7 @@ class LeadGenStore {
       rawUploader.trim() &&
         rawUploader.trim().toLowerCase() !== "research analyst"
         ? rawUploader.trim()
-        : "Priya M";
+        : "Research Analyst";
     const fresh = rows.map((r, i) => ({
       ...r,
       id: this.state.nextId + i,

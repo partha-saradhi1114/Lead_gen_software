@@ -2,7 +2,7 @@ import { Trophy } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { RA_PERFORMANCE, fmt, pct } from "@/lib/leadgen/data";
+import { fmt, pct } from "@/lib/leadgen/data";
 import { selectRaPerformance } from "@/lib/leadgen/reducer";
 import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
 
@@ -85,7 +85,7 @@ export function TeamPerformanceCard() {
     },
   ];
 
-  const ra = selectRaPerformance(state, RA_PERFORMANCE);
+  const ra = selectRaPerformance(state, []);
   const rt = ra.reduce(
     (a, r) => ({
       uploaded: a.uploaded + r.uploaded,

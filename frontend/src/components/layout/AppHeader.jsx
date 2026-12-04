@@ -38,7 +38,6 @@ import { Label } from "@/components/ui/label";
 import { useLeadGen } from "@/lib/leadgen/store";
 import {
   CURRENT_RA,
-  NOTIFICATIONS,
   getNotificationsForUser,
   getStoredReadNotificationIds,
   formatDate,

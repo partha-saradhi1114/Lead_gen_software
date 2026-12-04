@@ -1,13 +1,10 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
-import { SEED_TEAM } from "@/lib/leadgen/data";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { selectRaKpis } from "@/lib/leadgen/reducer";
 import {
   Activity,
   Award,
-  Briefcase,
   CheckCircle2,
   ChevronRight,
   Coins,
@@ -21,6 +18,7 @@ import {
   Lock,
   Mail,
   Microscope,
+  Briefcase,
   Share2,
   ShieldCheck,
   Sparkles,
@@ -53,7 +51,7 @@ const DEMO_ROLES = [
     role: "admin",
     title: "Master Admin",
     personaName: "Sriram",
-    desc: "Oversee lead allocation, quality audit & credit governance",
+    desc: "Create team roles, oversee lead allocation, quality audit & credit governance",
     email: "sriram@leadgen.pro",
     path: "/",
     icon: Crown,
@@ -68,45 +66,6 @@ const DEMO_ROLES = [
         "from-amber-600 via-orange-600 to-amber-700 hover:from-amber-500 hover:to-orange-600",
     },
   },
-  {
-    role: "ra",
-    title: "Research Analyst",
-    personaName: "Priya M",
-    desc: "Upload Excel sheets, ingest candidate pools & review rejections",
-    email: "priya.m@leadgen.pro",
-    path: "/ra",
-    icon: Microscope,
-    vertical: "All Categories",
-    theme: {
-      activeBorder:
-        "border-purple-500 ring-2 ring-purple-500/25 bg-purple-500/5",
-      iconBg:
-        "bg-gradient-to-br from-purple-500 to-indigo-600 text-white shadow-purple-500/30",
-      badge:
-        "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
-      buttonGradient:
-        "from-purple-600 via-indigo-600 to-purple-800 hover:from-purple-500 hover:to-indigo-700",
-    },
-  },
-  {
-    role: "bde",
-    title: "Admissions BDE",
-    personaName: "Ravi Kumar",
-    desc: "Access student leads, unlock contacts & log call dispositions",
-    email: "ravi.kumar@leadgen.pro",
-    path: "/bde",
-    icon: Briefcase,
-    vertical: "Students / Education",
-    theme: {
-      activeBorder: "border-cyan-500 ring-2 ring-cyan-500/25 bg-cyan-500/5",
-      iconBg:
-        "bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-cyan-500/30",
-      badge:
-        "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20",
-      buttonGradient:
-        "from-blue-600 via-cyan-600 to-indigo-700 hover:from-blue-500 hover:to-cyan-600",
-    },
-  },
 ];
 
 export default function LoginPage() {
@@ -116,6 +75,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
   const [demoModalOpen, setDemoModalOpen] = useState(false);
 
@@ -124,11 +84,11 @@ export default function LoginPage() {
   const state = leadGen?.state;
   const kpis = leadGen?.kpis;
 
-  const totalLeadsCount = state?.leads?.length || 4892;
+  const totalLeadsCount = state?.leads?.length ?? 0;
   const approvedLeadsCount =
     kpis?.approved ??
     state?.leads?.filter((l) => l.status === "approved")?.length ??
-    3840;
+    0;
   const precisionRate =
     totalLeadsCount > 0
       ? Math.round(
@@ -136,60 +96,52 @@ export default function LoginPage() {
             Math.max(1, totalLeadsCount - (kpis?.pending || 0))) *
             100,
         )
-      : 99.8;
+      : 0;
 
-  const priyaStats = useMemo(() => {
-    return selectRaKpis(state, "Priya M");
-  }, [state]);
-  const priyaApproved = priyaStats?.approved || 1450;
-  const priyaTotal = priyaStats?.total || 1453;
-  const priyaAccuracy =
-    priyaTotal > 0
-      ? ((priyaApproved / priyaTotal) * 100).toFixed(1)
-      : "99.8";
-
-  // Load all team members dynamically from static seed + localStorage
+  // Load Master Admin + dynamically created team members from store/localStorage
   const allTeamMembers = useMemo(() => {
-    const list = [
-      {
-        name: "Sriram",
-        email: "sriram@leadgen.pro",
-        phone: "+91 98450 12345",
-        role: "Master Admin",
-      },
-      ...SEED_TEAM,
-    ];
+    const map = new Map();
+    map.set("sriram@leadgen.pro", {
+      name: "Sriram",
+      email: "sriram@leadgen.pro",
+      phone: "+91 98450 12345",
+      role: "Master Admin",
+    });
+    for (const m of state?.team || []) {
+      if (m && m.email) map.set(m.email.toLowerCase(), m);
+    }
     try {
       const raw = localStorage.getItem("leadgen_team");
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const map = new Map();
-          list.forEach((m) => map.set(m.email.toLowerCase(), m));
+        if (Array.isArray(parsed)) {
           parsed.forEach((m) => {
             if (m && m.email) map.set(m.email.toLowerCase(), m);
           });
-          return Array.from(map.values());
         }
       }
     } catch {}
-    return list;
-  }, []);
+    return Array.from(map.values());
+  }, [state?.team]);
 
   const handleFillDemo = (demoEmail, demoRole) => {
     setEmail(demoEmail);
     setPassword("");
+    setLoginError("");
     setDemoModalOpen(false);
     toast.success(`Demo credentials filled for ${demoRole}`);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoginError("");
     if (!email.trim()) {
+      setLoginError("Please enter your work email address or username");
       toast.error("Please enter your work email address or username");
       return;
     }
     if (!password) {
+      setLoginError("Please enter your password");
       toast.error("Please enter your password");
       return;
     }
@@ -222,26 +174,32 @@ export default function LoginPage() {
         return;
       }
     } catch (err) {
-      // 1. If backend responded with an explicit rejection (401, 403, etc.), display it and abort
+      // 1. If backend responded with an explicit rejection (401, 403, 404 JSON message), display it and abort
       if (
         err.message &&
         !err.message.includes("Failed to fetch") &&
+        !err.message.includes("Failed to parse URL") &&
         !err.message.includes("NetworkError") &&
-        !err.message.includes("Load failed")
+        !err.message.includes("Load failed") &&
+        !/^HTTP \d+$/.test(err.message)
       ) {
-        toast.error(err.message || "Invalid credentials");
+        const msg = err.message || "Invalid credentials";
+        setLoginError(msg);
+        toast.error(msg);
         return;
       }
 
       // 2. In offline fallback, strictly require an existing authorized team member
       if (!matchedMember) {
-        toast.error("Account not found. Please contact your organization administrator.");
+        setLoginError("Account not exist");
+        toast.error("Account not exist");
         return;
       }
 
       // 3. Verify password — defaults to "Password@123" for seeded/demo accounts
       const validPassword = matchedMember.password || "Password@123";
       if (password !== validPassword) {
+        setLoginError("Invalid email or password");
         toast.error("Invalid email or password");
         return;
       }
@@ -366,7 +324,7 @@ export default function LoginPage() {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-slate-950/20 pointer-events-none" />
 
-              {/* FLOATING BADGE 1: Research Analyst Priya M Live Telemetry (Top-Left) */}
+              {/* FLOATING BADGE 1: Research Analyst Telemetry (Top-Left) */}
               <div
                 className="absolute left-3 top-3 flex items-center gap-2.5 rounded-xl border border-purple-500/35 bg-slate-950/90 px-3 py-2 backdrop-blur-md shadow-xl animate-float-gentle"
                 style={{ animationDelay: "0s" }}
@@ -376,19 +334,16 @@ export default function LoginPage() {
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                    <span>Priya M</span>
-                    <span className="rounded bg-purple-500/20 px-1 py-0.2 text-[9px] font-semibold text-purple-300">
-                      Research Analyst
-                    </span>
+                    <span>Research Analysts</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-[10px] text-slate-300">
                     <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    {priyaApproved.toLocaleString()} verified ({priyaAccuracy}%)
+                    {approvedLeadsCount.toLocaleString()} verified ({precisionRate}%)
                   </div>
                 </div>
               </div>
 
-              {/* FLOATING BADGE 2: Confirmed Admission Celebration Alert (Top-Right) */}
+              {/* FLOATING BADGE 2: Pipeline Status Alert (Top-Right) */}
               <div
                 className="absolute right-3 top-3 hidden sm:flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-slate-950/90 px-3 py-1.5 backdrop-blur-md shadow-xl animate-float-gentle"
                 style={{ animationDelay: "1.5s" }}
@@ -398,15 +353,15 @@ export default function LoginPage() {
                 </div>
                 <div>
                   <div className="text-[10px] font-extrabold text-emerald-400 flex items-center gap-1">
-                    <Sparkles className="size-3" /> Admission Confirmed!
+                    <Sparkles className="size-3" /> Live Lead Pipeline
                   </div>
                   <div className="text-[9px] text-slate-300 font-mono">
-                    Aarav S. · Full Stack AI
+                    {totalLeadsCount.toLocaleString()} total leads tracked
                   </div>
                 </div>
               </div>
 
-              {/* FLOATING BADGE 3: Admissions BDE Ravi Kumar Active Call with Soundwave (Bottom-Left) */}
+              {/* FLOATING BADGE 3: Admissions BDE Telemetry (Bottom-Left) */}
               <div
                 className="absolute left-3 bottom-3 flex items-center gap-2.5 rounded-xl border border-cyan-500/40 bg-slate-950/90 px-3 py-2 backdrop-blur-md shadow-2xl animate-float-gentle"
                 style={{ animationDelay: "1s" }}
@@ -416,23 +371,10 @@ export default function LoginPage() {
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                    <span>Ravi Kumar</span>
-                    <span className="rounded bg-cyan-500/20 px-1 py-0.2 text-[9px] font-semibold text-cyan-300">
-                      Admissions BDE
-                    </span>
+                    <span>Admissions BDE</span>
                   </div>
                   <div className="flex items-center gap-2 text-[10px] text-cyan-300">
-                    <span className="text-slate-300">Outreach Call</span>
-                    {/* Animated Equalizer Waveform */}
-                    <div className="flex items-center gap-0.5 h-3">
-                      <span className="w-0.5 rounded-full bg-cyan-400 animate-audio-1" />
-                      <span className="w-0.5 rounded-full bg-cyan-400 animate-audio-2" />
-                      <span className="w-0.5 rounded-full bg-cyan-400 animate-audio-3" />
-                      <span className="w-0.5 rounded-full bg-cyan-400 animate-audio-4" />
-                    </div>
-                    <span className="font-mono text-emerald-400 font-bold">
-                      Closure In Progress
-                    </span>
+                    <span className="text-slate-300">Outreach & Follow-ups</span>
                   </div>
                 </div>
               </div>
@@ -548,7 +490,10 @@ export default function LoginPage() {
                     id="email"
                     type="text"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (loginError) setLoginError("");
+                    }}
                     placeholder="name@leadgen.pro or username"
                     className="h-10 pl-10 text-sm bg-slate-950/70 border-slate-700/80 text-white placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20"
                     autoComplete="username"
@@ -577,7 +522,10 @@ export default function LoginPage() {
                     id="password"
                     type={showPassword ? "text" : "password"}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (loginError) setLoginError("");
+                    }}
                     placeholder="••••••••"
                     className="h-10 pl-10 pr-10 text-sm font-mono bg-slate-950/70 border-slate-700/80 text-white placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20"
                     autoComplete="current-password"
@@ -618,6 +566,15 @@ export default function LoginPage() {
                   256-bit SSL Encrypted
                 </span>
               </div>
+
+              {loginError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-400"
+                >
+                  {loginError}
+                </p>
+              )}
 
               {/* Submit Button */}
               <Button
@@ -726,7 +683,7 @@ export default function LoginPage() {
             })}
 
             {/* Custom Created Team Members (if any) */}
-            {allTeamMembers.length > 3 && (
+            {allTeamMembers.length > 1 && (
               <div className="pt-2 border-t border-slate-800">
                 <div className="text-[11px] font-semibold text-slate-400 mb-1.5">
                   Created Team Members:
@@ -734,10 +691,7 @@ export default function LoginPage() {
                 <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
                   {allTeamMembers
                     .filter(
-                      (m) =>
-                        !["sriram@leadgen.pro", "priya.m@leadgen.pro", "ravi.kumar@leadgen.pro"].includes(
-                          m.email?.toLowerCase()
-                        )
+                      (m) => m.email?.toLowerCase() !== "sriram@leadgen.pro",
                     )
                     .map((m) => (
                       <div
