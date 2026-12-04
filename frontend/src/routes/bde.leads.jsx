@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, LockOpen, Pencil, X } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
@@ -16,7 +17,12 @@ import { SearchableStageSelect } from "@/components/bde/SearchableStageSelect";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { useUnlock } from "@/components/bde/useUnlock";
-import { UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
+import {
+  UNLOCK_COST,
+  isConnected,
+  isInterested,
+  normalizeStage,
+} from "@/lib/leadgen/bde";
 import { fmt, formatDate, markBdeLeadsSeen } from "@/lib/leadgen/data";
 
 const BDE_CATEGORY_OPTIONS = [
@@ -62,8 +68,11 @@ export default function BdeLeads() {
       );
     }
   }, [bde, rows]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filterParam = searchParams.get("filter") || "";
+  const stageParam = searchParams.get("stage") || "";
   const [q, setQ] = useState("");
-  const [stage, setStage] = useState("all");
+  const [stage, setStage] = useState(() => stageParam || "all");
   const [category, setCategory] = useState("");
   const [editId, setEditId] = useState(null);
   const [viewedOpenIds, setViewedOpenIds] = useState(() => new Set());
@@ -171,12 +180,16 @@ export default function BdeLeads() {
         (stage === "all" ||
           r.stage === stage ||
           normalizeStage(r.stage) === stage) &&
+        (!filterParam ||
+          stage !== "all" ||
+          (filterParam === "connected" && isConnected(r.stage)) ||
+          (filterParam === "interested" && isInterested(r.stage))) &&
         matchesSelectedCategory(r.lead?.category || data.category, category) &&
         (!s ||
           (r.lead?.company || "").toLowerCase().includes(s) ||
           (r.lead?.contact || "").toLowerCase().includes(s)),
     );
-  }, [rows, q, stage, category, data.category]);
+  }, [rows, q, stage, filterParam, category, data.category]);
 
   return (
     <Panel>
@@ -192,7 +205,14 @@ export default function BdeLeads() {
         />
         <SearchableStageSelect
           value={stage}
-          onChange={setStage}
+          onChange={(nextStage) => {
+            setStage(nextStage);
+            if (filterParam) {
+              const next = new URLSearchParams(searchParams);
+              next.delete("filter");
+              setSearchParams(next, { replace: true });
+            }
+          }}
           allOption="All stages"
           allValue="all"
           compact

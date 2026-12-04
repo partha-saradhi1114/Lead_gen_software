@@ -146,8 +146,8 @@ const CONNECTED_STAGES = new Set([
   "Contact Person Changed",
 ]);
 
-const isConnected = (s) => CONNECTED_STAGES.has(normalizeStage(s));
-const isInterested = (s) => INTERESTED_STAGES.has(normalizeStage(s));
+export const isConnected = (s) => CONNECTED_STAGES.has(normalizeStage(s));
+export const isInterested = (s) => INTERESTED_STAGES.has(normalizeStage(s));
 
 /** Deterministic assignments: approved leads handed to each BDE. */
 export function buildSeedAssignments(leads, bdes) {

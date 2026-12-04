@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   Share2,
   Users,
@@ -139,16 +140,22 @@ export default function LeadAllocationPage() {
     <div className="space-y-4">
       {/* Top Metric Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/leads-review?tab=approved"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <CheckCircle2 className="size-4 text-emerald-500" /> Total Approved
           </div>
           <div className="mt-2 text-2xl font-bold text-foreground">
             {approvedLeads.length}
           </div>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/leads-review?tab=approved"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <AlertCircle className="size-4 text-amber-500" /> Unallocated
           </div>
@@ -158,25 +165,31 @@ export default function LeadAllocationPage() {
                 .length
             }
           </div>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/operations"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <Share2 className="size-4 text-blue-500" /> Allocated
           </div>
           <div className="mt-2 text-2xl font-bold text-blue-600">
             {approvedLeads.filter((l) => l.assignedTo || l.assignedName).length}
           </div>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <Link
+          to="/team?tab=bde"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <Users className="size-4 text-violet-500" /> Active BDEs
           </div>
           <div className="mt-2 text-2xl font-bold text-violet-600">
             {bdes.length}
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* Main Allocation Workspace */}

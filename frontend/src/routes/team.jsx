@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Eye, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { Panel, PanelHeader } from "@/components/common/Panel";
@@ -35,8 +36,17 @@ function matchesMemberRequest(req, member) {
 
 export default function TeamPage() {
   const { state, dispatch } = useLeadGen();
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
   const [open, setOpen] = useState(false);
-  const [roleTab, setRoleTab] = useState("bde");
+  const [roleTab, setRoleTab] = useState(() =>
+    tabParam && ["bde", "ra", "support"].includes(tabParam) ? tabParam : "bde",
+  );
+  useEffect(() => {
+    if (tabParam && ["bde", "ra", "support"].includes(tabParam)) {
+      setRoleTab(tabParam);
+    }
+  }, [tabParam]);
   const [selectedMember, setSelectedMember] = useState(null);
   const [memberModalTab, setMemberModalTab] = useState("permissions");
   const masterAdmin = isMasterAdmin();
