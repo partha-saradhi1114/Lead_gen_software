@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -462,6 +463,7 @@ export function AddMemberDialog({
   const [status, setStatus] = useState("Active");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [allowDownload, setAllowDownload] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
@@ -476,6 +478,7 @@ export function AddMemberDialog({
       setStatus("Active");
       setPassword("");
       setShowPassword(false);
+      setAllowDownload(false);
       setFieldErrors({});
     }
   }, [open, defaultRole]);
@@ -558,6 +561,7 @@ export function AddMemberDialog({
         phone: phoneResult.formatted,
         role,
         ...(role === "BDE" && { category: resolvedCategory, department: resolvedCategory }),
+        ...(role === "Support Admin" && { allowDownload }),
         status,
         password: password.trim(),
       },
@@ -570,7 +574,7 @@ export function AddMemberDialog({
         role === "BDE"
           ? `Category: ${resolvedCategory} · Mobile: ${phoneResult.formatted}`
           : role === "Support Admin"
-            ? `RA + BDE Operations (Download requires Master approval) · Mobile: ${phoneResult.formatted}`
+            ? `${allowDownload ? "Direct lead downloads pre-enabled" : "Download requires Master approval"} · Mobile: ${phoneResult.formatted}`
             : `Mobile: ${phoneResult.formatted}`,
     });
   };
@@ -615,8 +619,9 @@ export function AddMemberDialog({
         </div>
         {role === "Support Admin" && (
           <p className="mt-1.5 rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900">
-            Support Admin oversees both Researchers and BDEs across Admin pages,
-            and must request Master Admin permission for every lead download.
+            {allowDownload
+              ? "Support Admin oversees both Researchers and BDEs across Admin pages, with direct lead downloads pre-enabled by Master Admin."
+              : "Support Admin oversees both Researchers and BDEs across Admin pages, and must request Master Admin permission for lead downloads unless pre-enabled below."}
           </p>
         )}
       </Field>
@@ -940,6 +945,29 @@ export function AddMemberDialog({
           Secure initial password for employee's first sign in.
         </p>
       </Field>
+
+      {role === "Support Admin" && canCreateSupportAdmin && (
+        <label
+          htmlFor="m-allow-download"
+          className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-3 transition-colors hover:bg-muted/70"
+        >
+          <Checkbox
+            id="m-allow-download"
+            checked={allowDownload}
+            onCheckedChange={(checked) => setAllowDownload(Boolean(checked))}
+            className="mt-0.5"
+          />
+          <div className="space-y-0.5">
+            <div className="text-xs font-semibold text-foreground">
+              Enable Lead Download Permission
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              Pre-approve direct lead downloads so this Support Admin does not
+              need to request Master Admin approval each time.
+            </p>
+          </div>
+        </label>
+      )}
     </FormDialog>
   );
 }

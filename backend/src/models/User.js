@@ -51,6 +51,11 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // For Support Admins: Pre-approved direct lead downloads granted by Master Admin
+    allowDownload: {
+      type: Boolean,
+      default: false,
+    },
     active: {
       type: Boolean,
       default: true,

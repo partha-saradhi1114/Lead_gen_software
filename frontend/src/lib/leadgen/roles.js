@@ -1,9 +1,68 @@
-export function getStoredUser() {
+export function getAuthToken() {
+  if (typeof window === "undefined") return null;
   try {
-    if (typeof window === "undefined") return {};
-    return JSON.parse(localStorage.getItem("user") || "{}") || {};
+    const sess = window.sessionStorage?.getItem("token");
+    if (sess) return sess;
+  } catch {
+    // ignore sessionStorage errors
+  }
+  try {
+    return window.localStorage?.getItem("token") || null;
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredUser() {
+  if (typeof window === "undefined") return {};
+  try {
+    const sessRaw = window.sessionStorage?.getItem("user");
+    if (sessRaw) {
+      return JSON.parse(sessRaw) || {};
+    }
+  } catch {
+    // ignore sessionStorage errors
+  }
+  try {
+    return JSON.parse(window.localStorage?.getItem("user") || "{}") || {};
   } catch {
     return {};
+  }
+}
+
+export function clearAuthSession() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage?.removeItem("token");
+    window.sessionStorage?.removeItem("user");
+  } catch {
+    // ignore sessionStorage errors
+  }
+  try {
+    window.localStorage?.removeItem("token");
+    window.localStorage?.removeItem("user");
+  } catch {
+    // ignore localStorage errors
+  }
+}
+
+export function setAuthSession(token, user, { remember = false } = {}) {
+  if (typeof window === "undefined") return;
+  clearAuthSession();
+  const target = remember ? window.localStorage : window.sessionStorage;
+  try {
+    if (target) {
+      target.setItem("token", token);
+      target.setItem("user", JSON.stringify(user));
+    }
+  } catch {
+    // fall back to localStorage if sessionStorage is unavailable
+    try {
+      window.localStorage?.setItem("token", token);
+      window.localStorage?.setItem("user", JSON.stringify(user));
+    } catch {
+      // ignore storage quota errors
+    }
   }
 }
 

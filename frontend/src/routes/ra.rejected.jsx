@@ -10,6 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -19,19 +26,16 @@ import {
 } from "@/components/ui/dialog";
 import { useRaData } from "@/components/ra/useRaData";
 import {
+  LEAD_CATEGORIES,
   REJECTION_REASONS,
   fmt,
   formatDate,
 } from "@/lib/leadgen/data";
-import { isValidEmail, validateLeadPhone } from "@/lib/leadgen/validation";
-
-const CATEGORY_OPTIONS = [
-  "Student/Corporate training",
-  "Health camp",
-  "Health insurance",
-  "Corporate firm",
-  "Others",
-];
+import {
+  isCompanyCountryDisabledCategory,
+  isValidEmail,
+  validateLeadPhone,
+} from "@/lib/leadgen/validation";
 
 export default function RejectedLeads() {
   const { leads } = useRaData();
@@ -47,7 +51,7 @@ export default function RejectedLeads() {
     () =>
       Array.from(
         new Set([
-          ...CATEGORY_OPTIONS,
+          ...LEAD_CATEGORIES,
           ...rejected.map((l) => l.category || l.industry).filter(Boolean),
         ]),
       ),
@@ -181,11 +185,10 @@ export default function RejectedLeads() {
 const FIELDS = [
   ["company", "Company Name"],
   ["contact", "Contact Person"],
-  ["designation", "Designation"],
   ["phone", "Phone Number"],
   ["email", "Email"],
   ["location", "Location"],
-  ["industry", "Industry"],
+  ["category", "Category"],
 ];
 
 function ResubmitDialog({ lead, leads, onClose }) {
@@ -195,15 +198,36 @@ function ResubmitDialog({ lead, leads, onClose }) {
 
   useEffect(() => {
     if (lead) {
-      setV(Object.fromEntries(FIELDS.map(([k]) => [k, String(lead[k] ?? "")])));
+      setV({
+        company: String(lead.company ?? ""),
+        contact: String(lead.contact ?? ""),
+        phone: String(lead.phone ?? ""),
+        email: String(lead.email ?? ""),
+        location: String(lead.stateCity || lead.location || ""),
+        category: String(lead.category || lead.industry || LEAD_CATEGORIES[0]),
+      });
       setErrors({});
     }
   }, [lead]);
 
+  const companyLocationOptional = isCompanyCountryDisabledCategory(v.category);
+
+  const categoryOptions = useMemo(() => {
+    const current = String(v.category || "").trim();
+    return Array.from(
+      new Set([...LEAD_CATEGORIES, ...(current ? [current] : [])]),
+    );
+  }, [v.category]);
+
   const submit = () => {
     const e = {};
-    for (const [k, label] of FIELDS)
-      if (k !== "email" && !v[k]?.trim()) e[k] = `${label} is required`;
+    for (const [k, label] of FIELDS) {
+      if (k === "email") continue;
+      if (companyLocationOptional && (k === "company" || k === "location")) {
+        continue;
+      }
+      if (!v[k]?.trim()) e[k] = `${label} is required`;
+    }
     if (v.phone) {
       const phoneCheck = validateLeadPhone(v.phone, leads, {
         allowCountryCode: true,
@@ -219,11 +243,17 @@ function ResubmitDialog({ lead, leads, onClose }) {
     dispatch({
       type: "resubmit",
       id: lead.id,
-      changes: Object.fromEntries(FIELDS.map(([k]) => [k, v[k].trim()])),
+      changes: {
+        ...Object.fromEntries(FIELDS.map(([k]) => [k, String(v[k] ?? "").trim()])),
+        stateCity: String(v.location ?? "").trim(),
+      },
     });
-    toast.success(`${v.company} resubmitted for review`, {
-      description: "The earlier rejection is kept in the lead's history.",
-    });
+    toast.success(
+      `${v.company?.trim() || v.contact?.trim() || "Lead"} resubmitted for review`,
+      {
+        description: "The earlier rejection is kept in the lead's history.",
+      },
+    );
     onClose();
   };
 
@@ -235,7 +265,9 @@ function ResubmitDialog({ lead, leads, onClose }) {
             <DialogHeader>
               <DialogTitle>Correct &amp; resubmit</DialogTitle>
               <DialogDescription>
-                Lead #{lead.id} · batch {lead.batchId}
+                {lead.uploadedOn
+                  ? `Uploaded on ${formatDate(lead.uploadedOn)}`
+                  : "Update lead details and resubmit for review"}
               </DialogDescription>
             </DialogHeader>
             <div className="rounded-md bg-tint-red px-3 py-2 text-xs text-tint-red-foreground">
@@ -252,26 +284,56 @@ function ResubmitDialog({ lead, leads, onClose }) {
               ))}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {FIELDS.map(([k, label]) => (
-                <div key={k} className="space-y-1">
-                  <Label htmlFor={`rs-${k}`} className="text-xs">
-                    {label}
-                    {k !== "email" && " *"}
-                  </Label>
-                  <Input
-                    id={`rs-${k}`}
-                    value={v[k] ?? ""}
-                    onChange={(e) =>
-                      setV((s) => ({ ...s, [k]: e.target.value }))
-                    }
-                    aria-invalid={!!errors[k]}
-                    className={errors[k] ? "border-destructive" : ""}
-                  />
-                  {errors[k] && (
-                    <p className="text-[11px] text-destructive">{errors[k]}</p>
-                  )}
-                </div>
-              ))}
+              {FIELDS.map(([k, label]) => {
+                const isOptional =
+                  k === "email" ||
+                  (companyLocationOptional && (k === "company" || k === "location"));
+                return (
+                  <div key={k} className="space-y-1">
+                    <Label htmlFor={`rs-${k}`} className="text-xs">
+                      {label}
+                      {!isOptional && " *"}
+                    </Label>
+                    {k === "category" ? (
+                      <Select
+                        value={v.category || LEAD_CATEGORIES[0]}
+                        onValueChange={(nextCategory) =>
+                          setV((s) => ({ ...s, category: nextCategory }))
+                        }
+                      >
+                        <SelectTrigger id={`rs-${k}`} aria-label="Category">
+                          <SelectValue placeholder="Select category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {categoryOptions.map((c) => (
+                            <SelectItem key={c} value={c}>
+                              {c}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Input
+                        id={`rs-${k}`}
+                        value={v[k] ?? ""}
+                        placeholder={
+                          companyLocationOptional && (k === "company" || k === "location")
+                            ? "Not required for this category"
+                            : undefined
+                        }
+                        onChange={(e) =>
+                          setV((s) => ({ ...s, [k]: e.target.value }))
+                        }
+                        aria-invalid={!!errors[k]}
+                        className={errors[k] ? "border-destructive" : ""}
+                      />
+                    )}
+                    {errors[k] && (
+                      <p className="text-[11px] text-destructive">{errors[k]}</p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>

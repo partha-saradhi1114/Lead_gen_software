@@ -148,11 +148,24 @@ const leadSchema = new mongoose.Schema(
     assignedOn: {
       type: Date,
     },
+    assignedBy: {
+      type: String,
+    },
     // BDEs who paid credits to reveal phone & email
     unlockedBy: [
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
+      },
+    ],
+    unlockedAt: {
+      type: Date,
+    },
+    unlockHistory: [
+      {
+        bdeId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        bdeName: { type: String },
+        unlockedAt: { type: Date, default: Date.now },
       },
     ],
     stage: {

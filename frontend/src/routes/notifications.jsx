@@ -32,9 +32,11 @@ import {
   getStoredReadNotificationIds,
   saveStoredReadNotificationIds,
   markNotificationsAsRead,
+  isNotificationRead,
 } from "@/lib/leadgen/data";
+import { api } from "@/lib/api";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { getStoredUser } from "@/lib/leadgen/roles";
+import { getStoredUser, isSupportAdmin } from "@/lib/leadgen/roles";
 import { DownloadRequestsList } from "@/components/dashboard/DownloadRequestsPanel";
 
 const TONE_CLASSES = {
@@ -46,17 +48,46 @@ const TONE_CLASSES = {
 
 function getAdminNotificationMeta(n) {
   if (!n) return null;
+  if (n.actionUrl || n.actionLabel || n.category) {
+    return {
+      category: n.category || "Operations Alert",
+      actionLabel: n.actionLabel || "Open",
+      actionUrl: n.actionUrl || "/notifications",
+      description:
+        n.message ||
+        n.title ||
+        "Operational notification regarding leads, credits, or team activity.",
+    };
+  }
   const title = n.title || "";
   const titleLower = title.toLowerCase();
 
-  if (titleLower.includes("awaiting review") || titleLower.includes("uploaded by")) {
+  if (
+    titleLower.includes("download") ||
+    n.type === "download_request" ||
+    n.type === "download_approved" ||
+    n.type === "download_rejected"
+  ) {
+    return {
+      category: "Download Governance",
+      actionLabel: n.type === "download_request" ? "Review Request" : "Open Reports",
+      actionUrl: n.type === "download_request" ? "/notifications?tab=downloads" : "/reports",
+      description: n.message || n.title,
+    };
+  }
+
+  if (
+    titleLower.includes("awaiting review") ||
+    titleLower.includes("uploaded by") ||
+    titleLower.includes("resubmitted")
+  ) {
     return {
       category: "Leads Review",
       actionLabel: "Review Leads",
       actionUrl: "/leads-review",
       description:
         n.message ||
-        "Research Analyst Priya M has uploaded a batch of 48 leads awaiting admin verification and QA validation.",
+        "New uploaded or resubmitted leads are awaiting verification and review.",
     };
   }
 
@@ -67,7 +98,7 @@ function getAdminNotificationMeta(n) {
       actionUrl: "/credits",
       description:
         n.message ||
-        "BDE Kiran Varma requested a 200 credit top-up to continue sales outreach for assigned prospect accounts.",
+        "A BDE requested a credit top-up for sales outreach.",
     };
   }
 
@@ -78,7 +109,7 @@ function getAdminNotificationMeta(n) {
       actionUrl: "/credits",
       description:
         n.message ||
-        "BDE Ravi Kumar has consumed 84% of their assigned credit allocation. Review usage patterns and replenish if required.",
+        "Review BDE credit usage and replenish allocations if needed.",
     };
   }
 
@@ -89,18 +120,18 @@ function getAdminNotificationMeta(n) {
       actionUrl: "/operations",
       description:
         n.message ||
-        "12 client follow-ups across the sales team have passed their due dates. Immediate follow-up action required.",
+        "Scheduled client follow-ups require review in Operations.",
     };
   }
 
-  if (titleLower.includes("interested") || titleLower.includes("team")) {
+  if (titleLower.includes("interested") || titleLower.includes("converted") || titleLower.includes("team")) {
     return {
-      category: "Team Activity",
-      actionLabel: "View Team Activity",
-      actionUrl: "/team",
+      category: "Pipeline Activity",
+      actionLabel: "View Operations",
+      actionUrl: "/operations",
       description:
         n.message ||
-        "BDE Anitha Reddy successfully converted 6 prospects into the Interested pipeline stage.",
+        "Sales pipeline update recorded by a BDE.",
     };
   }
 
@@ -117,12 +148,31 @@ function getAdminNotificationMeta(n) {
 export default function AdminNotificationsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { state } = useLeadGen();
+  const { state, dispatch } = useLeadGen();
+  const storedUser = getStoredUser();
+  const supportAdmin = isSupportAdmin(storedUser);
+  const userKey = (storedUser?.email || storedUser?.name || "admin")
+    .trim()
+    .toLowerCase();
   const [tab, setTab] = useState(() =>
     searchParams.get("tab") === "downloads" ? "downloads" : "all",
   );
   const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
   const [selectedNotification, setSelectedNotification] = useState(null);
+
+  useEffect(() => {
+    api
+      .getNotifications?.()
+      .then((res) => {
+        if (Array.isArray(res?.notifications) && res.notifications.length > 0) {
+          dispatch({
+            type: "hydrate",
+            state: { notifications: res.notifications },
+          });
+        }
+      })
+      .catch(() => {});
+  }, [dispatch]);
 
   useEffect(() => {
     if (searchParams.get("tab") === "downloads") {
@@ -138,13 +188,13 @@ export default function AdminNotificationsPage() {
   );
 
   const notifications = useMemo(() => {
-    const user = getStoredUser();
     return getNotificationsForUser(
-      "admin",
-      user?.name || "Sriram",
+      supportAdmin ? "support_admin" : "admin",
+      storedUser?.name || "Sriram",
       state?.notifications,
+      storedUser?.email,
     );
-  }, [state?.notifications]);
+  }, [supportAdmin, storedUser?.name, storedUser?.email, state?.notifications]);
 
   useEffect(() => {
     const handleReadChange = () => {
@@ -169,26 +219,32 @@ export default function AdminNotificationsPage() {
         n.urgent ||
         (n.title && n.title.toLowerCase().includes("immediate"));
       if (tab === "urgent") return isUrgent;
-      if (tab === "unread") return !readSet.has(String(n.id));
+      if (tab === "unread")
+        return !isNotificationRead(n, readSet, storedUser);
       return true;
     });
-  }, [notifications, tab, readSet]);
+  }, [notifications, tab, readSet, storedUser]);
 
   const unreadCount = useMemo(
-    () => notifications.filter((n) => !readSet.has(String(n.id))).length,
-    [notifications, readSet],
+    () =>
+      notifications.filter((n) => !isNotificationRead(n, readSet, storedUser))
+        .length,
+    [notifications, readSet, storedUser],
   );
 
   const markAllRead = () => {
     if (unreadCount === 0) return;
-    const updated = markNotificationsAsRead(notifications.map((n) => n.id));
+    const allIds = notifications.map((n) => n.id);
+    const updated = markNotificationsAsRead(allIds);
     setReadSet(new Set(updated));
+    api.markNotificationsRead?.(allIds, userKey).catch(() => {});
     toast.success("All admin notifications marked as read");
   };
 
   const markOneRead = (id, showToast = false) => {
     const updated = markNotificationsAsRead([id]);
     setReadSet(new Set(updated));
+    api.markNotificationsRead?.([id], userKey).catch(() => {});
     if (showToast) {
       toast.success("Notification marked as read");
     }
@@ -205,7 +261,7 @@ export default function AdminNotificationsPage() {
   const handleOpenNotification = (n) => {
     // When opening the notification, mark it as read so the notification number
     // immediately decreases in both the bell icon and notification panel!
-    if (!readSet.has(String(n.id))) {
+    if (!isNotificationRead(n, readSet, storedUser)) {
       markOneRead(n.id, false);
     }
     setSelectedNotification(n);
@@ -216,7 +272,7 @@ export default function AdminNotificationsPage() {
     : null;
 
   const isSelectedRead = selectedNotification
-    ? readSet.has(String(selectedNotification.id))
+    ? isNotificationRead(selectedNotification, readSet, storedUser)
     : false;
 
   const isSelectedUrgent = selectedNotification
@@ -269,8 +325,9 @@ export default function AdminNotificationsPage() {
             {
               key: "unread",
               label: "Unread",
-              count: notifications.filter((n) => !readSet.has(String(n.id)))
-                .length,
+              count: notifications.filter(
+                (n) => !isNotificationRead(n, readSet, storedUser),
+              ).length,
             },
             {
               key: "downloads",
@@ -291,7 +348,7 @@ export default function AdminNotificationsPage() {
           </div>
         ) : (
           filtered.map((n) => {
-            const isRead = readSet.has(String(n.id));
+            const isRead = isNotificationRead(n, readSet, storedUser);
             const isUrgent =
               n.tone === "red" ||
               n.urgent ||

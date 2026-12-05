@@ -1,19 +1,14 @@
 import { useMemo } from "react";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { CURRENT_BDE, followUpBucket, selectBdeKpis } from "@/lib/leadgen/bde";
-import { BDE_CATEGORIES, TODAY } from "@/lib/leadgen/data";
+import { BDE_CATEGORIES, currentDate } from "@/lib/leadgen/data";
+import { getStoredUser } from "@/lib/leadgen/roles";
 
 /** Assigned leads, follow-ups and credits for the signed-in BDE (sample identity for now). */
 export function useBdeData() {
   const { state, dispatch } = useLeadGen();
   return useMemo(() => {
-    const storedUser = (() => {
-      try {
-        return JSON.parse(localStorage.getItem("user") || "{}");
-      } catch {
-        return {};
-      }
-    })();
+    const storedUser = getStoredUser();
     const bde =
       (storedUser.role === "bde" ||
         storedUser.role === "BDE" ||
@@ -21,8 +16,7 @@ export function useBdeData() {
         storedUser.name
         ? storedUser.name
         : CURRENT_BDE;
-    const category =
-      storedUser.category || BDE_CATEGORIES[bde] || "Students / Education";
+    const todayIso = currentDate();
 
     const byId = new Map();
     state.leads.forEach((l) => {
@@ -123,25 +117,47 @@ export function useBdeData() {
         checkList(lead.unlockedBy);
 
       if (leadAssigned && !assignedLeadIds.has(String(lead.id))) {
+        const assignedIso = lead.assignedOn
+          ? String(lead.assignedOn).slice(0, 10)
+          : todayIso;
+        const unlockIso =
+          lead.unlockedAt || lead.unlockHistory?.[0]?.unlockedAt || undefined;
         extraAssignments.push({
           leadId: lead.id,
           bde,
-          assignedOn: lead.assignedOn || TODAY,
+          assignedOn: assignedIso,
           stage: lead.stage || "New",
           unlocked: isLeadUnlocked(null, lead),
+          unlockedAt: unlockIso,
           adminReminded: !isDoneLead && Boolean(lead.adminReminded || isRemindedForMe),
           adminRemindNote: lead.adminRemindNote || "Immediate action required!",
           followUp: {
-            on: lead.followUpDate || TODAY,
+            on: lead.followUpDate
+              ? String(lead.followUpDate).slice(0, 10)
+              : todayIso,
             note: lead.notes || "Admin Reminder: Immediate action required!",
             done: isDoneLead,
-            ...(isDoneLead ? { doneOn: TODAY } : {}),
+            ...(isDoneLead ? { doneOn: todayIso } : {}),
           },
           activity: [
             {
-              on: TODAY,
-              text: "Lead assigned by Master Admin",
+              on: assignedIso,
+              text: `Lead assigned by ${lead.assignedBy || "Master Admin"}`,
             },
+            ...(unlockIso
+              ? [
+                  {
+                    on: String(unlockIso).slice(0, 10),
+                    timestamp: unlockIso,
+                    time: new Date(unlockIso).toLocaleTimeString("en-US", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: true,
+                    }),
+                    text: "Contact unlocked (1 credit)",
+                  },
+                ]
+              : []),
           ],
         });
       }
@@ -154,10 +170,80 @@ export function useBdeData() {
       ...extraAssignments,
     ];
 
-    const rows = allMyAssignments
+    const teamMember = (state.team || []).find(
+      (m) =>
+        (storedUser.email &&
+          m?.email?.toLowerCase() === storedUser.email.toLowerCase()) ||
+        (m?.name && m.name.toLowerCase() === bdeName),
+    );
+    const bdeEntry = (state.bdes || []).find(
+      (b) => b?.name && b.name.toLowerCase() === bdeName,
+    );
+    const categoryCounts = {};
+    const assignedCategories = [];
+    const seenCategories = new Set();
+    allMyAssignments.forEach((a) => {
+      const rawCat = byId.get(a.leadId)?.category;
+      const cleanCat = rawCat ? String(rawCat).trim() : "";
+      if (cleanCat && cleanCat !== "Students / Education") {
+        categoryCounts[cleanCat] = (categoryCounts[cleanCat] || 0) + 1;
+        if (!seenCategories.has(cleanCat)) {
+          seenCategories.add(cleanCat);
+          assignedCategories.push(cleanCat);
+        }
+      }
+    });
+    const teamCategory = (
+      teamMember?.category ||
+      teamMember?.department ||
+      bdeEntry?.category ||
+      ""
+    ).trim();
+    const storedCategory = (
+      storedUser.category ||
+      storedUser.department ||
+      ""
+    ).trim();
+    const assignedCategorySummary =
+      assignedCategories.length === 1
+        ? assignedCategories[0]
+        : assignedCategories.length > 1
+          ? assignedCategories.join(", ")
+          : "";
+    const category =
+      assignedCategorySummary ||
+      (teamCategory && teamCategory !== "Student/Corporate training"
+        ? teamCategory
+        : "") ||
+      (storedCategory && storedCategory !== "Student/Corporate training"
+        ? storedCategory
+        : "") ||
+      teamCategory ||
+      storedCategory ||
+      BDE_CATEGORIES[bde] ||
+      "Student/Corporate training";
+    const categories =
+      assignedCategories.length > 0 ? assignedCategories : [category];
+
+    const seenRowLeadIds = new Set();
+    const dedupedAssignments = [];
+    for (const a of allMyAssignments) {
+      const idStr = String(a?.leadId ?? "");
+      if (!idStr || seenRowLeadIds.has(idStr)) continue;
+      seenRowLeadIds.add(idStr);
+      dedupedAssignments.push(a);
+    }
+
+    const rows = dedupedAssignments
       .map((a) => {
         const rawLead = byId.get(a.leadId);
         if (!rawLead) return null;
+        const effectiveStage =
+          a.stage && String(a.stage).trim().toLowerCase() !== "new"
+            ? a.stage
+            : rawLead.stage && String(rawLead.stage).trim().toLowerCase() !== "new"
+              ? rawLead.stage
+              : a.stage || rawLead.stage || "New";
         const isDone = Boolean(
           a.followUp?.done ||
             rawLead.followUpDone ||
@@ -173,6 +259,7 @@ export function useBdeData() {
         );
         const lead = {
           ...rawLead,
+          stage: effectiveStage,
           category: rawLead.category || category,
           adminReminded: isReminded,
         };
@@ -184,7 +271,7 @@ export function useBdeData() {
           a.followUp ||
           (rawLead.followUpDate || isReminded || isDone
             ? {
-                on: rawLead.followUpDate || TODAY,
+                on: rawLead.followUpDate || todayIso,
                 note:
                   rawLead.notes ||
                   (isReminded
@@ -200,7 +287,7 @@ export function useBdeData() {
           ? {
               ...rawFollowUp,
               done: Boolean(rawFollowUp.done || isDone),
-              ...(isDone && !rawFollowUp.doneOn ? { doneOn: TODAY } : {}),
+              ...(isDone && !rawFollowUp.doneOn ? { doneOn: todayIso } : {}),
             }
           : null;
 
@@ -208,6 +295,15 @@ export function useBdeData() {
 
         return {
           ...a,
+          stage: effectiveStage,
+          activity: Array.isArray(a.activity)
+            ? a.activity
+            : [
+                {
+                  on: a.assignedOn || rawLead.assignedOn || todayIso,
+                  text: `Lead assigned by ${rawLead.assignedBy || "Master Admin"}`,
+                },
+              ],
           adminReminded: isReminded,
           adminRemindNote:
             rawLead.adminRemindNote ||
@@ -215,6 +311,10 @@ export function useBdeData() {
             "Immediate action required!",
           unlocked,
           unlockedByMe,
+          unlockedAt:
+            a.unlockedAt ||
+            rawLead.unlockedAt ||
+            rawLead.unlockHistory?.[0]?.unlockedAt,
           isViewed,
           lead,
           followUp,
@@ -233,6 +333,8 @@ export function useBdeData() {
       dispatch,
       bde,
       category,
+      categories,
+      categoryCounts,
     };
   }, [state, dispatch]);
 }

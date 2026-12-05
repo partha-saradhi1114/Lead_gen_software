@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { isConnected, isInterested } from "@/lib/leadgen/bde";
 import { formatDate } from "@/lib/leadgen/data";
 
 export default function OperationsPage() {
@@ -57,8 +58,15 @@ export default function OperationsPage() {
   const pipelineLeads = useMemo(() => {
     return (state.leads || [])
       .filter((l) => {
-        const isAssigned = Boolean(l.assignedName || l.assignedTo);
-        const matchesBde = bdeFilter === "all" || l.assignedName === bdeFilter;
+        const isAssigned = Boolean(
+          l.assignedName ||
+            l.assignedTo ||
+            (Array.isArray(l.assignedBdes) && l.assignedBdes.length > 0),
+        );
+        const matchesBde =
+          bdeFilter === "all" ||
+          l.assignedName === bdeFilter ||
+          (Array.isArray(l.assignedBdes) && l.assignedBdes.includes(bdeFilter));
         const matchesSearch =
           !searchTerm ||
           (l.company || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -73,35 +81,33 @@ export default function OperationsPage() {
       });
   }, [state.leads, bdeFilter, searchTerm]);
 
+  const isFollowUpLead = (l) => {
+    const stageLower = String(l.stage || "").toLowerCase();
+    return (
+      [
+        "follow-up",
+        "follow_up",
+        "followup",
+        "follow-up required",
+        "call back requested",
+      ].includes(stageLower) || Boolean(l.followUpDate)
+    );
+  };
+
   // Filter leads that have follow-ups or are assigned to BDEs
   const followUpLeads = useMemo(() => {
     return pipelineLeads.filter((l) => {
-      const stageLower = String(l.stage || "").toLowerCase();
       if (activeTab === "all") return true;
-      if (activeTab === "connected") return stageLower === "connected";
-      if (activeTab === "interested") {
-        return ["interested", "converted"].includes(stageLower);
-      }
-      return (
-        ["follow-up", "follow_up", "followup"].includes(stageLower) ||
-        Boolean(l.followUpDate)
-      );
+      if (activeTab === "connected") return isConnected(l.stage);
+      if (activeTab === "interested") return isInterested(l.stage);
+      return isFollowUpLead(l);
     });
   }, [pipelineLeads, activeTab]);
 
   // Operational metrics
-  const connectedCount = leads.filter(
-    (l) => String(l.stage || "").toLowerCase() === "connected",
-  ).length;
-  const interestedCount = leads.filter((l) =>
-    ["interested", "converted"].includes(String(l.stage || "").toLowerCase()),
-  ).length;
-  const followUpCount = leads.filter(
-    (l) =>
-      ["follow-up", "follow_up", "followup"].includes(
-        String(l.stage || "").toLowerCase(),
-      ) || Boolean(l.followUpDate),
-  ).length;
+  const connectedCount = leads.filter((l) => isConnected(l.stage)).length;
+  const interestedCount = leads.filter((l) => isInterested(l.stage)).length;
+  const followUpCount = leads.filter(isFollowUpLead).length;
 
   const activePipelineCount = pipelineLeads.length;
 

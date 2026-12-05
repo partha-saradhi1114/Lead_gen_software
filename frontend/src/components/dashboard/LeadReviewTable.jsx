@@ -39,6 +39,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { getStoredUser } from "@/lib/leadgen/roles";
 import { api } from "@/lib/api";
 import {
   LEAD_CATEGORIES,
@@ -88,14 +89,8 @@ export function getResearcherDisplayName(lead) {
 }
 
 function getCurrentApproverName() {
-  try {
-    if (typeof window !== "undefined" && window.localStorage) {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      if (user?.name) return user.name;
-    }
-  } catch {
-    // ignore storage errors
-  }
+  const user = getStoredUser();
+  if (user?.name) return user.name;
   return "Sriram";
 }
 

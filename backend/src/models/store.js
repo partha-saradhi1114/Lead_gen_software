@@ -164,6 +164,51 @@ class LeadGenStore {
     };
   }
 
+  getNotifications() {
+    this.state.notifications = this.state.notifications || [];
+    return this.state.notifications;
+  }
+
+  addNotifications(list = []) {
+    const incoming = (Array.isArray(list) ? list : [list]).filter(
+      (n) => n && n.title && n.role,
+    );
+    if (incoming.length === 0) return [];
+    const normalized = incoming.map((n) => ({
+      time: "Just now",
+      tone: "blue",
+      readBy: [],
+      createdAt: new Date().toISOString(),
+      ...n,
+      id: String(n.id || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
+    }));
+    const incomingIds = new Set(normalized.map((n) => String(n.id)));
+    const existing = (this.state.notifications || []).filter(
+      (n) => !incomingIds.has(String(n.id)),
+    );
+    this.state.notifications = [...normalized, ...existing].slice(0, 200);
+    this.persistState();
+    return normalized;
+  }
+
+  markNotificationsRead(ids = [], userKey = "") {
+    if (!Array.isArray(ids) || ids.length === 0 || !userKey) return 0;
+    const idSet = new Set(ids.map(String));
+    const keyLower = String(userKey).trim().toLowerCase();
+    let updatedCount = 0;
+    this.state.notifications = (this.state.notifications || []).map((n) => {
+      if (!idSet.has(String(n.id))) return n;
+      const readBy = Array.isArray(n.readBy) ? [...n.readBy] : [];
+      if (!readBy.includes(keyLower)) {
+        readBy.push(keyLower);
+        updatedCount++;
+      }
+      return { ...n, readBy };
+    });
+    if (updatedCount > 0) this.persistState();
+    return updatedCount;
+  }
+
   getLeadById(id) {
     const numericId = Number(id);
     return this.state.leads.find((l) => l.id === id || l.id === numericId);
@@ -175,10 +220,17 @@ class LeadGenStore {
     const now = new Date();
     const nowIso = now.toISOString();
     const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const byUploader = new Map();
 
     this.state.leads = this.state.leads.map((l) => {
       if ((idSet.has(l.id) || idSet.has(String(l.id))) && l.status === "pending") {
         count++;
+        const uploader = l.uploaderName || l.uploadedBy || l.researcher || "";
+        if (uploader && uploader.toLowerCase() !== "research analyst") {
+          const list = byUploader.get(uploader) || [];
+          list.push(l);
+          byUploader.set(uploader, list);
+        }
         return {
           ...l,
           status: "approved",
@@ -189,6 +241,32 @@ class LeadGenStore {
       }
       return l;
     });
+
+    const raNotifs = [];
+    for (const [uploader, items] of byUploader.entries()) {
+      const sampleLabel = items[0]?.company || items[0]?.contact || "Lead";
+      raNotifs.push({
+        id: `approve_${now.getTime()}_${uploader.toLowerCase().replace(/\s+/g, "_")}`,
+        type: "lead_approved",
+        role: "ra",
+        targetUser: uploader,
+        leadId: items.length === 1 ? items[0]?.id : undefined,
+        company: sampleLabel,
+        title:
+          items.length === 1
+            ? `Lead approved by ${reviewedBy}: ${sampleLabel}`
+            : `${items.length} leads approved by ${reviewedBy}`,
+        message:
+          items.length === 1
+            ? `${sampleLabel} passed verification and is ready for BDE allocation.`
+            : `${items.length} submitted leads passed verification and are ready for BDE allocation.`,
+        tone: "green",
+        actionUrl: "/ra/status?tab=approved",
+        actionLabel: "Approval Status",
+        createdAt: nowIso,
+      });
+    }
+    if (raNotifs.length > 0) this.addNotifications(raNotifs);
 
     this.persistState();
     return { updatedCount: count, approvedIds: ids, approvedAt: nowIso, approvedBy: reviewedBy };
@@ -203,10 +281,17 @@ class LeadGenStore {
     const now = new Date();
     const nowIso = now.toISOString();
     const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const byUploader = new Map();
 
     this.state.leads = this.state.leads.map((l) => {
       if ((idSet.has(l.id) || idSet.has(String(l.id))) && l.status === "pending") {
         count++;
+        const uploader = l.uploaderName || l.uploadedBy || l.researcher || "";
+        if (uploader && uploader.toLowerCase() !== "research analyst") {
+          const list = byUploader.get(uploader) || [];
+          list.push(l);
+          byUploader.set(uploader, list);
+        }
         return {
           ...l,
           status: "rejected",
@@ -218,6 +303,30 @@ class LeadGenStore {
       }
       return l;
     });
+
+    const raNotifs = [];
+    for (const [uploader, items] of byUploader.entries()) {
+      const sampleLabel = items[0]?.company || items[0]?.contact || "Lead";
+      raNotifs.push({
+        id: `reject_${now.getTime()}_${uploader.toLowerCase().replace(/\s+/g, "_")}`,
+        type: "lead_rejected",
+        role: "ra",
+        targetUser: uploader,
+        leadId: items.length === 1 ? items[0]?.id : undefined,
+        company: sampleLabel,
+        urgent: true,
+        title:
+          items.length === 1
+            ? `Lead rejected by ${reviewedBy}: ${sampleLabel}`
+            : `${items.length} leads rejected by ${reviewedBy}`,
+        message: `Reason: ${trimmedReason}. Open Rejected Leads to correct and resubmit.`,
+        tone: "red",
+        actionUrl: "/ra/rejected",
+        actionLabel: "Review Rejected",
+        createdAt: nowIso,
+      });
+    }
+    if (raNotifs.length > 0) this.addNotifications(raNotifs);
 
     this.persistState();
     return {
@@ -264,6 +373,20 @@ class LeadGenStore {
       amount: numAmount,
       note: `Master Admin allocated ${numAmount} credits`,
     });
+
+    this.addNotifications([
+      {
+        id: `credit_alloc_${Date.now()}_${targetBde.name.toLowerCase().replace(/\s+/g, "_")}`,
+        type: "credits_allocated",
+        role: "bde",
+        targetUser: targetBde.name,
+        title: `${numAmount} credits allocated to your account`,
+        message: `Master Admin added ${numAmount} credits for unlocking lead contacts.`,
+        tone: "green",
+        actionUrl: "/bde/credits",
+        actionLabel: "Credit Usage",
+      },
+    ]);
 
     this.persistState();
     return { bde: targetBde.name, allocated: numAmount, credits: this.state.credits };
@@ -331,8 +454,9 @@ class LeadGenStore {
       }
 
       const leadObj = this.state.leads.find((l) => String(l.id) === String(leadId));
-      const companyName = leadObj?.company || `Lead #${leadId}`;
-      const contactInfo = leadObj?.contact ? ` (${leadObj.contact})` : "";
+      const companyName = leadObj?.company || leadObj?.contact || "Lead";
+      const contactInfo =
+        leadObj?.company && leadObj?.contact ? ` (${leadObj.contact})` : "";
       allocNotifs.push({
         id: `alloc_${leadId}_${bdeLower}`,
         type: "lead_allocated",
@@ -398,6 +522,9 @@ class LeadGenStore {
             : "Market Research"),
       status: member.status || "Active",
       password: member.password || "Password@123",
+      allowDownload: (member.role || "").toLowerCase().includes("support")
+        ? Boolean(member.allowDownload)
+        : false,
       credits: member.role === "BDE" ? 500 : 0,
       creditsUsed: 0,
       active: (member.status || "Active").toLowerCase() === "active",
@@ -415,6 +542,42 @@ class LeadGenStore {
     }
     this.persistState();
     return cleanMember;
+  }
+
+  updateMemberDownloadPermission(memberIdOrEmail, allowDownload) {
+    const target = String(memberIdOrEmail ?? "").toLowerCase();
+    const member = (this.state.team || []).find(
+      (m) =>
+        String(m.id ?? "").toLowerCase() === target ||
+        String(m.email ?? "").toLowerCase() === target,
+    );
+    if (!member) {
+      throw new Error("Team member not found");
+    }
+    member.allowDownload = Boolean(allowDownload);
+    if ((member.role || "").toLowerCase().includes("support")) {
+      this.addNotifications([
+        {
+          id: `dl_perm_${Date.now()}_${String(member.email || member.name).toLowerCase().replace(/\s+/g, "_")}`,
+          type: "download_permission_updated",
+          role: "admin",
+          targetRole: "support_admin",
+          targetUser: member.name,
+          targetEmail: member.email,
+          title: member.allowDownload
+            ? "Direct lead download permission enabled"
+            : "Direct lead download permission disabled",
+          message: member.allowDownload
+            ? "Master Admin granted direct report export permission without approval requests."
+            : "Master Admin updated your export permission to require Master approval.",
+          tone: member.allowDownload ? "green" : "amber",
+          actionUrl: "/reports",
+          actionLabel: "Open Reports",
+        },
+      ]);
+    }
+    this.persistState();
+    return member;
   }
 
   getBdes() {
@@ -456,6 +619,25 @@ class LeadGenStore {
       ...this.state.batches,
     ];
     this.state.nextId += fresh.length;
+
+    if (fresh.length > 0) {
+      this.addNotifications([
+        {
+          id: `batch_${batch.id || Date.now()}`,
+          type: "batch_uploaded",
+          role: "admin",
+          batchId: batch.id,
+          title:
+            fresh.length === 1
+              ? `1 lead uploaded by ${uploaderName} awaiting review`
+              : `${fresh.length} leads uploaded by ${uploaderName} awaiting review`,
+          message: `${batch.fileName || "Upload"} · Category: ${batch.category || fresh[0]?.category || "General"}. Open Leads Review to approve or reject.`,
+          tone: "blue",
+          actionUrl: "/leads-review",
+          actionLabel: "Review Leads",
+        },
+      ]);
+    }
 
     this.persistState();
     return { batch, count: fresh.length };
@@ -501,8 +683,17 @@ class LeadGenStore {
     }
     this.state.credits.used += UNLOCK_COST;
 
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
     lead.unlockedBy = lead.unlockedBy || [];
     if (!lead.unlockedBy.includes(bde)) lead.unlockedBy.push(bde);
+    lead.unlockedAt = lead.unlockedAt || nowIso;
+    lead.unlockHistory = lead.unlockHistory || [];
+    if (!lead.unlockHistory.some((h) => h?.bdeName === bde)) {
+      lead.unlockHistory.push({ bdeName: bde, unlockedAt: nowIso });
+    }
 
     // Update assignment record if exists
     this.state.assignments = this.state.assignments || [];
@@ -510,24 +701,24 @@ class LeadGenStore {
       (a) => (a.leadId === id || a.leadId === numericId) && a.bde === bde
     );
     if (assignment) {
-      const now = new Date();
       assignment.unlocked = true;
+      assignment.unlockedAt = assignment.unlockedAt || nowIso;
       assignment.activity = assignment.activity || [];
       assignment.activity.push({
-        on: TODAY,
+        on: todayLocal,
         time: now.toLocaleTimeString("en-US", {
           hour: "2-digit",
           minute: "2-digit",
           hour12: true,
         }),
-        timestamp: now.toISOString(),
+        timestamp: nowIso,
         text: `Contact unlocked (${UNLOCK_COST} credit)`,
       });
     }
 
     this.state.creditLog = this.state.creditLog || [];
     this.state.creditLog.unshift({
-      on: TODAY,
+      on: todayLocal,
       bde,
       kind: "Used",
       amount: UNLOCK_COST,
@@ -544,26 +735,70 @@ class LeadGenStore {
     const lead = this.state.leads.find((l) => l.id === id || l.id === numericId);
     if (!lead) throw new Error("Lead not found");
 
+    const prevStatus = lead.status;
+    const prevStage = lead.stage;
     Object.assign(lead, updates);
 
-    // Also update assignment if stage or notes are updated
+    // Update all matching assignments for this lead (handles multi-BDE assignments cleanly)
     this.state.assignments = this.state.assignments || [];
-    const assignment = this.state.assignments.find(
-      (a) => a.leadId === id || a.leadId === numericId
-    );
-    if (assignment) {
-      if (updates.stage) assignment.stage = updates.stage;
-      if (updates.followUpDone && assignment.followUp) {
-        assignment.followUp.done = true;
-        assignment.followUp.doneOn = TODAY;
+    let firstAssignment = null;
+    for (const assignment of this.state.assignments) {
+      if (String(assignment.leadId) === String(id)) {
+        if (!firstAssignment) firstAssignment = assignment;
+        if (updates.stage) assignment.stage = updates.stage;
+        if (updates.followUpDone && assignment.followUp) {
+          assignment.followUp.done = true;
+          assignment.followUp.doneOn = TODAY;
+        }
+        if (updates.followUpDate || updates.followUpOn) {
+          assignment.followUp = {
+            on: updates.followUpDate || updates.followUpOn,
+            note: updates.notes || updates.note || "Follow up",
+            done: false,
+          };
+        }
       }
-      if (updates.followUpDate || updates.followUpOn) {
-        assignment.followUp = {
-          on: updates.followUpDate || updates.followUpOn,
-          note: updates.notes || updates.note || "Follow up",
-          done: false,
-        };
-      }
+    }
+
+    const leadLabel = lead.company || lead.contact || "Lead";
+    const uploader = lead.uploaderName || lead.uploadedBy || "";
+    if (prevStatus === "rejected" && updates.status === "pending") {
+      this.addNotifications([
+        {
+          id: `resubmit_${lead.id}_${Date.now()}`,
+          type: "lead_resubmitted",
+          role: "admin",
+          leadId: lead.id,
+          company: leadLabel,
+          title: `Resubmitted lead awaiting review: ${leadLabel}`,
+          message: `${uploader || "Research Analyst"} corrected and resubmitted ${leadLabel} for verification.`,
+          tone: "amber",
+          actionUrl: "/leads-review",
+          actionLabel: "Review Leads",
+        },
+      ]);
+    } else if (
+      updates.stage &&
+      updates.stage !== prevStage &&
+      ["Interested", "Connected - Interested", "Connected – Interested", "Meeting Scheduled", "Converted"].includes(
+        updates.stage,
+      )
+    ) {
+      const actor = lead.assignedName || firstAssignment?.bde || "BDE";
+      this.addNotifications([
+        {
+          id: `stage_${lead.id}_${Date.now()}`,
+          type: "pipeline_update",
+          role: "admin",
+          leadId: lead.id,
+          company: leadLabel,
+          title: `${actor} moved ${leadLabel} to ${updates.stage}`,
+          message: `Pipeline update recorded for ${leadLabel}.`,
+          tone: "green",
+          actionUrl: "/operations",
+          actionLabel: "View Operations",
+        },
+      ]);
     }
 
     this.persistState();
@@ -607,6 +842,19 @@ class LeadGenStore {
       note: reason || "Credit top-up request",
     });
 
+    this.addNotifications([
+      {
+        id: `credit_req_${req.id}`,
+        type: "credit_request",
+        role: "admin",
+        title: `Credit top-up requested by ${bde} (${amount} credits)`,
+        message: `${bde} requested ${amount} credits. Reason: ${reason || "Credit top-up request"}`,
+        tone: "amber",
+        actionUrl: "/credits",
+        actionLabel: "Approve Top-Up",
+      },
+    ]);
+
     this.persistState();
     return req;
   }
@@ -641,6 +889,20 @@ class LeadGenStore {
       createdAt: new Date().toISOString(),
     };
     this.state.downloadRequests.unshift(req);
+    this.addNotifications([
+      {
+        id: `dl_req_${req.id}`,
+        type: "download_request",
+        role: "admin",
+        targetRole: "master_admin",
+        requestId: req.id,
+        title: `Download permission requested by ${req.requestedBy}`,
+        message: `${req.requestedBy} requested export from ${req.sourcePage} (${req.recordCount} records). Reason: ${req.reason}`,
+        tone: "amber",
+        actionUrl: "/notifications?tab=downloads",
+        actionLabel: "Review Request",
+      },
+    ]);
     this.persistState();
     return req;
   }
@@ -657,6 +919,22 @@ class LeadGenStore {
     req.status = "approved";
     req.reviewedBy = reviewedBy;
     req.reviewedOn = new Date().toISOString().slice(0, 10);
+    this.addNotifications([
+      {
+        id: `dl_approved_${req.id}`,
+        type: "download_approved",
+        role: "admin",
+        targetRole: "support_admin",
+        targetUser: req.requestedBy,
+        targetEmail: req.requestedByEmail || "",
+        requestId: req.id,
+        title: `Download request approved for ${req.sourcePage}`,
+        message: `${reviewedBy} approved your 1-time export from ${req.sourcePage}.`,
+        tone: "green",
+        actionUrl: "/reports",
+        actionLabel: "Open Reports",
+      },
+    ]);
     this.persistState();
     return req;
   }
@@ -678,6 +956,22 @@ class LeadGenStore {
     req.reviewedBy = reviewedBy;
     req.reviewedOn = new Date().toISOString().slice(0, 10);
     req.rejectionReason = rejectionReason || "Declined by Master Admin";
+    this.addNotifications([
+      {
+        id: `dl_rejected_${req.id}`,
+        type: "download_rejected",
+        role: "admin",
+        targetRole: "support_admin",
+        targetUser: req.requestedBy,
+        targetEmail: req.requestedByEmail || "",
+        requestId: req.id,
+        title: `Download request declined for ${req.sourcePage}`,
+        message: `${reviewedBy} declined export from ${req.sourcePage}: ${req.rejectionReason}`,
+        tone: "red",
+        actionUrl: "/reports",
+        actionLabel: "View Reports",
+      },
+    ]);
     this.persistState();
     return req;
   }

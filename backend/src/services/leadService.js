@@ -6,6 +6,86 @@ import { Batch } from "../models/Batch.js";
 import { User } from "../models/User.js";
 import { CreditTransaction } from "../models/CreditTransaction.js";
 import { DownloadRequest } from "../models/DownloadRequest.js";
+import { Notification } from "../models/Notification.js";
+
+function buildReviewNotifications(leads = [], outcome, reviewedBy = "Master Admin", reason = "") {
+  const byUploader = new Map();
+  for (const l of leads) {
+    const uploader = l?.uploaderName || (typeof l?.uploadedBy === "string" ? l.uploadedBy : l?.uploadedBy?.name) || "";
+    if (!uploader || uploader.toLowerCase() === "research analyst") continue;
+    const arr = byUploader.get(uploader) || [];
+    arr.push(l);
+    byUploader.set(uploader, arr);
+  }
+  const now = Date.now();
+  const notifs = [];
+  for (const [uploader, items] of byUploader.entries()) {
+    const sample = items[0]?.company || items[0]?.contact || "Lead";
+    const key = uploader.toLowerCase().replace(/\s+/g, "_");
+    if (outcome === "approved") {
+      notifs.push({
+        id: `approve_${now}_${key}`,
+        type: "lead_approved",
+        role: "ra",
+        targetUser: uploader,
+        leadId: items.length === 1 ? (items[0]._id?.toString() || items[0].id) : undefined,
+        company: sample,
+        title:
+          items.length === 1
+            ? `Lead approved by ${reviewedBy}: ${sample}`
+            : `${items.length} leads approved by ${reviewedBy}`,
+        message:
+          items.length === 1
+            ? `${sample} passed verification and is ready for BDE allocation.`
+            : `${items.length} submitted leads passed verification and are ready for BDE allocation.`,
+        tone: "green",
+        actionUrl: "/ra/status?tab=approved",
+        actionLabel: "Approval Status",
+      });
+    } else if (outcome === "rejected") {
+      notifs.push({
+        id: `reject_${now}_${key}`,
+        type: "lead_rejected",
+        role: "ra",
+        targetUser: uploader,
+        leadId: items.length === 1 ? (items[0]._id?.toString() || items[0].id) : undefined,
+        company: sample,
+        urgent: true,
+        title:
+          items.length === 1
+            ? `Lead rejected by ${reviewedBy}: ${sample}`
+            : `${items.length} leads rejected by ${reviewedBy}`,
+        message: `Reason: ${reason || "Needs correction"}. Open Rejected Leads to correct and resubmit.`,
+        tone: "red",
+        actionUrl: "/ra/rejected",
+        actionLabel: "Review Rejected",
+      });
+    }
+  }
+  return notifs;
+}
+
+async function saveMongoNotifications(list = []) {
+  const valid = (Array.isArray(list) ? list : [list]).filter((n) => n && n.title && n.role);
+  if (valid.length === 0) return [];
+  const normalized = leadStore.addNotifications(valid);
+  if (getDbStatus()) {
+    try {
+      await Notification.bulkWrite(
+        normalized.map((n) => ({
+          updateOne: {
+            filter: { id: String(n.id) },
+            update: { $set: n },
+            upsert: true,
+          },
+        })),
+      );
+    } catch (err) {
+      console.warn("[leadService.saveMongoNotifications] Mongo error:", err.message);
+    }
+  }
+  return normalized;
+}
 
 // Helper to convert Mongo document into standard frontend shape
 function mapLead(l) {
@@ -48,6 +128,19 @@ function mapLead(l) {
     rejectedBy: obj.rejectedBy || undefined,
 
     followUpDate: obj.followUpDate ? new Date(obj.followUpDate).toISOString().split("T")[0] : undefined,
+    assignedOn: obj.assignedOn ? new Date(obj.assignedOn).toISOString().split("T")[0] : undefined,
+    assignedBy: obj.assignedBy || undefined,
+    unlockedAt: obj.unlockedAt
+      ? new Date(obj.unlockedAt).toISOString()
+      : Array.isArray(obj.unlockHistory) && obj.unlockHistory[0]?.unlockedAt
+        ? new Date(obj.unlockHistory[0].unlockedAt).toISOString()
+        : undefined,
+    unlockHistory: Array.isArray(obj.unlockHistory)
+      ? obj.unlockHistory.map((h) => ({
+          bdeName: h?.bdeName || "",
+          unlockedAt: h?.unlockedAt ? new Date(h.unlockedAt).toISOString() : undefined,
+        }))
+      : [],
     unlockedBy: Array.isArray(obj.unlockedBy)
       ? obj.unlockedBy.map((u) => {
           if (u && typeof u === "object") {
@@ -63,6 +156,95 @@ function mapLead(l) {
         : [],
 
   };
+}
+
+/**
+ * Backfill missing unlockHistory / unlockedAt timestamps on mapped leads from
+ * immutable CreditTransaction ("unlock") records so legacy unlocked leads preserve
+ * the exact timestamp when the original BDE unlocked/viewed them.
+ */
+async function attachUnlockHistoryFromTransactions(mappedLeads) {
+  if (!Array.isArray(mappedLeads) || mappedLeads.length === 0 || !getDbStatus()) {
+    return mappedLeads;
+  }
+
+  const missingIds = [];
+  for (const lead of mappedLeads) {
+    if (!lead || !Array.isArray(lead.unlockedBy) || lead.unlockedBy.length === 0) {
+      continue;
+    }
+    const existingNames = new Set(
+      (Array.isArray(lead.unlockHistory) ? lead.unlockHistory : [])
+        .filter((h) => h?.bdeName && h?.unlockedAt)
+        .map((h) => String(h.bdeName).trim().toLowerCase()),
+    );
+    const missingViewer = lead.unlockedBy.some(
+      (name) => name && !existingNames.has(String(name).trim().toLowerCase()),
+    );
+    if ((!lead.unlockedAt || missingViewer) && mongoose.Types.ObjectId.isValid(lead.id)) {
+      missingIds.push(lead.id);
+    }
+  }
+
+  if (missingIds.length === 0) return mappedLeads;
+
+  try {
+    const txDocs = await CreditTransaction.find({
+      type: "unlock",
+      leadId: { $in: missingIds },
+    })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const txByLeadId = new Map();
+    for (const tx of txDocs) {
+      if (!tx?.leadId || !tx?.createdAt) continue;
+      const key = String(tx.leadId);
+      const list = txByLeadId.get(key) || [];
+      list.push(tx);
+      txByLeadId.set(key, list);
+    }
+
+    return mappedLeads.map((lead) => {
+      const txList = txByLeadId.get(String(lead.id));
+      if (!txList || txList.length === 0) return lead;
+
+      const history = Array.isArray(lead.unlockHistory)
+        ? lead.unlockHistory.filter((h) => h && (h.bdeName || h.unlockedAt))
+        : [];
+      const seenNames = new Set(
+        history
+          .filter((h) => h.bdeName && h.unlockedAt)
+          .map((h) => String(h.bdeName).trim().toLowerCase()),
+      );
+
+      for (const tx of txList) {
+        const bdeName = String(tx.bdeName || "").trim();
+        const key = bdeName.toLowerCase();
+        if (!bdeName || seenNames.has(key)) continue;
+        seenNames.add(key);
+        history.push({
+          bdeName,
+          unlockedAt: new Date(tx.createdAt).toISOString(),
+        });
+      }
+
+      history.sort(
+        (a, b) =>
+          new Date(a.unlockedAt || 0).getTime() -
+          new Date(b.unlockedAt || 0).getTime(),
+      );
+
+      return {
+        ...lead,
+        unlockedAt: lead.unlockedAt || history[0]?.unlockedAt,
+        unlockHistory: history,
+      };
+    });
+  } catch (err) {
+    console.warn("[leadService.attachUnlockHistory] Query note:", err.message);
+    return mappedLeads;
+  }
 }
 
 export const leadService = {
@@ -104,15 +286,20 @@ export const leadService = {
       const [total, leads] = await Promise.all([
         Lead.countDocuments(filter),
         Lead.find(filter)
+          .populate("unlockedBy", "name email")
           .populate("uploadedBy", "name email")
           .sort({ createdAt: -1 })
           .skip(offset)
           .limit(limit),
       ]);
 
+      const mappedLeads = await attachUnlockHistoryFromTransactions(
+        leads.map(mapLead),
+      );
+
       return {
         total,
-        leads: leads.map(mapLead),
+        leads: mappedLeads,
         limit,
         offset,
       };
@@ -132,8 +319,12 @@ export const leadService = {
       if (!mongoose.Types.ObjectId.isValid(id)) {
         return leadStore.getLeadById(id);
       }
-      const lead = await Lead.findById(id);
-      return lead ? mapLead(lead) : leadStore.getLeadById(id);
+      const lead = await Lead.findById(id)
+        .populate("unlockedBy", "name email")
+        .populate("uploadedBy", "name email");
+      if (!lead) return leadStore.getLeadById(id);
+      const [enriched] = await attachUnlockHistoryFromTransactions([mapLead(lead)]);
+      return enriched;
     } catch (err) {
       return leadStore.getLeadById(id);
     }
@@ -148,6 +339,9 @@ export const leadService = {
       try {
         const objectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
         if (objectIds.length > 0) {
+          const matchedLeads = await Lead.find({ _id: { $in: objectIds } })
+            .populate("uploadedBy", "name")
+            .lean();
           const result = await Lead.updateMany(
             { _id: { $in: objectIds } },
             {
@@ -158,6 +352,9 @@ export const leadService = {
                 approvedBy: reviewedBy,
               },
             }
+          );
+          await saveMongoNotifications(
+            buildReviewNotifications(matchedLeads, "approved", reviewedBy),
           );
           return {
             modifiedCount: result.modifiedCount,
@@ -182,6 +379,9 @@ export const leadService = {
       try {
         const objectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
         if (objectIds.length > 0) {
+          const matchedLeads = await Lead.find({ _id: { $in: objectIds } })
+            .populate("uploadedBy", "name")
+            .lean();
           const result = await Lead.updateMany(
             { _id: { $in: objectIds } },
             {
@@ -194,6 +394,9 @@ export const leadService = {
               },
               $push: { rejectionHistory: { reason, rejectedOn: now } },
             }
+          );
+          await saveMongoNotifications(
+            buildReviewNotifications(matchedLeads, "rejected", reviewedBy, reason),
           );
           return {
             modifiedCount: result.modifiedCount,
@@ -236,6 +439,20 @@ export const leadService = {
             balanceAfter: user.credits,
             description: `Manual allocation of ${numAmount} credits by Admin`,
           });
+          await saveMongoNotifications([
+            {
+              id: `credit_alloc_${Date.now()}_${user.name.toLowerCase().replace(/\s+/g, "_")}`,
+              type: "credits_allocated",
+              role: "bde",
+              targetUser: user.name,
+              targetEmail: user.email,
+              title: `${numAmount} credits allocated to your account`,
+              message: `Master Admin added ${numAmount} credits for unlocking lead contacts.`,
+              tone: "green",
+              actionUrl: "/bde/credits",
+              actionLabel: "Credit Usage",
+            },
+          ]);
         }
       } catch (err) {
         console.warn("[leadService.allocateCredits] Mongo error:", err.message);
@@ -253,11 +470,11 @@ export const leadService = {
         const user = await User.findOne({ name: bdeName, role: "bde" });
         const objectIds = leadIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
         if (objectIds.length > 0) {
-          // Add BDE to assignedBdes for all matching leads, update assignedOn
+          // Add BDE to assignedBdes for all matching leads, update assignedOn & assignedBy
           await Lead.updateMany(
             { _id: { $in: objectIds } },
             {
-              $set: { assignedOn: new Date() },
+              $set: { assignedOn: new Date(), assignedBy },
               $addToSet: { assignedBdes: bdeName },
             }
           );
@@ -273,6 +490,28 @@ export const leadService = {
                 assignedName: bdeName,
               },
             }
+          );
+          const assignedLeads = await Lead.find({ _id: { $in: objectIds } }).lean();
+          const bdeLower = String(bdeName).toLowerCase();
+          await saveMongoNotifications(
+            assignedLeads.map((l) => {
+              const companyName = l.company || l.contact || "Lead";
+              const contactInfo = l.company && l.contact ? ` (${l.contact})` : "";
+              return {
+                id: `alloc_${l._id.toString()}_${bdeLower}`,
+                type: "lead_allocated",
+                role: "bde",
+                targetUser: bdeName,
+                targetEmail: user?.email || "",
+                leadId: l._id.toString(),
+                company: companyName,
+                title: `New lead assigned by ${assignedBy}: ${companyName}`,
+                message: `${assignedBy} allocated ${companyName}${contactInfo} to you. Open My Leads to unlock and follow up.`,
+                tone: "blue",
+                actionUrl: "/bde/leads",
+                actionLabel: "My Leads",
+              };
+            }),
           );
           return {
             modifiedCount: result.modifiedCount,
@@ -347,6 +586,22 @@ export const leadService = {
 
         if (leadsToInsert.length > 0) {
           await Lead.insertMany(leadsToInsert);
+          await saveMongoNotifications([
+            {
+              id: `batch_${batchId}`,
+              type: "batch_uploaded",
+              role: "admin",
+              batchId,
+              title:
+                leadsToInsert.length === 1
+                  ? `1 lead uploaded by ${uploaderName} awaiting review`
+                  : `${leadsToInsert.length} leads uploaded by ${uploaderName} awaiting review`,
+              message: `${batchInfo.fileName || "Upload"} · Category: ${category}. Open Leads Review to approve or reject.`,
+              tone: "blue",
+              actionUrl: "/leads-review",
+              actionLabel: "Review Leads",
+            },
+          ]);
         }
 
         return {
@@ -485,6 +740,7 @@ export const leadService = {
                 : "BDE",
         credits: u.credits,
         creditsUsed: u.creditsUsed,
+        allowDownload: Boolean(u.allowDownload),
         active: u.active,
       }));
     } catch {
@@ -512,6 +768,8 @@ export const leadService = {
           phone: member.phone || "",
           password: member.password || "Password@123",
           role: roleSlug,
+          allowDownload:
+            roleSlug === "support_admin" ? Boolean(member.allowDownload) : false,
           category:
             member.category ||
             member.department ||
@@ -530,6 +788,72 @@ export const leadService = {
       } catch (err) {
         console.warn("[leadService.addTeamMember] Mongo error:", err.message);
       }
+    }
+    return storeMember;
+  },
+
+  async updateMemberDownloadPermission(memberIdOrEmail, allowDownload) {
+    let storeMember = null;
+    try {
+      storeMember = leadStore.updateMemberDownloadPermission(
+        memberIdOrEmail,
+        allowDownload,
+      );
+    } catch {
+      // Member may exist only in MongoDB
+    }
+
+    if (getDbStatus()) {
+      try {
+        const query = mongoose.Types.ObjectId.isValid(memberIdOrEmail)
+          ? { _id: memberIdOrEmail }
+          : { email: String(memberIdOrEmail).toLowerCase() };
+        const updated = await User.findOneAndUpdate(
+          query,
+          { $set: { allowDownload: Boolean(allowDownload) } },
+          { returnDocument: "after" },
+        ).select("-password");
+        if (updated) {
+          if (updated.role === "support_admin") {
+            await saveMongoNotifications([
+              {
+                id: `dl_perm_${Date.now()}_${updated.email}`,
+                type: "download_permission_updated",
+                role: "admin",
+                targetRole: "support_admin",
+                targetUser: updated.name,
+                targetEmail: updated.email,
+                title: Boolean(updated.allowDownload)
+                  ? "Direct lead download permission enabled"
+                  : "Direct lead download permission disabled",
+                message: Boolean(updated.allowDownload)
+                  ? "Master Admin granted direct report export permission without approval requests."
+                  : "Master Admin updated your export permission to require Master approval.",
+                tone: Boolean(updated.allowDownload) ? "green" : "amber",
+                actionUrl: "/reports",
+                actionLabel: "Open Reports",
+              },
+            ]);
+          }
+          return {
+            id: updated._id.toString(),
+            name: updated.name,
+            email: updated.email,
+            allowDownload: Boolean(updated.allowDownload),
+          };
+        }
+      } catch (err) {
+        console.warn(
+          "[leadService.updateMemberDownloadPermission] Mongo error:",
+          err.message,
+        );
+      }
+    }
+
+    if (!storeMember) {
+      throw Object.assign(new Error("Team member not found"), {
+        statusCode: 404,
+      });
     }
     return storeMember;
   },
@@ -567,11 +891,19 @@ export const leadService = {
                 statusCode: 400,
               });
             }
+            const unlockedAt = new Date();
             user.credits -= 1;
             user.creditsUsed = (user.creditsUsed || 0) + 1;
             await user.save();
 
             lead.unlockedBy.push(user._id);
+            lead.unlockedAt = lead.unlockedAt || unlockedAt;
+            lead.unlockHistory = lead.unlockHistory || [];
+            lead.unlockHistory.push({
+              bdeId: user._id,
+              bdeName: user.name,
+              unlockedAt,
+            });
             await lead.save();
 
             await CreditTransaction.create({
@@ -587,7 +919,10 @@ export const leadService = {
           }
         }
         const populated = await Lead.findById(leadId).populate("unlockedBy", "name email");
-        mongoLead = mapLead(populated || lead);
+        const [enriched] = await attachUnlockHistoryFromTransactions([
+          mapLead(populated || lead),
+        ]);
+        mongoLead = enriched;
       }
     }
 
@@ -617,13 +952,77 @@ export const leadService = {
 
     let mongoLead = null;
     if (getDbStatus() && mongoose.Types.ObjectId.isValid(leadId)) {
+      const prev = await Lead.findById(leadId).populate("uploadedBy", "name").lean();
       const updated = await Lead.findByIdAndUpdate(
         leadId,
         { $set: cleanUpdates },
-        { new: true }
+        { returnDocument: "after" }
       ).populate("unlockedBy", "name email");
       if (updated) {
-        mongoLead = mapLead(updated);
+        const [enriched] = await attachUnlockHistoryFromTransactions([
+          mapLead(updated),
+        ]);
+        mongoLead = enriched;
+        const leadLabel = updated.company || updated.contact || "Lead";
+        const uploader =
+          updated.uploaderName ||
+          (typeof prev?.uploadedBy === "object" ? prev.uploadedBy?.name : prev?.uploadedBy) ||
+          "";
+        if (prev?.status === "rejected" && cleanUpdates.status === "pending") {
+          await saveMongoNotifications([
+            {
+              id: `resubmit_${updated._id.toString()}_${Date.now()}`,
+              type: "lead_resubmitted",
+              role: "admin",
+              leadId: updated._id.toString(),
+              company: leadLabel,
+              title: `Resubmitted lead awaiting review: ${leadLabel}`,
+              message: `${uploader || "Research Analyst"} corrected and resubmitted ${leadLabel} for verification.`,
+              tone: "amber",
+              actionUrl: "/leads-review",
+              actionLabel: "Review Leads",
+            },
+          ]);
+        } else if (prev?.status !== "approved" && cleanUpdates.status === "approved") {
+          await saveMongoNotifications(
+            buildReviewNotifications([updated], "approved", cleanUpdates.approvedBy || "Master Admin"),
+          );
+        } else if (prev?.status !== "rejected" && cleanUpdates.status === "rejected") {
+          await saveMongoNotifications(
+            buildReviewNotifications(
+              [updated],
+              "rejected",
+              cleanUpdates.rejectedBy || "Master Admin",
+              cleanUpdates.rejectionReason,
+            ),
+          );
+        } else if (
+          cleanUpdates.stage &&
+          cleanUpdates.stage !== prev?.stage &&
+          [
+            "Interested",
+            "Connected - Interested",
+            "Connected – Interested",
+            "Meeting Scheduled",
+            "Converted",
+          ].includes(cleanUpdates.stage)
+        ) {
+          const actor = updated.assignedName || "BDE";
+          await saveMongoNotifications([
+            {
+              id: `stage_${updated._id.toString()}_${Date.now()}`,
+              type: "pipeline_update",
+              role: "admin",
+              leadId: updated._id.toString(),
+              company: leadLabel,
+              title: `${actor} moved ${leadLabel} to ${cleanUpdates.stage}`,
+              message: `Pipeline update recorded for ${leadLabel}.`,
+              tone: "green",
+              actionUrl: "/operations",
+              actionLabel: "View Operations",
+            },
+          ]);
+        }
       }
     }
 
@@ -635,7 +1034,22 @@ export const leadService = {
   },
 
   async requestCredits(bdeName, amount, reason) {
-    return leadStore.requestCredits(bdeName, amount, reason);
+    const req = leadStore.requestCredits(bdeName, amount, reason);
+    if (getDbStatus()) {
+      await saveMongoNotifications([
+        {
+          id: `cred_req_${req.id}`,
+          type: "credit_request",
+          role: "admin",
+          title: `Credit top-up requested by ${bdeName} (${amount} credits)`,
+          message: `${bdeName} requested ${amount} credits. Reason: ${reason || "Credit top-up request"}`,
+          tone: "amber",
+          actionUrl: "/credits",
+          actionLabel: "Approve Top-Up",
+        },
+      ]);
+    }
+    return req;
   },
 
   async getDownloadRequests() {
@@ -656,20 +1070,36 @@ export const leadService = {
   },
 
   async createDownloadRequest(payload) {
-    const storeReq = leadStore.createDownloadRequest(payload);
     if (getDbStatus()) {
       try {
+        const todayLocal = new Date().toISOString().slice(0, 10);
         const doc = await DownloadRequest.create({
           ...payload,
+          reason: (payload?.reason || "").trim() || "Lead data export request",
           status: "pending",
-          requestedOn: storeReq.requestedOn,
+          requestedOn: todayLocal,
         });
-        return { ...doc.toObject(), id: doc._id.toString() };
+        const created = { ...doc.toObject(), id: doc._id.toString() };
+        await saveMongoNotifications([
+          {
+            id: `dl_req_${created.id}`,
+            type: "download_request",
+            role: "admin",
+            targetRole: "master_admin",
+            requestId: created.id,
+            title: `Download permission requested by ${created.requestedBy}`,
+            message: `${created.requestedBy} requested export from ${created.sourcePage} (${created.recordCount} records). Reason: ${created.reason}`,
+            tone: "amber",
+            actionUrl: "/notifications?tab=downloads",
+            actionLabel: "Review Request",
+          },
+        ]);
+        return created;
       } catch (err) {
         console.warn("[leadService.createDownloadRequest] Mongo error:", err.message);
       }
     }
-    return storeReq;
+    return leadStore.createDownloadRequest(payload);
   },
 
   async approveDownloadRequest(requestId, reviewedBy = "Master Admin") {
@@ -691,9 +1121,28 @@ export const leadService = {
               reviewedOn: new Date().toISOString().slice(0, 10),
             },
           },
-          { new: true },
+          { returnDocument: "after" },
         );
-        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
+        if (doc) {
+          const updated = { ...doc.toObject(), id: doc._id.toString() };
+          await saveMongoNotifications([
+            {
+              id: `dl_approved_${updated.id}`,
+              type: "download_approved",
+              role: "admin",
+              targetRole: "support_admin",
+              targetUser: updated.requestedBy,
+              targetEmail: updated.requestedByEmail || "",
+              requestId: updated.id,
+              title: `Download request approved for ${updated.sourcePage}`,
+              message: `${reviewedBy} approved your 1-time export from ${updated.sourcePage}.`,
+              tone: "green",
+              actionUrl: "/reports",
+              actionLabel: "Open Reports",
+            },
+          ]);
+          return updated;
+        }
       } catch (err) {
         console.warn("[leadService.approveDownloadRequest] Mongo error:", err.message);
       }
@@ -729,9 +1178,28 @@ export const leadService = {
               rejectionReason: rejectionReason || "Declined by Master Admin",
             },
           },
-          { new: true },
+          { returnDocument: "after" },
         );
-        if (doc) return { ...doc.toObject(), id: doc._id.toString() };
+        if (doc) {
+          const updated = { ...doc.toObject(), id: doc._id.toString() };
+          await saveMongoNotifications([
+            {
+              id: `dl_rejected_${updated.id}`,
+              type: "download_rejected",
+              role: "admin",
+              targetRole: "support_admin",
+              targetUser: updated.requestedBy,
+              targetEmail: updated.requestedByEmail || "",
+              requestId: updated.id,
+              title: `Download request declined for ${updated.sourcePage}`,
+              message: `${reviewedBy} declined export from ${updated.sourcePage}: ${updated.rejectionReason}`,
+              tone: "red",
+              actionUrl: "/reports",
+              actionLabel: "View Reports",
+            },
+          ]);
+          return updated;
+        }
       } catch (err) {
         console.warn("[leadService.rejectDownloadRequest] Mongo error:", err.message);
       }
@@ -761,7 +1229,7 @@ export const leadService = {
               consumedOn: new Date().toISOString(),
             },
           },
-          { new: true },
+          { returnDocument: "after" },
         );
         if (doc) return { ...doc.toObject(), id: doc._id.toString() };
       } catch (err) {
@@ -777,12 +1245,54 @@ export const leadService = {
     return storeReq;
   },
 
+  async getNotifications() {
+    if (getDbStatus()) {
+      try {
+        const docs = await Notification.find()
+          .sort({ createdAt: -1 })
+          .limit(200)
+          .lean();
+        if (docs.length > 0) {
+          return docs.map((d) => ({
+            ...d,
+            id: d.id || d._id?.toString(),
+          }));
+        }
+      } catch (err) {
+        console.warn("[leadService.getNotifications] Mongo error:", err.message);
+      }
+    }
+    return leadStore.getNotifications();
+  },
+
+  async createNotification(payload) {
+    const saved = await saveMongoNotifications([payload]);
+    return saved[0] || payload;
+  },
+
+  async markNotificationsRead(ids = [], userKey = "") {
+    const storeCount = leadStore.markNotificationsRead(ids, userKey);
+    if (getDbStatus() && userKey && Array.isArray(ids) && ids.length > 0) {
+      try {
+        const keyLower = String(userKey).trim().toLowerCase();
+        const res = await Notification.updateMany(
+          { id: { $in: ids.map(String) } },
+          { $addToSet: { readBy: keyLower } },
+        );
+        return Math.max(storeCount, res.modifiedCount || 0);
+      } catch (err) {
+        console.warn("[leadService.markNotificationsRead] Mongo error:", err.message);
+      }
+    }
+    return storeCount;
+  },
+
   async getFullState() {
     const state = leadStore.getState();
 
     if (getDbStatus()) {
       try {
-        const [leads, batches, bdeUsers, allUsers] = await Promise.all([
+        const [leads, batches, bdeUsers, allUsers, notifications] = await Promise.all([
           Lead.find()
             .populate("unlockedBy", "name email")
             .populate("uploadedBy", "name email")
@@ -790,6 +1300,7 @@ export const leadService = {
           Batch.find().sort({ uploadedOn: -1 }),
           User.find({ role: "bde" }),
           User.find().select("-password"),
+          this.getNotifications(),
         ]);
 
         let totalAllocated = 0;
@@ -801,6 +1312,7 @@ export const leadService = {
           totalUsed += used;
           return {
             name: b.name,
+            category: b.category || b.department || "",
             allocated,
             used,
           };
@@ -814,6 +1326,7 @@ export const leadService = {
           category: u.category || u.department || "",
           department: u.department || u.category || "",
           status: u.active === false ? "Inactive" : "Active",
+          allowDownload: Boolean(u.allowDownload),
           role:
             u.role === "admin"
               ? "Master Admin"
@@ -825,9 +1338,12 @@ export const leadService = {
         }));
 
         const downloadRequests = await this.getDownloadRequests();
+        const mappedLeads = await attachUnlockHistoryFromTransactions(
+          leads.map(mapLead),
+        );
 
         return {
-          leads: leads.map(mapLead),
+          leads: mappedLeads,
           batches: batches.map((b) => {
             const obj = b.toObject ? b.toObject() : b;
             return {
@@ -847,7 +1363,10 @@ export const leadService = {
           team,
           assignments: state.assignments,
           creditLog: state.creditLog,
-          notifications: state.notifications || [],
+          notifications:
+            Array.isArray(notifications) && notifications.length > 0
+              ? notifications
+              : state.notifications || [],
           downloadRequests,
           settings: state.settings,
         };

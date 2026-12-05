@@ -2,6 +2,7 @@ import { GitBranch } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { isConnected, isInterested, normalizeStage } from "@/lib/leadgen/bde";
 import {
   STATUS_DISTRIBUTION,
   fmt,
@@ -9,6 +10,40 @@ import {
 } from "@/lib/leadgen/data";
 import { FunnelChart } from "./FunnelChart";
 import { DonutChart } from "./DonutChart";
+
+const UNREACHABLE_STAGES = new Set([
+  "No Answer",
+  "Switched Off",
+  "Not Reachable",
+  "Busy",
+  "Call Disconnected",
+  "Out of Coverage",
+  "Contact Person Unavailable",
+  "Wrong Number",
+  "Number Does Not Exist",
+]);
+
+const NOT_INTERESTED_STAGES = new Set([
+  "Connected – Not Interested",
+  "Lost",
+  "Rejected",
+  "Contact Person Changed",
+  "Do Not Contact",
+  "Duplicate Lead",
+  "No Current Requirement",
+  "Already Using Competitor",
+  "Budget Issue",
+  "Invalid Lead",
+]);
+
+const FOLLOWUP_STAGES = new Set([
+  "Call Back Requested",
+  "Follow-up Required",
+  "Asked to Contact via WhatsApp",
+  "Email Details Requested",
+  "Waiting for Response",
+  "Processing",
+]);
 
 export function LeadFlowCard() {
   const { state, kpis } = useLeadGen();
@@ -20,20 +55,18 @@ export function LeadFlowCard() {
   const approved =
     kpis?.approved ?? leads.filter((l) => l.status === "approved").length;
 
-  // Real stage counts from leads
+  // Real stage counts from leads across all 36 BDE dispositions & unlocks
   const viewed = leads.filter(
-    (l) => l.stage && l.stage !== "new" && l.stage !== "uploaded",
+    (l) =>
+      Boolean(l.unlocked) ||
+      (Array.isArray(l.unlockedBy) && l.unlockedBy.length > 0) ||
+      (l.stage &&
+        normalizeStage(l.stage) !== "New" &&
+        String(l.stage).toLowerCase() !== "uploaded"),
   ).length;
 
-  const connected = leads.filter((l) =>
-    ["connected", "interested", "converted", "follow-up"].includes(
-      String(l.stage).toLowerCase(),
-    ),
-  ).length;
-
-  const interested = leads.filter((l) =>
-    ["interested", "converted"].includes(String(l.stage).toLowerCase()),
-  ).length;
+  const connected = leads.filter((l) => isConnected(l.stage)).length;
+  const interested = leads.filter((l) => isInterested(l.stage)).length;
 
   const stages = [
     { label: "Uploaded", value: total },
@@ -54,31 +87,21 @@ export function LeadFlowCard() {
   };
 
   leads.forEach((l) => {
-    const s = String(l.stage || "").toLowerCase();
-    if (s === "connected") stagesCount.connected++;
-    else if (
-      s === "out-of-coverage" ||
-      s === "out_of_coverage" ||
-      s === "temporarily unavailable" ||
-      s === "temporarily_unavailable" ||
-      s === "temporarily-unavailable"
-    )
-      stagesCount.outOfCoverage++;
-    else if (s === "interested" || s === "converted") stagesCount.interested++;
-    else if (
-      s === "not interested" ||
-      s === "not_interested" ||
-      s === "rejected"
-    )
+    const norm = normalizeStage(l.stage);
+    if (!norm || norm === "New" || String(l.stage).toLowerCase() === "uploaded") {
+      return;
+    }
+    if (isInterested(norm)) {
+      stagesCount.interested++;
+    } else if (NOT_INTERESTED_STAGES.has(norm)) {
       stagesCount.notInterested++;
-    else if (
-      s === "follow-up" ||
-      s === "follow_up" ||
-      s === "awaiting response" ||
-      s === "awaiting_response" ||
-      s === "awaiting-response"
-    )
+    } else if (UNREACHABLE_STAGES.has(norm)) {
+      stagesCount.outOfCoverage++;
+    } else if (FOLLOWUP_STAGES.has(norm)) {
       stagesCount.followUp++;
+    } else if (isConnected(norm)) {
+      stagesCount.connected++;
+    }
   });
 
   const totalStageLeads = Object.values(stagesCount).reduce((a, b) => a + b, 0);

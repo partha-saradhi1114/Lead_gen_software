@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { followUpBucket } from "@/lib/leadgen/bde";
-import { formatDate } from "@/lib/leadgen/data";
+import { currentDate, formatDate } from "@/lib/leadgen/data";
 import { cn } from "@/lib/utils";
 
 const BUCKETS = [
@@ -53,23 +53,45 @@ export function FollowUpCard() {
     const byId = new Map((state?.leads || []).map((l) => [String(l.id), l]));
     const c = { overdue: 0, today: 0, soon: 0 };
     const list = [];
+    const seenLeadIds = new Set();
+    const todayIso = currentDate();
 
-    for (const a of state?.assignments || []) {
-      if (!a?.followUp || a.followUp.done || !a.followUp.on) continue;
-      const bucket = followUpBucket(a.followUp.on);
-      if (!bucket) continue;
+    const addFollowUp = (leadId, bdeName, dueDate, doneFlag) => {
+      if (!dueDate || doneFlag) return;
+      const dateStr = String(dueDate).slice(0, 10);
+      if (!dateStr) return;
+      const rawBucket = followUpBucket({ on: dateStr, done: false });
+      const bucket = rawBucket === "upcoming" ? "soon" : rawBucket;
+      if (!bucket || bucket === "done") return;
       c[bucket] = (c[bucket] || 0) + 1;
-      const lead = byId.get(String(a.leadId));
+      const lead = byId.get(String(leadId));
       list.push({
-        id: `${a.leadId}-${a.bde}`,
+        id: `${leadId}-${bdeName || "bde"}`,
         company:
-          lead?.company?.trim() || lead?.contact || `Lead #${a.leadId}`,
+          lead?.company?.trim() || lead?.contact || "Lead",
         contact: lead?.contact || "—",
-        bde: a.bde,
-        due: a.followUp.on,
+        bde: bdeName || lead?.assignedName || "BDE",
+        due: dateStr,
         bucket,
       });
+    };
+
+    for (const a of state?.assignments || []) {
+      const lead = byId.get(String(a.leadId));
+      const isDone = Boolean(a?.followUp?.done || lead?.followUpDone);
+      const dueOn = a?.followUp?.on || lead?.followUpDate;
+      if (!dueOn && !(lead?.adminReminded && !isDone)) continue;
+      seenLeadIds.add(String(a.leadId));
+      addFollowUp(a.leadId, a.bde, dueOn || todayIso, isDone);
     }
+
+    for (const l of state?.leads || []) {
+      if (seenLeadIds.has(String(l.id))) continue;
+      const dueOn = l.followUpDate || (l.adminReminded ? todayIso : "");
+      if (!dueOn || l.followUpDone) continue;
+      addFollowUp(l.id, l.assignedName, dueOn, false);
+    }
+
     list.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
     return { counts: c, items: list };
   }, [state?.assignments, state?.leads]);

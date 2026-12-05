@@ -40,13 +40,16 @@ import {
   CURRENT_RA,
   getNotificationsForUser,
   getStoredReadNotificationIds,
+  isNotificationRead,
   formatDate,
 } from "@/lib/leadgen/data";
 import { cn } from "@/lib/utils";
 import { findNavItem, roleForPath } from "./nav";
 import { CURRENT_BDE } from "@/lib/leadgen/bde";
 import {
+  clearAuthSession,
   getRoleDisplayLabel,
+  getStoredUser,
   isMasterAdmin,
   isSupportAdmin,
 } from "@/lib/leadgen/roles";
@@ -77,12 +80,18 @@ export function AppHeader() {
       setReadIds(getStoredReadNotificationIds());
     };
     window.addEventListener("leadgen_notifications_read_change", handleReadChange);
+    window.addEventListener("leadgen_auth_change", handleReadChange);
     window.addEventListener("storage", handleReadChange);
     return () => {
       window.removeEventListener("leadgen_notifications_read_change", handleReadChange);
+      window.removeEventListener("leadgen_auth_change", handleReadChange);
       window.removeEventListener("storage", handleReadChange);
     };
   }, []);
+
+  useEffect(() => {
+    setReadIds(getStoredReadNotificationIds());
+  }, [pathname]);
 
   const navigate = useNavigate();
   const role = roleForPath(pathname);
@@ -101,13 +110,7 @@ export function AppHeader() {
         : !item || item.url === "/"
           ? "Master Operations"
           : item.title;
-  const storedUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  })();
+  const storedUser = getStoredUser();
 
   const supportAdmin = isSupportAdmin(storedUser);
   const masterAdmin = isMasterAdmin(storedUser);
@@ -116,24 +119,44 @@ export function AppHeader() {
     storedUser.name ||
     (role === "ra" ? CURRENT_RA : role === "bde" ? CURRENT_BDE : "Sriram");
 
+  const notifRole = supportAdmin ? "support_admin" : role;
   const activeNotifications = useMemo(() => {
-    return getNotificationsForUser(role, displayName, state?.notifications);
-  }, [role, displayName, state?.notifications, readIds]);
+    return getNotificationsForUser(
+      notifRole,
+      displayName,
+      state?.notifications,
+      storedUser.email,
+    );
+  }, [notifRole, displayName, state?.notifications, storedUser.email]);
+
+  const notifRequestIds = useMemo(
+    () =>
+      new Set(
+        activeNotifications
+          .filter((n) => n.requestId)
+          .map((n) => String(n.requestId)),
+      ),
+    [activeNotifications],
+  );
 
   const pendingDownloadCount = masterAdmin
-    ? (state.downloadRequests || []).filter((r) => r.status === "pending").length
+    ? (state.downloadRequests || []).filter(
+        (r) => r.status === "pending" && !notifRequestIds.has(String(r.id)),
+      ).length
     : supportAdmin
       ? (state.downloadRequests || []).filter(
           (r) =>
             r.status === "approved" &&
+            !notifRequestIds.has(String(r.id)) &&
             (!r.requestedBy ||
               r.requestedBy.toLowerCase() === displayName.toLowerCase()),
         ).length
       : 0;
 
   const unreadCount =
-    activeNotifications.filter((n) => !readIds.has(String(n.id))).length +
-    pendingDownloadCount;
+    activeNotifications.filter(
+      (n) => !isNotificationRead(n, readIds, storedUser),
+    ).length + pendingDownloadCount;
 
   const displayRole = getRoleDisplayLabel(storedUser, role);
 
@@ -310,8 +333,9 @@ export function AppHeader() {
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
               onSelect={() => {
-                localStorage.removeItem("token");
-                localStorage.removeItem("user");
+                clearAuthSession();
+                window.dispatchEvent(new Event("leadgen_auth_change"));
+                window.dispatchEvent(new Event("leadgen_notifications_read_change"));
                 toast.success("Signed out successfully");
                 navigate("/login");
               }}

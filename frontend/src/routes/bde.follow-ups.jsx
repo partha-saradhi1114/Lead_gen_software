@@ -2,9 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Check,
-  Download,
-  Loader2,
-  Lock,
   Pencil,
   PhoneCall,
 } from "lucide-react";
@@ -17,12 +14,7 @@ import { Button } from "@/components/ui/button";
 import { StageBadge } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
-import { TODAY, fmt, formatDate } from "@/lib/leadgen/data";
-import { exportRows } from "@/lib/leadgen/excel";
-import {
-  ExportApprovalDialog,
-  useExportPermission,
-} from "@/components/common/ExportApprovalDialog";
+import { currentDate, fmt, formatDate } from "@/lib/leadgen/data";
 
 const LABEL = {
   overdue: "Overdue",
@@ -33,19 +25,9 @@ const LABEL = {
 
 export default function BdeFollowUps() {
   const { rows, dispatch, bde } = useBdeData();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
   const targetLeadId = searchParams.get("leadId");
-  const [exporting, setExporting] = useState(false);
-  const {
-    requiresApproval,
-    approvedRequest,
-    pendingRequest,
-    guardExport,
-    dialogProps,
-  } = useExportPermission("BDE Follow-ups", {
-    requesterName: bde,
-    forceBdeGate: true,
-  });
 
   // Keep track of follow-ups locked after pressing Done once
   const [lockedLeadIds, setLockedLeadIds] = useState(() => {
@@ -79,13 +61,13 @@ export default function BdeFollowUps() {
     return rows.find((r) => String(r.leadId) === String(targetLeadId)) ?? null;
   }, [rows, targetLeadId]);
 
+  const requestedTabParam = searchParams.get("tab");
   const [tab, setTab] = useState(() => {
-    const requestedTab = searchParams.get("tab");
     if (
-      requestedTab &&
-      ["overdue", "today", "upcoming", "done"].includes(requestedTab)
+      requestedTabParam &&
+      ["overdue", "today", "upcoming", "done"].includes(requestedTabParam)
     ) {
-      return requestedTab;
+      return requestedTabParam;
     }
     if (targetLeadId) {
       const match = rows.find(
@@ -106,7 +88,25 @@ export default function BdeFollowUps() {
     return "overdue";
   });
 
+  useEffect(() => {
+    if (
+      requestedTabParam &&
+      ["overdue", "today", "upcoming", "done"].includes(requestedTabParam)
+    ) {
+      setTab(requestedTabParam);
+    }
+  }, [requestedTabParam]);
+
   const [editId, setEditId] = useState(null);
+
+  useEffect(() => {
+    if (
+      requestedTab &&
+      ["overdue", "today", "upcoming", "done"].includes(requestedTab)
+    ) {
+      setTab(requestedTab);
+    }
+  }, [requestedTab]);
 
   const withFu = useMemo(() => {
     const base = rows
@@ -122,7 +122,7 @@ export default function BdeFollowUps() {
             followUp: {
               ...(r.followUp || {}),
               done: true,
-              doneOn: r.followUp?.doneOn || TODAY,
+              doneOn: r.followUp?.doneOn || currentDate(),
             },
             bucket: "done",
           };
@@ -135,6 +135,7 @@ export default function BdeFollowUps() {
       targetRow &&
       !base.some((r) => String(r.leadId) === String(targetLeadId))
     ) {
+      const todayIso = currentDate();
       const isTargetLocked =
         lockedLeadIds.has(String(targetLeadId)) ||
         Boolean(targetRow.followUp?.done);
@@ -142,12 +143,12 @@ export default function BdeFollowUps() {
         ...targetRow,
         adminReminded: isTargetLocked ? false : targetRow.adminReminded,
         followUp: {
-          on: targetRow.lead?.followUpDate || TODAY,
+          on: targetRow.lead?.followUpDate || todayIso,
           note:
             targetRow.lead?.notes ||
             "Admin Reminder: Immediate action required!",
           done: Boolean(isTargetLocked),
-          doneOn: isTargetLocked ? TODAY : undefined,
+          doneOn: isTargetLocked ? todayIso : undefined,
         },
         bucket: isTargetLocked ? "done" : targetRow.bucket || "today",
       };
@@ -213,82 +214,11 @@ export default function BdeFollowUps() {
     (Boolean(activeFollowUp.followUp?.done) ||
       lockedLeadIds.has(String(activeFollowUp?.leadId)));
 
-  const handleExportFollowUps = async () => {
-    if (withFu.length === 0) {
-      return void toast.error("No follow-up leads available to export");
-    }
-    await guardExport({
-      recordCount: withFu.length,
-      filterSummary: `BDE: ${bde} · All follow-up leads (${withFu.length})`,
-      onApprovedExport: async () => {
-        setExporting(true);
-        try {
-          await exportRows(
-            `bde_follow_up_leads_${new Date().toISOString().slice(0, 10)}.xlsx`,
-            "Follow-up Leads",
-            withFu.map((r) => ({
-              Company: r.lead?.company || "",
-              "Contact Person": r.lead?.contact || "",
-              Phone: r.lead?.phone || "",
-              Email: r.lead?.email || "",
-              Category: r.lead?.category || "",
-              Stage: r.stage || "",
-              "Follow-up Status": r.followUp?.done
-                ? "Completed"
-                : LABEL[r.bucket] || "Scheduled",
-              "Due Date": r.followUp?.on ? formatDate(r.followUp.on) : "",
-              "Call Note": r.followUp?.note || "",
-            })),
-          );
-          toast.success(`Exported ${fmt(withFu.length)} follow-up leads`);
-        } catch {
-          toast.error("Failed to export follow-up leads");
-        } finally {
-          setExporting(false);
-        }
-      },
-    });
-  };
-
   return (
     <Panel>
       <PanelHeader
         title="My Follow-ups"
         subtitle="Complete a call, or update the lead to reschedule"
-        actions={
-          <Button
-            size="sm"
-            variant={
-              requiresApproval && !approvedRequest ? "outline" : "default"
-            }
-            onClick={handleExportFollowUps}
-            disabled={exporting}
-            className={
-              approvedRequest
-                ? "gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                : pendingRequest
-                  ? "gap-1.5 border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                  : "gap-1.5"
-            }
-          >
-            {exporting ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : requiresApproval && !approvedRequest ? (
-              <Lock className="size-3.5" />
-            ) : (
-              <Download className="size-3.5" />
-            )}
-            {exporting
-              ? "Exporting..."
-              : requiresApproval
-                ? approvedRequest
-                  ? "Download Follow-ups (1-Time)"
-                  : pendingRequest
-                    ? "Awaiting Master Approval..."
-                    : "Request Follow-up Download"
-                : "Export Follow-ups"}
-          </Button>
-        }
       />
 
       {/* If directed to a specific follow-up from notifications, show its full details card */}
@@ -371,7 +301,12 @@ export default function BdeFollowUps() {
       <Toolbar>
         <TabPills
           value={tab}
-          onChange={setTab}
+          onChange={(nextTab) => {
+            setTab(nextTab);
+            const next = new URLSearchParams(searchParams);
+            next.set("tab", nextTab);
+            setSearchParams(next, { replace: true });
+          }}
           tabs={Object.keys(LABEL).map((k) => ({
             key: k,
             label: LABEL[k],
@@ -462,7 +397,13 @@ export default function BdeFollowUps() {
             header: "Action",
             align: "right",
             render: (r) =>
-              tab === "done" ? null : (
+              tab === "done" ? (
+                <div className="flex justify-end">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+                    <Check className="size-3" /> Completed
+                  </span>
+                </div>
+              ) : (
                 <div className="flex justify-end gap-1.5">
                   <Button
                     size="xs"
@@ -489,7 +430,6 @@ export default function BdeFollowUps() {
         dispatch={dispatch}
         bde={bde}
       />
-      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

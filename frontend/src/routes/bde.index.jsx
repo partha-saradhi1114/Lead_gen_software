@@ -44,7 +44,8 @@ function getAcknowledgedNotificationIds() {
 }
 
 export default function BdeDashboard() {
-  const { kpis, rows, category, bde } = useBdeData();
+  const { kpis, rows, category, categories = [category], categoryCounts = {}, bde } =
+    useBdeData();
   const [lockedLeadIds, setLockedLeadIds] = useState(() =>
     getLockedFollowUpIds(bde),
   );
@@ -109,24 +110,59 @@ export default function BdeDashboard() {
   return (
     <div className="space-y-4">
       {/* Category Vertical Notice */}
-      <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-7 items-center justify-center rounded-md bg-tint-blue text-tint-blue-foreground font-semibold text-xs">
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-tint-blue text-tint-blue-foreground font-semibold text-sm">
             🎓
           </span>
           <div>
-            <div className="text-xs font-semibold text-foreground">
-              Assigned Vertical:{" "}
-              <span className="text-primary font-bold">{category}</span>
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              {bde} is currently assigned exclusively to {category} leads.
-            </div>
+            {categories.length <= 1 ? (
+              <>
+                <div className="text-xs font-semibold text-foreground">
+                  Assigned Vertical:{" "}
+                  <span className="text-primary font-bold">{categories[0]}</span>
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {bde} is currently assigned exclusively to {categories[0]} leads.
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-xs font-semibold text-foreground">
+                  Assigned Verticals
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {bde} is managing assigned leads across {categories.length} active verticals.
+                </div>
+              </>
+            )}
           </div>
         </div>
-        <span className="self-start rounded-full bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 text-[11px] font-semibold sm:self-auto">
-          {category}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+          {categories.map((cat, idx) => {
+            const count = categoryCounts?.[cat];
+            const pillTone = [
+              "bg-primary/10 text-primary border-primary/20",
+              "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/20",
+              "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
+              "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+            ][idx % 4];
+            return (
+              <Link
+                key={cat}
+                to={`/bde/leads?category=${encodeURIComponent(cat)}`}
+                title={
+                  typeof count === "number" && count > 0
+                    ? `${count} ${count === 1 ? "lead" : "leads"} · Click to view`
+                    : `View ${cat} leads`
+                }
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${pillTone}`}
+              >
+                {cat}
+              </Link>
+            );
+          })}
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <KpiCard
@@ -135,6 +171,7 @@ export default function BdeDashboard() {
           icon={Users}
           tone="blue"
           hint={`${fmt(kpis.fresh)} new / uncontacted`}
+          to="/bde/leads"
         />
         <KpiCard
           label="Connected"
@@ -142,14 +179,15 @@ export default function BdeDashboard() {
           icon={PhoneCall}
           tone="violet"
           hint={`${pct(kpis.connected, kpis.assigned).toFixed(1)}% of assigned`}
+          to="/bde/leads?filter=connected"
         />
         <KpiCard
           label="Interested"
           value={fmt(kpis.interested)}
           icon={Star}
           tone="amber"
-          hint={`${fmt(kpis.converted)} converted`}
-          hintTone="up"
+          hint={`${pct(kpis.interested, kpis.assigned).toFixed(1)}% of assigned`}
+          to="/bde/leads?filter=interested"
         />
         <KpiCard
           label="Credits Available"
@@ -157,6 +195,7 @@ export default function BdeDashboard() {
           icon={Coins}
           tone="green"
           hint={`${fmt(kpis.used)} of ${fmt(kpis.allocated)} used`}
+          to="/bde/credits"
         />
         <KpiCard
           label="Overdue Follow-ups"
@@ -165,6 +204,7 @@ export default function BdeDashboard() {
           tone="red"
           hint="Past their due date"
           hintTone={kpis.overdue ? "down" : "muted"}
+          to="/bde/follow-ups?tab=overdue"
         />
         <KpiCard
           label="Due Today"
@@ -172,6 +212,7 @@ export default function BdeDashboard() {
           icon={CalendarCheck}
           tone="cyan"
           hint="Scheduled for today"
+          to="/bde/follow-ups?tab=today"
         />
         <KpiCard
           label="Upcoming"
@@ -179,20 +220,17 @@ export default function BdeDashboard() {
           icon={Inbox}
           tone="blue"
           hint="Later follow-ups"
+          to="/bde/follow-ups?tab=upcoming"
         />
-        <Link
+        <KpiCard
+          label="Completed"
+          value={fmt(completedCount)}
+          icon={Trophy}
+          tone="green"
+          hint={`${completedPercent.toFixed(1)}% completed`}
+          hintTone="up"
           to="/bde/follow-ups?tab=done"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Completed"
-            value={fmt(completedCount)}
-            icon={Trophy}
-            tone="green"
-            hint={`${completedPercent.toFixed(1)}% completed`}
-            hintTone="up"
-          />
-        </Link>
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-12">
@@ -297,15 +335,24 @@ export default function BdeDashboard() {
                 (r) => normalizeStage(r.stage) === s || r.stage === s,
               ).length;
               return (
-                <div key={s} className="flex items-center gap-3">
+                <Link
+                  key={s}
+                  to={`/bde/leads?stage=${encodeURIComponent(s)}`}
+                  className="flex items-center gap-3 rounded-md px-1.5 py-1 transition-colors hover:bg-muted/60"
+                >
                   <div className="w-44 shrink-0 truncate">
-                    <StageBadge stage={s} />
+                    <span
+                      className="block truncate text-xs font-medium text-foreground"
+                      title={s}
+                    >
+                      {s}
+                    </span>
                   </div>
                   <Progress value={pct(n, rows.length)} className="h-1.5" />
                   <span className="num w-8 text-right text-xs font-semibold">
                     {n}
                   </span>
-                </div>
+                </Link>
               );
             })}
           </div>

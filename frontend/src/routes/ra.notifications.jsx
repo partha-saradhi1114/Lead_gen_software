@@ -16,10 +16,17 @@ import {
   getNotificationsForUser,
   getStoredReadNotificationIds,
   markNotificationsAsRead,
+  isNotificationRead,
 } from "@/lib/leadgen/data";
+import { api } from "@/lib/api";
+import { getStoredUser } from "@/lib/leadgen/roles";
+import { useLeadGen } from "@/lib/leadgen/store";
 import { useRaData } from "@/components/ra/useRaData";
 
 function actionTargetFor(n) {
+  if (n.actionUrl) {
+    return { to: n.actionUrl, label: n.actionLabel || "View Details" };
+  }
   const text = `${n.title || ""} ${n.message || ""}`.toLowerCase();
   if (text.includes("reject") || n.tone === "red") {
     return { to: "/ra/rejected", label: "Review Rejected" };
@@ -31,21 +38,45 @@ function actionTargetFor(n) {
 }
 
 export default function RaNotifications() {
+  const { state, dispatch } = useLeadGen();
   const { ra } = useRaData();
+  const storedUser = getStoredUser();
+  const userKey = (storedUser?.email || ra || "ra").trim().toLowerCase();
   const [tab, setTab] = useState("all");
   const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
 
+  useEffect(() => {
+    api
+      .getNotifications?.()
+      .then((res) => {
+        if (Array.isArray(res?.notifications) && res.notifications.length > 0) {
+          dispatch({
+            type: "hydrate",
+            state: { notifications: res.notifications },
+          });
+        }
+      })
+      .catch(() => {});
+  }, [dispatch]);
+
   const notifications = useMemo(() => {
-    return getNotificationsForUser("ra", ra);
-  }, [ra]);
+    return getNotificationsForUser(
+      "ra",
+      ra,
+      state?.notifications,
+      storedUser?.email,
+    );
+  }, [ra, state?.notifications, storedUser?.email]);
 
   // Mark current notifications as read when opening the panel
   useEffect(() => {
     if (notifications.length > 0) {
-      const updated = markNotificationsAsRead(notifications.map((n) => n.id));
+      const ids = notifications.map((n) => n.id);
+      const updated = markNotificationsAsRead(ids);
       setReadSet(new Set(updated));
+      api.markNotificationsRead?.(ids, userKey).catch(() => {});
     }
-  }, [notifications]);
+  }, [notifications, userKey]);
 
   useEffect(() => {
     const handleReadChange = () => {
@@ -64,8 +95,10 @@ export default function RaNotifications() {
   }, []);
 
   const unreadCount = useMemo(
-    () => notifications.filter((n) => !readSet.has(String(n.id))).length,
-    [notifications, readSet],
+    () =>
+      notifications.filter((n) => !isNotificationRead(n, readSet, storedUser))
+        .length,
+    [notifications, readSet, storedUser],
   );
 
   const urgentCount = useMemo(
@@ -86,15 +119,18 @@ export default function RaNotifications() {
         n.urgent ||
         (n.title && n.title.toLowerCase().includes("reject"));
       if (tab === "urgent") return isUrgent;
-      if (tab === "unread") return !readSet.has(String(n.id));
+      if (tab === "unread")
+        return !isNotificationRead(n, readSet, storedUser);
       return true;
     });
-  }, [notifications, tab, readSet]);
+  }, [notifications, tab, readSet, storedUser]);
 
   const markAllRead = () => {
     if (unreadCount === 0) return;
-    const updated = markNotificationsAsRead(notifications.map((n) => n.id));
+    const ids = notifications.map((n) => n.id);
+    const updated = markNotificationsAsRead(ids);
     setReadSet(new Set(updated));
+    api.markNotificationsRead?.(ids, userKey).catch(() => {});
     toast.success("All notifications marked as read", {
       id: "ra-mark-all-read",
     });
@@ -103,6 +139,7 @@ export default function RaNotifications() {
   const markOneRead = (id) => {
     const updated = markNotificationsAsRead([id]);
     setReadSet(new Set(updated));
+    api.markNotificationsRead?.([id], userKey).catch(() => {});
   };
 
   return (
@@ -157,7 +194,7 @@ export default function RaNotifications() {
           </div>
         ) : (
           filtered.map((n) => {
-            const isRead = readSet.has(String(n.id));
+            const isRead = isNotificationRead(n, readSet, storedUser);
             const isUrgent =
               n.tone === "red" ||
               n.urgent ||

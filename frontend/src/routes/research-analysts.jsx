@@ -135,7 +135,7 @@ export default function ResearchAnalystsPage() {
           label="Active Research Analysts"
           value={raMetrics.length}
           icon={Users}
-          hint="Assigned across 5 sectors"
+          hint={`${Math.max(1, new Set(raMetrics.map((r) => r.topIndustry).filter(Boolean)).size)} active verticals`}
           tone="blue"
           to="/team?tab=ra"
         />
@@ -151,7 +151,7 @@ export default function ResearchAnalystsPage() {
           label="Overall Quality Rate"
           value={`${overallApprovalRate.toFixed(1)}%`}
           icon={Sparkles}
-          hint="+2.1% quality gain"
+          hint={`${fmt(totalApproved)} of ${fmt(totalUploaded)} approved`}
           tone="purple"
           to="/reports"
         />

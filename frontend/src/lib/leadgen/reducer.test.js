@@ -5,6 +5,7 @@ import {
   SEED_TEST_BDES as SEED_BDES,
   SEED_TEST_CREDITS as SEED_CREDITS,
   SEED_TEST_TEAM as SEED_TEAM,
+  mergeNotificationLists,
 } from "./data";
 import { leadGenReducer, selectKpis, selectRaPerformance } from "./reducer";
 
@@ -274,5 +275,120 @@ describe("Support Admin & One-Time Download Permission rules", () => {
     expect(surya.uploaded).toBe(1);
     expect(surya.approved).toBe(0);
     expect(surya.rejected).toBe(0);
+  });
+
+  it("reconciles optimistic and server download_request notifications without duplicates while preserving separate requests", () => {
+    let s = seed();
+    s = leadGenReducer(s, {
+      type: "requestDownload",
+      request: {
+        id: "dlreq-1796467500000",
+        requestedBy: "Raghu Rampathoti",
+        requestedByEmail: "raghu@leadgen.pro",
+        sourcePage: "Reports & Analytics",
+        recordCount: 3,
+        reason: "Test",
+      },
+    });
+    expect(
+      s.notifications.filter((n) => n.type === "download_request"),
+    ).toHaveLength(1);
+
+    // Server returns Mongo ObjectId; syncDownloadRequest reconciles ID and hydrate merges cleanly
+    const serverReq = {
+      id: "6751b9a1f1c2e30012345678",
+      requestedBy: "Raghu Rampathoti",
+      requestedByEmail: "raghu@leadgen.pro",
+      sourcePage: "Reports & Analytics",
+      recordCount: 3,
+      reason: "Test",
+      status: "pending",
+    };
+    s = leadGenReducer(s, {
+      type: "syncDownloadRequest",
+      tempId: "dlreq-1796467500000",
+      request: serverReq,
+    });
+    s = leadGenReducer(s, {
+      type: "hydrate",
+      state: {
+        notifications: [
+          {
+            id: `dl_req_${serverReq.id}`,
+            type: "download_request",
+            role: "admin",
+            targetRole: "master_admin",
+            requestId: serverReq.id,
+            title: "Download permission requested by Raghu Rampathoti",
+            message:
+              "Raghu Rampathoti requested export from Reports & Analytics (3 records). Reason: Test",
+            tone: "amber",
+          },
+        ],
+      },
+    });
+    const afterSync = s.notifications.filter(
+      (n) => n.type === "download_request",
+    );
+    expect(afterSync).toHaveLength(1);
+    expect(afterSync[0].id).toBe(`dl_req_${serverReq.id}`);
+
+    // Stale temp notification combined with server notification also deduplicates
+    const dedupedStale = mergeNotificationLists(
+      [
+        {
+          id: "dl_req_6751b9a1f1c2e30012345678",
+          type: "download_request",
+          role: "admin",
+          targetRole: "master_admin",
+          requestId: "6751b9a1f1c2e30012345678",
+          title: "Download permission requested by Raghu Rampathoti",
+          message:
+            "Raghu Rampathoti requested export from Reports & Analytics (3 records). Reason: Test",
+        },
+      ],
+      [
+        {
+          id: "dl_req_dlreq-1796467500000",
+          type: "download_request",
+          role: "admin",
+          targetRole: "master_admin",
+          requestId: "dlreq-1796467500000",
+          title: "Download permission requested by Raghu Rampathoti",
+          message:
+            "Raghu Rampathoti requested export from Reports & Analytics (3 records). Reason: Test",
+        },
+      ],
+    );
+    expect(dedupedStale).toHaveLength(1);
+    expect(dedupedStale[0].id).toBe("dl_req_6751b9a1f1c2e30012345678");
+
+    // Two distinct canonical requests with the same reason are kept separate
+    const twoRequests = mergeNotificationLists(
+      [
+        {
+          id: "dl_req_6751b9a1f1c2e30012345678",
+          type: "download_request",
+          role: "admin",
+          targetRole: "master_admin",
+          requestId: "6751b9a1f1c2e30012345678",
+          title: "Download permission requested by Raghu Rampathoti",
+          message:
+            "Raghu Rampathoti requested export from Reports & Analytics (3 records). Reason: Test",
+        },
+        {
+          id: "dl_req_6751b9a1f1c2e30012349999",
+          type: "download_request",
+          role: "admin",
+          targetRole: "master_admin",
+          requestId: "6751b9a1f1c2e30012349999",
+          title: "Download permission requested by Raghu Rampathoti",
+          message:
+            "Raghu Rampathoti requested export from Reports & Analytics (3 records). Reason: Test",
+        },
+      ],
+      [],
+    );
+    expect(twoRequests).toHaveLength(2);
   });
 });

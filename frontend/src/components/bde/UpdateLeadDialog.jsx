@@ -14,12 +14,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableStageSelect } from "@/components/bde/SearchableStageSelect";
 import { BDE_STAGES, normalizeStage } from "@/lib/leadgen/bde";
-import { TODAY, formatDate } from "@/lib/leadgen/data";
+import { currentDate, formatDate } from "@/lib/leadgen/data";
 
 export function UpdateLeadDialog({ row, onClose, dispatch, bde }) {
   const [stage, setStage] = useState("Connected – Interested");
   const [note, setNote] = useState("");
   const [followUpOn, setFollowUpOn] = useState("");
+  const [initialFollowUpOn, setInitialFollowUpOn] = useState("");
   useEffect(() => {
     if (row) {
       const norm = normalizeStage(row.stage);
@@ -33,21 +34,24 @@ export function UpdateLeadDialog({ row, onClose, dispatch, bde }) {
             ? existingDate.toISOString().split("T")[0]
             : "";
       setFollowUpOn(datePart);
+      setInitialFollowUpOn(datePart);
     }
   }, [row]);
 
+  const today = currentDate();
   const save = () => {
-    if (followUpOn && followUpOn < TODAY)
+    if (followUpOn && followUpOn !== initialFollowUpOn && followUpOn < today)
       return void toast.error("Follow-up date can't be in the past");
     dispatch({
       type: "bdeUpdate",
       bde,
       leadId: row.leadId,
+      unlocked: Boolean(row.unlocked),
       stage,
       note,
       followUpOn: followUpOn || undefined,
     });
-    toast.success(`${row.lead.company} updated`);
+    toast.success(`${row.lead.company || row.lead.contact || "Lead"} updated`);
     onClose();
   };
 
@@ -80,7 +84,11 @@ export function UpdateLeadDialog({ row, onClose, dispatch, bde }) {
             <Input
               id="bde-fu"
               type="date"
-              min={TODAY}
+              min={
+                initialFollowUpOn && initialFollowUpOn < today
+                  ? initialFollowUpOn
+                  : today
+              }
               value={followUpOn}
               onChange={(e) => setFollowUpOn(e.target.value)}
             />
@@ -91,7 +99,9 @@ export function UpdateLeadDialog({ row, onClose, dispatch, bde }) {
                 Activity
               </div>
               <ul className="space-y-1">
-                {[...row.activity].reverse().map((a, i) => (
+                {[...(Array.isArray(row.activity) ? row.activity : [])]
+                  .reverse()
+                  .map((a, i) => (
                   <li key={i} className="text-xs">
                     <span className="text-muted-foreground">
                       {formatDate(a.on)} ·{" "}

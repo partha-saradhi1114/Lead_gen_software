@@ -22,7 +22,6 @@ import { toast } from "sonner";
 
 export default function RaDashboard() {
   const { kpis, batches, leads, ra } = useRaData();
-  const reviewed = kpis.approved + kpis.rejected;
   const recentRejected = leads
     .filter((l) => l.status === "rejected")
     .sort((a, b) => ((a.reviewedOn ?? "") < (b.reviewedOn ?? "") ? 1 : -1))
@@ -36,7 +35,6 @@ export default function RaDashboard() {
           value={fmt(kpis.total)}
           icon={Users}
           tone="blue"
-          hint={`${batches.filter((b) => !b.draft).length} batches`}
           to="/ra/uploads"
         />
         <KpiCard
@@ -52,7 +50,7 @@ export default function RaDashboard() {
           value={fmt(kpis.approved)}
           icon={CheckCircle2}
           tone="green"
-          hint={`${pct(kpis.approved, reviewed).toFixed(1)}% approval rate`}
+          hint={`${pct(kpis.approved, kpis.total).toFixed(1)}% of total`}
           hintTone="up"
           to="/ra/status?tab=approved"
         />
@@ -61,7 +59,7 @@ export default function RaDashboard() {
           value={fmt(kpis.rejected)}
           icon={XCircle}
           tone="red"
-          hint={`${pct(kpis.rejected, reviewed).toFixed(1)}% of rejected`}
+          hint={`${pct(kpis.rejected, kpis.total).toFixed(1)}% of total`}
           hintTone="down"
           to="/ra/rejected"
         />
@@ -78,7 +76,7 @@ export default function RaDashboard() {
       <div className="grid gap-4 xl:grid-cols-12">
         <Panel className="min-w-0 xl:col-span-8">
           <PanelHeader
-            title="Recent Upload Batches"
+            title="Recent Uploads"
             subtitle="Your latest submissions and their review progress"
             actions={
               <Button asChild variant="soft" size="xs">

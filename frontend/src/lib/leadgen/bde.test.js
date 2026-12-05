@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSeedLeads,
+  currentDate,
   SEED_TEST_BDES as SEED_BDES,
   SEED_TEST_CREDITS as SEED_CREDITS,
 } from "./data";
@@ -159,11 +160,12 @@ describe("BDE rules", () => {
   });
 
   it("derives BDE KPIs from leads assigned directly in state.leads when state.assignments has no rows", () => {
+    const todayIso = currentDate();
     const s = {
       leads: [
-        { id: 101, assignedName: "giri", stage: "New", followUpDate: "2026-11-18" },
+        { id: 101, assignedName: "giri", stage: "New", followUpDate: todayIso },
         { id: 102, assignedName: "giri", stage: "New", adminReminded: true },
-        { id: 103, assignedBdes: ["giri"], stage: "Connected – Interested", followUpDate: "2026-11-18" },
+        { id: 103, assignedBdes: ["giri"], stage: "Connected – Interested", followUpDate: todayIso },
         { id: 104, assignedTo: "giri", stage: "Converted", followUpDate: "2026-11-10", followUpDone: true },
       ],
       assignments: [],
@@ -182,6 +184,7 @@ describe("BDE rules", () => {
   });
 
   it("completes a follow-up for leads assigned directly in state.leads without pre-existing assignments", () => {
+    const todayIso = currentDate();
     const s = {
       leads: [
         {
@@ -190,7 +193,7 @@ describe("BDE rules", () => {
           assignedName: "giri",
           stage: "New",
           adminReminded: true,
-          followUpDate: "2026-11-18",
+          followUpDate: todayIso,
         },
       ],
       assignments: [],
@@ -204,7 +207,7 @@ describe("BDE rules", () => {
       type: "bdeCompleteFollowUp",
       bde: "giri",
       leadId: 201,
-      followUp: { on: "2026-11-18", note: "Admin Reminder", done: false },
+      followUp: { on: todayIso, note: "Admin Reminder", done: false },
     });
 
     const lead = next.leads.find((l) => l.id === 201);
@@ -215,5 +218,47 @@ describe("BDE rules", () => {
     expect(assignment).toBeDefined();
     expect(assignment.followUp?.done).toBe(true);
     expect(selectBdeKpis(next, "giri").today).toBe(0);
+  });
+
+  it("allows updating stage and notes for a lead already unlocked by another BDE", () => {
+    const s = {
+      leads: [
+        {
+          id: "lead-shared-1",
+          company: "Amazon",
+          contact: "Ramesh Koti",
+          assignedName: "Nikitha Reddy",
+          assignedBdes: ["Nikitha Reddy", "A Vishwa"],
+          assignedOn: "2026-12-05",
+          unlockedBy: ["Nikitha Reddy"],
+          stage: "Connected – Interested",
+          notes: "testing",
+          followUpDate: "2026-12-04",
+        },
+      ],
+      assignments: [],
+      bdes: [{ name: "A Vishwa", allocated: 500, used: 0, connected: 0, interested: 0 }],
+      notifications: [],
+    };
+
+    const next = leadGenReducer(s, {
+      type: "bdeUpdate",
+      bde: "A Vishwa",
+      leadId: "lead-shared-1",
+      stage: "Meeting Scheduled",
+      note: "Demo confirmed for tomorrow",
+    });
+
+    const lead = next.leads.find((l) => l.id === "lead-shared-1");
+    expect(lead.stage).toBe("Meeting Scheduled");
+    expect(lead.notes).toBe("Demo confirmed for tomorrow");
+
+    const assignment = next.assignments.find(
+      (a) => a.leadId === "lead-shared-1" && a.bde === "A Vishwa",
+    );
+    expect(assignment).toBeDefined();
+    expect(assignment.stage).toBe("Meeting Scheduled");
+    expect(assignment.unlocked).toBe(true);
+    expect(assignment.followUp?.on).toBe("2026-12-04");
   });
 });

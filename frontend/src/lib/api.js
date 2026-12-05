@@ -1,3 +1,5 @@
+import { getAuthToken } from "./leadgen/roles";
+
 function getBaseUrl() {
   if (import.meta.env?.VITE_API_URL) {
     const raw = import.meta.env.VITE_API_URL.replace(/\/+$/, "");
@@ -16,8 +18,7 @@ function getBaseUrl() {
 
 async function request(path, options = {}) {
   try {
-    const token =
-      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const token = getAuthToken();
     const headers = {
       "Content-Type": "application/json",
       ...(options.headers || {}),
@@ -114,6 +115,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(member),
     }),
+  updateMemberDownloadPermission: (idOrEmail, allowDownload) =>
+    request(`/team/${encodeURIComponent(idOrEmail)}/download-permission`, {
+      method: "PATCH",
+      body: JSON.stringify({ allowDownload }),
+    }),
   getBdes: () => request("/team/bdes"),
   getKpis: () => request("/stats/kpis"),
 
@@ -160,5 +166,18 @@ export const api = {
   consumeDownloadRequest: (requestId) =>
     request(`/leads/download-requests/${requestId}/consume`, {
       method: "POST",
+    }),
+
+  // Notifications
+  getNotifications: () => request("/notifications"),
+  createNotification: (payload) =>
+    request("/notifications", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  markNotificationsRead: (ids, userKey) =>
+    request("/notifications/read", {
+      method: "POST",
+      body: JSON.stringify({ ids, userKey }),
     }),
 };

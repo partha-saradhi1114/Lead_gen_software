@@ -1,4 +1,13 @@
-import { makeLead, TODAY, currentDate, recordAllocatedBdeLeads } from "./data";
+import {
+  makeLead,
+  TODAY,
+  currentDate,
+  recordAllocatedBdeLeads,
+  buildLeadReviewNotifications,
+  mergeNotificationLists,
+  pushCustomNotifications,
+  reconcileCustomNotification,
+} from "./data";
 import { bdeReducer } from "./bde";
 
 export function leadGenReducer(state, action) {
@@ -38,9 +47,21 @@ export function leadGenReducer(state, action) {
       };
     }
 
+    const incomingNotifs = Array.isArray(action.state?.notifications)
+      ? action.state.notifications
+      : [];
+    const existingNotifs = Array.isArray(state?.notifications)
+      ? state.notifications
+      : [];
+    const mergedNotifications =
+      incomingNotifs.length > 0
+        ? mergeNotificationLists(incomingNotifs, existingNotifs)
+        : existingNotifs;
+
     return {
       ...state,
       ...action.state,
+      notifications: mergedNotifications,
       settings: mergedSettings,
     };
   }
@@ -52,20 +73,29 @@ export function leadGenReducer(state, action) {
           typeof id === "string" && !isNaN(Number(id)) ? Number(id) : id,
         ),
       );
+      const actor = action.approvedBy || "Master Admin";
+      const affected = [];
+      const nextLeads = state.leads.map((l) => {
+        if ((ids.has(l.id) || ids.has(String(l.id))) && l.status === "pending") {
+          affected.push(l);
+          return {
+            ...l,
+            status: "approved",
+            reviewedOn: currentDate(),
+            approvedBy: actor || l.approvedBy || "Sriram",
+            approvedAt:
+              action.approvedAt || l.approvedAt || new Date().toISOString(),
+          };
+        }
+        return l;
+      });
+      const raNotifs = pushCustomNotifications(
+        buildLeadReviewNotifications(affected, "approved", actor),
+      );
       return {
         ...state,
-        leads: state.leads.map((l) =>
-          (ids.has(l.id) || ids.has(String(l.id))) && l.status === "pending"
-            ? {
-                ...l,
-                status: "approved",
-                reviewedOn: currentDate(),
-                approvedBy: action.approvedBy || l.approvedBy || "Sriram",
-                approvedAt:
-                  action.approvedAt || l.approvedAt || new Date().toISOString(),
-              }
-            : l,
-        ),
+        leads: nextLeads,
+        notifications: mergeNotificationLists(raNotifs, state.notifications),
       };
     }
     case "reject": {
@@ -76,21 +106,30 @@ export function leadGenReducer(state, action) {
           typeof id === "string" && !isNaN(Number(id)) ? Number(id) : id,
         ),
       );
+      const actor = action.rejectedBy || "Master Admin";
+      const affected = [];
+      const nextLeads = state.leads.map((l) => {
+        if ((ids.has(l.id) || ids.has(String(l.id))) && l.status === "pending") {
+          affected.push(l);
+          return {
+            ...l,
+            status: "rejected",
+            rejectionReason: reason,
+            reviewedOn: currentDate(),
+            rejectedBy: actor || l.rejectedBy || "Sriram",
+            rejectedAt:
+              action.rejectedAt || l.rejectedAt || new Date().toISOString(),
+          };
+        }
+        return l;
+      });
+      const raNotifs = pushCustomNotifications(
+        buildLeadReviewNotifications(affected, "rejected", actor, reason),
+      );
       return {
         ...state,
-        leads: state.leads.map((l) =>
-          (ids.has(l.id) || ids.has(String(l.id))) && l.status === "pending"
-            ? {
-              ...l,
-              status: "rejected",
-              rejectionReason: reason,
-              reviewedOn: currentDate(),
-              rejectedBy: action.rejectedBy || l.rejectedBy || "Sriram",
-              rejectedAt:
-                action.rejectedAt || l.rejectedAt || new Date().toISOString(),
-            }
-            : l,
-        ),
+        leads: nextLeads,
+        notifications: mergeNotificationLists(raNotifs, state.notifications),
       };
     }
     case "changeReviewStatus": {
@@ -107,45 +146,55 @@ export function leadGenReducer(state, action) {
       );
       const actor = action.reviewedBy || "Sriram";
       const timestamp = action.reviewedAt || new Date().toISOString();
-      return {
-        ...state,
-        leads: state.leads.map((l) => {
-          if (!ids.has(l.id) && !ids.has(String(l.id))) return l;
-          if (nextStatus === "approved") {
-            return {
-              ...l,
-              status: "approved",
-              reviewedOn: currentDate(),
-              approvedBy: actor,
-              approvedAt: timestamp,
-              rejectionReason: undefined,
-              rejectedBy: undefined,
-              rejectedAt: undefined,
-            };
-          }
-          if (nextStatus === "rejected") {
-            return {
-              ...l,
-              status: "rejected",
-              rejectionReason: reason,
-              reviewedOn: currentDate(),
-              rejectedBy: actor,
-              rejectedAt: timestamp,
-              approvedBy: undefined,
-              approvedAt: undefined,
-            };
-          }
+      const affected = [];
+      const nextLeads = state.leads.map((l) => {
+        if (!ids.has(l.id) && !ids.has(String(l.id))) return l;
+        affected.push(l);
+        if (nextStatus === "approved") {
           return {
             ...l,
-            status: "pending",
-            reviewedOn: undefined,
+            status: "approved",
+            reviewedOn: currentDate(),
+            approvedBy: actor,
+            approvedAt: timestamp,
             rejectionReason: undefined,
-            approvedBy: undefined,
-            approvedAt: undefined,
             rejectedBy: undefined,
             rejectedAt: undefined,
           };
-        }),
+        }
+        if (nextStatus === "rejected") {
+          return {
+            ...l,
+            status: "rejected",
+            rejectionReason: reason,
+            reviewedOn: currentDate(),
+            rejectedBy: actor,
+            rejectedAt: timestamp,
+            approvedBy: undefined,
+            approvedAt: undefined,
+          };
+        }
+        return {
+          ...l,
+          status: "pending",
+          reviewedOn: undefined,
+          rejectionReason: undefined,
+          approvedBy: undefined,
+          approvedAt: undefined,
+          rejectedBy: undefined,
+          rejectedAt: undefined,
+        };
+      });
+      const raNotifs =
+        nextStatus === "approved" || nextStatus === "rejected"
+          ? pushCustomNotifications(
+              buildLeadReviewNotifications(affected, nextStatus, actor, reason),
+            )
+          : [];
+      return {
+        ...state,
+        leads: nextLeads,
+        notifications: mergeNotificationLists(raNotifs, state.notifications),
       };
     }
     case "upload": {
@@ -179,6 +228,19 @@ export function leadGenReducer(state, action) {
     case "allocate": {
       if (!Number.isInteger(action.amount) || action.amount <= 0) return state;
       if (!state.bdes.some((b) => b.name === action.bde)) return state;
+      const allocNotif = pushCustomNotifications([
+        {
+          id: `credit_alloc_${Date.now()}_${action.bde.toLowerCase().replace(/\s+/g, "_")}`,
+          type: "credits_allocated",
+          role: "bde",
+          targetUser: action.bde,
+          title: `${action.amount} credits allocated to your account`,
+          message: `Master Admin added ${action.amount} credits for unlocking lead contacts.`,
+          tone: "green",
+          actionUrl: "/bde/credits",
+          actionLabel: "Credit Usage",
+        },
+      ]);
       return {
         ...state,
         bdes: state.bdes.map((b) =>
@@ -200,6 +262,7 @@ export function leadGenReducer(state, action) {
           },
           ...(state.creditLog ?? []),
         ],
+        notifications: mergeNotificationLists(allocNotif, state.notifications),
       };
     }
     case "allocateLeads": {
@@ -252,8 +315,11 @@ export function leadGenReducer(state, action) {
         const matchedLead = (state.leads || []).find(
           (l) => l.id === id || String(l.id) === String(id),
         );
-        const companyName = matchedLead?.company || `Lead #${id}`;
-        const contactInfo = matchedLead?.contact ? ` (${matchedLead.contact})` : "";
+        const companyName = matchedLead?.company || matchedLead?.contact || "Lead";
+        const contactInfo =
+          matchedLead?.company && matchedLead?.contact
+            ? ` (${matchedLead.contact})`
+            : "";
         allocNotifs.push({
           id: `alloc_${id}_${bdeLower}`,
           type: "lead_allocated",
@@ -349,6 +415,7 @@ export function leadGenReducer(state, action) {
         role: m.role || "BDE",
         category: finalCat,
         department: finalCat,
+        allowDownload: isSupportAdminRole ? Boolean(m.allowDownload) : false,
         status: m.status || "Active",
         ...(m.password ? { password: m.password } : {}),
       };
@@ -386,6 +453,49 @@ export function leadGenReducer(state, action) {
             : state.credits,
       };
     }
+    case "updateMemberDownloadPermission": {
+      const targetId = String(action.id ?? "").toLowerCase();
+      const targetEmail = String(action.email ?? "").toLowerCase();
+      let matchedSupport = null;
+      const nextTeam = (state.team || []).map((tm) => {
+        const idMatch =
+          targetId && String(tm.id ?? "").toLowerCase() === targetId;
+        const emailMatch =
+          targetEmail && String(tm.email ?? "").toLowerCase() === targetEmail;
+        if (!idMatch && !emailMatch) return tm;
+        const updated = { ...tm, allowDownload: Boolean(action.allowDownload) };
+        if ((tm.role || "").toLowerCase().includes("support")) {
+          matchedSupport = updated;
+        }
+        return updated;
+      });
+      const permNotifs = matchedSupport
+        ? pushCustomNotifications([
+            {
+              id: `dl_perm_${Date.now()}_${String(matchedSupport.email || matchedSupport.name).toLowerCase()}`,
+              type: "download_permission_updated",
+              role: "admin",
+              targetRole: "support_admin",
+              targetUser: matchedSupport.name,
+              targetEmail: matchedSupport.email,
+              title: matchedSupport.allowDownload
+                ? "Direct lead download permission enabled"
+                : "Direct lead download permission disabled",
+              message: matchedSupport.allowDownload
+                ? "Master Admin granted direct report export permission without approval requests."
+                : "Master Admin updated your export permission to require Master approval.",
+              tone: matchedSupport.allowDownload ? "green" : "amber",
+              actionUrl: "/reports",
+              actionLabel: "Open Reports",
+            },
+          ])
+        : [];
+      return {
+        ...state,
+        team: nextTeam,
+        notifications: mergeNotificationLists(permNotifs, state.notifications),
+      };
+    }
     case "setDateRange":
       return { ...state, dateRange: action.range };
     case "submitBatch": {
@@ -402,36 +512,81 @@ export function leadGenReducer(state, action) {
         uploadedOn: action.batch.uploadedOn,
         batchId: action.batch.id,
       }));
+      const uploader = action.batch.researcher || "Research Analyst";
+      const batchNotifs = pushCustomNotifications([
+        {
+          id: `batch_${action.batch.id || Date.now()}`,
+          type: "batch_uploaded",
+          role: "admin",
+          batchId: action.batch.id,
+          title:
+            fresh.length === 1
+              ? `1 lead uploaded by ${uploader} awaiting review`
+              : `${fresh.length} leads uploaded by ${uploader} awaiting review`,
+          message: `${action.batch.fileName || "Upload"} · Category: ${action.batch.category || fresh[0]?.category || "General"}. Open Leads Review to approve or reject.`,
+          tone: "blue",
+          actionUrl: "/leads-review",
+          actionLabel: "Review Leads",
+        },
+      ]);
       return {
         ...state,
         leads: [...fresh, ...state.leads],
         batches: [{ ...action.batch, draft: false }, ...state.batches],
         nextId: state.nextId + fresh.length,
+        notifications: mergeNotificationLists(batchNotifs, state.notifications),
       };
     }
     case "resubmit": {
       // Only rejected leads can be corrected; the earlier rejection is kept in history.
+      let resubmittedLead = null;
+      const nextLeads = state.leads.map((l) => {
+        if (l.id === action.id && l.status === "rejected") {
+          resubmittedLead = {
+            ...l,
+            ...action.changes,
+            status: "pending",
+            history: [
+              ...(l.history ?? []),
+              {
+                reason: l.rejectionReason ?? "Rejected",
+                rejectedOn: l.reviewedOn ?? currentDate(),
+              },
+            ],
+            rejectionReason: undefined,
+            reviewedOn: undefined,
+            resubmittedOn: currentDate(),
+          };
+          return resubmittedLead;
+        }
+        return l;
+      });
+      const leadLabel =
+        resubmittedLead?.company || resubmittedLead?.contact || "Lead";
+      const uploader =
+        resubmittedLead?.uploaderName ||
+        resubmittedLead?.uploadedBy ||
+        "Research Analyst";
+      const resubNotifs = resubmittedLead
+        ? pushCustomNotifications([
+            {
+              id: `resubmit_${resubmittedLead.id}_${Date.now()}`,
+              type: "lead_resubmitted",
+              role: "admin",
+              leadId: resubmittedLead.id,
+              company: leadLabel,
+              title: `Resubmitted lead awaiting review: ${leadLabel}`,
+              message: `${uploader} corrected and resubmitted ${leadLabel} for verification.`,
+              tone: "amber",
+              actionUrl: "/leads-review",
+              actionLabel: "Review Leads",
+            },
+          ])
+        : [];
       return {
         ...state,
-        leads: state.leads.map((l) =>
-          l.id === action.id && l.status === "rejected"
-            ? {
-              ...l,
-              ...action.changes,
-              status: "pending",
-              history: [
-                ...(l.history ?? []),
-                {
-                  reason: l.rejectionReason ?? "Rejected",
-                  rejectedOn: l.reviewedOn ?? currentDate(),
-                },
-              ],
-              rejectionReason: undefined,
-              reviewedOn: undefined,
-              resubmittedOn: currentDate(),
-            }
-            : l,
-        ),
+        leads: nextLeads,
+        notifications: mergeNotificationLists(resubNotifs, state.notifications),
       };
     }
     case "updateSettings": {
@@ -475,9 +630,24 @@ export function leadGenReducer(state, action) {
         requestedOn: req.requestedOn || currentDate(),
         createdAt: req.createdAt || new Date().toISOString(),
       };
+      const reqNotifs = pushCustomNotifications([
+        {
+          id: `dl_req_${entry.id}`,
+          type: "download_request",
+          role: "admin",
+          targetRole: "master_admin",
+          requestId: entry.id,
+          title: `Download permission requested by ${entry.requestedBy}`,
+          message: `${entry.requestedBy} requested export from ${entry.sourcePage} (${entry.recordCount} records). Reason: ${entry.reason}`,
+          tone: "amber",
+          actionUrl: "/notifications?tab=downloads",
+          actionLabel: "Review Request",
+        },
+      ]);
       return {
         ...state,
         downloadRequests: [entry, ...(state.downloadRequests || [])],
+        notifications: mergeNotificationLists(reqNotifs, state.notifications),
       };
     }
     case "syncDownloadRequest": {
@@ -486,6 +656,26 @@ export function leadGenReducer(state, action) {
       const list = state.downloadRequests || [];
       const exists = list.some(
         (r) => String(r.id) === String(action.tempId) || String(r.id) === String(serverReq.id),
+      );
+      const oldNotifId = action.tempId ? `dl_req_${action.tempId}` : "";
+      const nextNotifId = `dl_req_${serverReq.id}`;
+      if (oldNotifId) {
+        reconcileCustomNotification(oldNotifId, nextNotifId, {
+          requestId: serverReq.id,
+          tempRequestId: action.tempId,
+        });
+      }
+      const updatedNotifications = mergeNotificationLists(
+        (state.notifications || []).map((n) => {
+          if (
+            (oldNotifId && String(n.id) === oldNotifId) ||
+            (action.tempId && String(n.requestId || "") === String(action.tempId))
+          ) {
+            return { ...n, id: nextNotifId, requestId: serverReq.id };
+          }
+          return n;
+        }),
+        [],
       );
       return {
         ...state,
@@ -496,38 +686,85 @@ export function leadGenReducer(state, action) {
                 : r,
             )
           : [serverReq, ...list],
+        notifications: updatedNotifications,
       };
     }
     case "approveDownload": {
+      let targetReq = null;
+      const nextRequests = (state.downloadRequests || []).map((r) => {
+        if (String(r.id) === String(action.requestId) && r.status === "pending") {
+          targetReq = {
+            ...r,
+            status: "approved",
+            reviewedBy: action.reviewedBy || "Master Admin",
+            reviewedOn: currentDate(),
+          };
+          return targetReq;
+        }
+        return r;
+      });
+      const appNotifs = targetReq
+        ? pushCustomNotifications([
+            {
+              id: `dl_approved_${targetReq.id}`,
+              type: "download_approved",
+              role: "admin",
+              targetRole: "support_admin",
+              targetUser: targetReq.requestedBy,
+              targetEmail: targetReq.requestedByEmail || "",
+              requestId: targetReq.id,
+              title: `Download request approved for ${targetReq.sourcePage}`,
+              message: `${targetReq.reviewedBy} approved your 1-time export from ${targetReq.sourcePage}.`,
+              tone: "green",
+              actionUrl: "/reports",
+              actionLabel: "Open Reports",
+            },
+          ])
+        : [];
       return {
         ...state,
-        downloadRequests: (state.downloadRequests || []).map((r) =>
-          String(r.id) === String(action.requestId) && r.status === "pending"
-            ? {
-                ...r,
-                status: "approved",
-                reviewedBy: action.reviewedBy || "Master Admin",
-                reviewedOn: currentDate(),
-              }
-            : r,
-        ),
+        downloadRequests: nextRequests,
+        notifications: mergeNotificationLists(appNotifs, state.notifications),
       };
     }
     case "rejectDownload": {
+      let targetReq = null;
+      const nextRequests = (state.downloadRequests || []).map((r) => {
+        if (String(r.id) === String(action.requestId) && r.status === "pending") {
+          targetReq = {
+            ...r,
+            status: "rejected",
+            reviewedBy: action.reviewedBy || "Master Admin",
+            reviewedOn: currentDate(),
+            rejectionReason:
+              action.rejectionReason || "Declined by Master Admin",
+          };
+          return targetReq;
+        }
+        return r;
+      });
+      const rejNotifs = targetReq
+        ? pushCustomNotifications([
+            {
+              id: `dl_rejected_${targetReq.id}`,
+              type: "download_rejected",
+              role: "admin",
+              targetRole: "support_admin",
+              targetUser: targetReq.requestedBy,
+              targetEmail: targetReq.requestedByEmail || "",
+              requestId: targetReq.id,
+              title: `Download request declined for ${targetReq.sourcePage}`,
+              message: `${targetReq.reviewedBy} declined export from ${targetReq.sourcePage}: ${targetReq.rejectionReason}`,
+              tone: "red",
+              actionUrl: "/reports",
+              actionLabel: "View Reports",
+            },
+          ])
+        : [];
       return {
         ...state,
-        downloadRequests: (state.downloadRequests || []).map((r) =>
-          String(r.id) === String(action.requestId) && r.status === "pending"
-            ? {
-                ...r,
-                status: "rejected",
-                reviewedBy: action.reviewedBy || "Master Admin",
-                reviewedOn: currentDate(),
-                rejectionReason:
-                  action.rejectionReason || "Declined by Master Admin",
-              }
-            : r,
-        ),
+        downloadRequests: nextRequests,
+        notifications: mergeNotificationLists(rejNotifs, state.notifications),
       };
     }
     case "consumeDownload": {

@@ -18,8 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLeadGen, loadStoredSettings } from "@/lib/leadgen/store";
-import { isSupportAdmin } from "@/lib/leadgen/roles";
-import { api } from "@/lib/api";
+import { getStoredUser, isSupportAdmin } from "@/lib/leadgen/roles";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,14 +37,8 @@ import { Badge } from "@/components/ui/badge";
 export default function SettingsPage() {
   const { state, dispatch } = useLeadGen();
 
-  // Current user from localStorage or fallback
-  const storedUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  })();
+  // Current user from sessionStorage / localStorage
+  const storedUser = getStoredUser();
 
   const supportAdmin = isSupportAdmin(storedUser);
   const [activeTab, setActiveTab] = useState("general");
@@ -147,7 +140,7 @@ export default function SettingsPage() {
       console.warn("[Settings] localStorage write note:", _e);
     }
 
-    // 2. Dispatch to local state so all components (sidebar, header, settings) update immediately
+    // 2. Dispatch to local state & backend sync via store
     dispatch({
       type: "updateSettings",
       section: sectionKey,
@@ -157,14 +150,6 @@ export default function SettingsPage() {
     // 3. Keep document tab title permanently fixed to Lead Generation Software
     if (typeof document !== "undefined") {
       document.title = "Lead Generation Software";
-    }
-
-    // 4. Persist to backend server API if available
-    try {
-      await api.updateSettings(sectionKey, valuesToSave);
-    } catch (apiErr) {
-      // Backend may be running on Vercel SPA or offline; localStorage is the persistent source of truth
-      console.warn("[Settings] Backend updateSettings note:", apiErr.message);
     }
 
     setSaving(false);

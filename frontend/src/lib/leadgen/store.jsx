@@ -473,9 +473,60 @@ export function LeadGenProvider({ children }) {
           }
         } catch {}
       }
+      if (e.key === "leadgen_custom_notifications" && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            localDispatch({ type: "hydrate", state: { notifications: parsed } });
+          }
+        } catch {}
+      }
+      if (e.key === WORKSPACE_STATE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed && typeof parsed === "object" && Array.isArray(parsed.leads)) {
+            localDispatch({ type: "hydrate", state: parsed });
+          }
+        } catch {}
+      }
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+
+    const isTestEnv =
+      typeof import.meta !== "undefined" && import.meta.env?.MODE === "test";
+    const syncNotificationsFromServer = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      api
+        .getNotifications?.()
+        .then((res) => {
+          if (Array.isArray(res?.notifications) && res.notifications.length > 0) {
+            localDispatch({
+              type: "hydrate",
+              state: { notifications: res.notifications },
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    if (!isTestEnv) {
+      window.addEventListener("focus", syncNotificationsFromServer);
+      window.addEventListener("leadgen_auth_change", syncNotificationsFromServer);
+    }
+    const pollTimer = !isTestEnv
+      ? window.setInterval(syncNotificationsFromServer, 25000)
+      : null;
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      if (!isTestEnv) {
+        window.removeEventListener("focus", syncNotificationsFromServer);
+        window.removeEventListener("leadgen_auth_change", syncNotificationsFromServer);
+      }
+      if (pollTimer) window.clearInterval(pollTimer);
+    };
   }, []);
 
   const dispatch = (action) => {
@@ -536,6 +587,16 @@ export function LeadGenProvider({ children }) {
       case "addMember":
         api.addTeamMember(action.member).catch(() => {});
         break;
+      case "updateMemberDownloadPermission":
+        if (isMasterAdmin()) {
+          api
+            .updateMemberDownloadPermission?.(
+              action.id || action.email,
+              action.allowDownload,
+            )
+            .catch(() => {});
+        }
+        break;
       case "submitBatch":
         api.uploadBatch(action.batch, action.rows).catch(() => {});
         break;
@@ -558,8 +619,16 @@ export function LeadGenProvider({ children }) {
         api
           .updateLead(action.leadId, {
             stage: action.stage,
-            notes: action.note || action.notes,
-            followUpDate: action.followUpOn || action.followUpDate,
+            ...(action.note !== undefined
+              ? { notes: action.note }
+              : action.notes !== undefined
+                ? { notes: action.notes }
+                : {}),
+            ...(action.followUpOn !== undefined
+              ? { followUpDate: action.followUpOn }
+              : action.followUpDate !== undefined
+                ? { followUpDate: action.followUpDate }
+                : {}),
           })
           .catch(() => {});
         break;
@@ -571,6 +640,29 @@ export function LeadGenProvider({ children }) {
           })
           .catch(() => {});
         break;
+      case "bdeRemindCall": {
+        const bdeTarget =
+          action.bde && action.bde !== "Unassigned"
+            ? action.bde
+            : action.assignedName || "BDE";
+        api
+          .createNotification?.({
+            id: `remind_${String(action.leadId)}`,
+            type: "admin_reminder",
+            role: "bde",
+            targetUser: bdeTarget,
+            leadId: action.leadId,
+            company: action.company || "",
+            title: `Immediate action required: Follow up with ${action.company || "lead"}!`,
+            message: `Admin requested an immediate call with ${action.company || "lead"} (${action.contact || ""}).`,
+            tone: "red",
+            urgent: true,
+            actionUrl: "/bde/follow-ups",
+            actionLabel: "Follow-ups",
+          })
+          .catch(() => {});
+        break;
+      }
       case "bdeRequestCredits":
       case "bde/requestCredits":
         api

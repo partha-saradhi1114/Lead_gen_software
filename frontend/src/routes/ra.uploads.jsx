@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Download, Eye, Loader2, Lock, PencilLine, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { Eye, PencilLine, Upload } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
 import { CompanyName } from "@/components/common/CompanyName";
@@ -19,32 +18,15 @@ import { BATCH_STATUSES, BatchStatusBadge } from "@/components/ra/badges";
 import { useRaData } from "@/components/ra/useRaData";
 import { StatusBadge } from "@/components/dashboard/RaPerformanceCard";
 import { fmt, formatDate } from "@/lib/leadgen/data";
-import { exportRows } from "@/lib/leadgen/excel";
-import {
-  ExportApprovalDialog,
-  useExportPermission,
-} from "@/components/common/ExportApprovalDialog";
 
 export default function MyUploads() {
-  const { ra, batches, leads } = useRaData();
+  const { batches, leads } = useRaData();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState(null);
-  const [exporting, setExporting] = useState(false);
-
-  const {
-    requiresApproval,
-    approvedRequest,
-    pendingRequest,
-    guardExport,
-    dialogProps,
-  } = useExportPermission("RA My Uploads", {
-    requesterName: ra,
-    forceRaGate: true,
-  });
 
   const displayFileName = (b) => {
     if (b.fileName && b.fileName !== "Single Lead Manual Entry") {
@@ -54,128 +36,89 @@ export default function MyUploads() {
     return firstLead?.company || firstLead?.contact || b.category || b.fileName || "—";
   };
 
+  const batchCategory = (b) => {
+    if (b.category) return b.category;
+    const firstLead = leads.find((l) => l.batchId === b.id);
+    return firstLead?.category || firstLead?.industry || "—";
+  };
 
+  const isManualUpload = (b) =>
+    !b.fileName ||
+    b.fileName === "Single Lead Manual Entry" ||
+    !/\.(xlsx|xls|csv)$/i.test(String(b.fileName));
+
+  const totals = useMemo(
+    () =>
+      batches.reduce(
+        (acc, b) => {
+          acc.uploads += 1;
+          acc.total += Number(b.totalRecords || 0);
+          acc.approved += Number(b.approved || 0);
+          acc.pending += Number(b.pending || 0);
+          acc.rejected += Number(b.rejected || 0);
+          return acc;
+        },
+        { uploads: 0, total: 0, approved: 0, pending: 0, rejected: 0 },
+      ),
+    [batches],
+  );
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return batches.filter(
-      (b) =>
-        (!s || displayFileName(b).toLowerCase().includes(s)) &&
+    return batches.filter((b) => {
+      const dateIso = String(b.uploadedOn || "").slice(0, 10);
+      const nameMatch =
+        !s ||
+        displayFileName(b).toLowerCase().includes(s) ||
+        batchCategory(b).toLowerCase().includes(s);
+      return (
+        nameMatch &&
         (status === "all" || b.status === status) &&
-        (!from || b.uploadedOn >= from) &&
-        (!to || b.uploadedOn <= to),
-    );
-  }, [batches, leads, q, status, from, to]);
-
-  const exportableLeads = useMemo(() => {
-    if (!q && status === "all" && !from && !to) return leads;
-    const batchIds = new Set(rows.map((b) => b.id || b.batchId));
-    return leads.filter((l) => batchIds.has(l.batchId));
-  }, [leads, rows, q, status, from, to]);
-
-  const exportLeadList = async (targetLeads, filePrefix, filterSummary) => {
-    if (!targetLeads || targetLeads.length === 0) {
-      return void toast.error("No uploaded leads available to download");
-    }
-    await guardExport({
-      recordCount: targetLeads.length,
-      filterSummary,
-      onApprovedExport: async () => {
-        setExporting(true);
-        try {
-          await exportRows(
-            `${filePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`,
-            "Uploaded Leads",
-            targetLeads.map((l) => ({
-              Company: l.company || "",
-              "Contact Person": l.contact || "",
-              Category: l.category || "",
-              Phone: l.phone || "",
-              Email: l.email || "",
-              Website: l.website || "",
-              Country: l.country || "India",
-              "State / City": l.stateCity || l.location || "",
-              "Batch ID": l.batchId || "",
-              Status: (l.status || "pending").toUpperCase(),
-              "Upload Date": l.uploadedOn ? formatDate(l.uploadedOn) : "",
-              "Admin Remarks": l.rejectionReason || "",
-            })),
-          );
-          toast.success(`Downloaded ${fmt(targetLeads.length)} uploaded leads`);
-        } catch {
-          toast.error("Download failed. Please try again.");
-        } finally {
-          setExporting(false);
-        }
-      },
+        (!from || dateIso >= from) &&
+        (!to || dateIso <= to)
+      );
     });
-  };
+  }, [batches, leads, q, status, from, to]);
 
   return (
     <Panel>
       <PanelHeader
-        title={`Upload History (${fmt(batches.length)} S.No)`}
-        subtitle="Every file you've uploaded and where its leads stand"
+        title={`Upload History (${fmt(batches.length)})`}
+        subtitle="Track submitted leads, uploaded files, and review outcomes"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant={
-                requiresApproval && !approvedRequest ? "outline" : "default"
-              }
-              disabled={exporting}
-              onClick={() =>
-                exportLeadList(
-                  exportableLeads,
-                  "ra_uploaded_leads",
-                  `Researcher: ${ra} · ${rows.length} batches (${exportableLeads.length} leads)`,
-                )
-              }
-              className={
-                approvedRequest
-                  ? "gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                  : pendingRequest
-                    ? "gap-1.5 border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                    : "gap-1.5"
-              }
-            >
-              {exporting ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : requiresApproval && !approvedRequest ? (
-                <Lock className="size-3.5" />
-              ) : (
-                <Download className="size-3.5" />
-              )}
-              {exporting
-                ? "Downloading..."
-                : requiresApproval
-                  ? approvedRequest
-                    ? "Download Leads (1-Time)"
-                    : pendingRequest
-                      ? "Awaiting Master Approval..."
-                      : "Request Lead Download"
-                  : "Download Leads"}
-            </Button>
-            <Button asChild size="sm">
-              <Link to="/ra/upload">
-                <Upload /> Upload Leads
-              </Link>
-            </Button>
-          </div>
+          <Button asChild size="sm">
+            <Link to="/ra/upload">
+              <Upload /> Upload Leads
+            </Link>
+          </Button>
         }
       />
+      <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 text-xs">
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/70 px-2.5 py-1 font-medium text-foreground">
+          Total Leads: <strong className="num">{fmt(totals.total)}</strong>
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-tint-green px-2.5 py-1 font-medium text-tint-green-foreground">
+          Approved: <strong className="num">{fmt(totals.approved)}</strong>
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-tint-amber px-2.5 py-1 font-medium text-tint-amber-foreground">
+          Pending: <strong className="num">{fmt(totals.pending)}</strong>
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-tint-red px-2.5 py-1 font-medium text-tint-red-foreground">
+          Rejected: <strong className="num">{fmt(totals.rejected)}</strong>
+        </span>
+      </div>
       <Toolbar>
         <SearchBox
           value={q}
           onChange={setQ}
-          placeholder="Search by file name…"
+          placeholder="Search by file or lead name…"
         />
         <FilterSelect
           value={status}
           onChange={setStatus}
           all="All statuses"
           options={BATCH_STATUSES}
-          label="Batch status"
+          label="Status"
         />
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Input
@@ -215,7 +158,7 @@ export default function MyUploads() {
         resetKey={`${q}|${status}|${from}|${to}`}
         empty={
           <EmptyState
-            title="No batches match"
+            title="No uploads match"
             hint="Try a different search, status or date range."
           />
         }
@@ -229,11 +172,34 @@ export default function MyUploads() {
           },
           {
             key: "f",
-            header: "File Name",
-            className: "max-w-40 truncate",
+            header: "Lead / File Name",
+            className: "max-w-52",
             render: (b) => {
               const name = displayFileName(b);
-              return <span title={name}>{name}</span>;
+              const manual = isManualUpload(b);
+              return (
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-foreground" title={name}>
+                    {name}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {manual ? "Manual Entry" : "Sheet Upload"}
+                  </div>
+                </div>
+              );
+            },
+          },
+          {
+            key: "cat",
+            header: "Category",
+            className: "whitespace-nowrap",
+            render: (b) => {
+              const cat = batchCategory(b);
+              return (
+                <span className="inline-block rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
+                  {cat}
+                </span>
+              );
             },
           },
           {
@@ -315,10 +281,11 @@ export default function MyUploads() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
-                  S.No {open.sNo ?? "—"} <BatchStatusBadge status={open.status} />
+                  {displayFileName(open)}{" "}
+                  <BatchStatusBadge status={open.status} />
                 </DialogTitle>
                 <DialogDescription>
-                  {displayFileName(open)} · uploaded {formatDate(open.uploadedOn)}
+                  Uploaded on {formatDate(open.uploadedOn)} · {batchCategory(open)}
                 </DialogDescription>
               </DialogHeader>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -340,8 +307,9 @@ export default function MyUploads() {
                 <table className="w-full text-[13px]">
                   <thead className="sticky top-0 bg-muted text-[11px] uppercase text-muted-foreground">
                     <tr>
-                      <th className="px-3 py-2 text-left">Company</th>
+                      <th className="px-3 py-2 text-left">Company / Entity</th>
                       <th className="px-3 py-2 text-left">Contact</th>
+                      <th className="px-3 py-2 text-left">Category</th>
                       <th className="px-3 py-2 text-left">Status</th>
                     </tr>
                   </thead>
@@ -356,6 +324,9 @@ export default function MyUploads() {
                           <td className="px-3 py-1.5 text-muted-foreground">
                             {l.contact}
                           </td>
+                          <td className="px-3 py-1.5 text-xs text-muted-foreground">
+                            {l.category || "—"}
+                          </td>
                           <td className="px-3 py-1.5">
                             <StatusBadge status={l.status} />
                           </td>
@@ -368,7 +339,6 @@ export default function MyUploads() {
           )}
         </DialogContent>
       </Dialog>
-      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

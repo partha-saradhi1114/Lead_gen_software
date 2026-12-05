@@ -8,7 +8,11 @@ import {
   useLocation,
 } from "react-router-dom";
 import { LeadGenProvider } from "@/lib/leadgen/store";
-import { normalizeUserRole } from "@/lib/leadgen/roles";
+import {
+  getAuthToken,
+  getStoredUser,
+  normalizeUserRole,
+} from "@/lib/leadgen/roles";
 import { Toaster } from "@/components/ui/sonner";
 import { AppLayout } from "@/components/layout/AppLayout";
 
@@ -109,8 +113,7 @@ export function NotFound() {
 }
 
 export function ProtectedRoute({ children }) {
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const token = getAuthToken();
   const location = useLocation();
 
   if (!token) {
@@ -121,13 +124,7 @@ export function ProtectedRoute({ children }) {
 }
 
 export function RoleRoute({ allowedRoles, masterOnly = false, children }) {
-  const user = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  })();
+  const user = getStoredUser();
 
   const exactRole = normalizeUserRole(user);
   const routeRole = exactRole === "support_admin" ? "admin" : exactRole;
@@ -186,13 +183,7 @@ export function RoleRoute({ allowedRoles, masterOnly = false, children }) {
 }
 
 export function DashboardRoute() {
-  const user = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  })();
+  const user = getStoredUser();
 
   const exactRole = normalizeUserRole(user);
   if (exactRole === "admin" || exactRole === "support_admin") {

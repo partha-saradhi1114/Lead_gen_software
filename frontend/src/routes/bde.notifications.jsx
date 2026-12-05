@@ -19,7 +19,10 @@ import {
   getNotificationsForUser,
   getStoredReadNotificationIds,
   markNotificationsAsRead,
+  isNotificationRead,
 } from "@/lib/leadgen/data";
+import { api } from "@/lib/api";
+import { getStoredUser } from "@/lib/leadgen/roles";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { useBdeData } from "@/components/bde/useBdeData";
 
@@ -42,11 +45,27 @@ function getStoredAcknowledgedIds() {
 }
 
 export default function BdeNotifications() {
-  const { state } = useLeadGen();
+  const { state, dispatch } = useLeadGen();
   const { bde, rows } = useBdeData();
+  const storedUser = getStoredUser();
+  const userKey = (storedUser?.email || bde || "bde").trim().toLowerCase();
   const [tab, setTab] = useState("all");
   const [readSet, setReadSet] = useState(() => getStoredReadNotificationIds());
   const [ackSet, setAckSet] = useState(() => getStoredAcknowledgedIds());
+
+  useEffect(() => {
+    api
+      .getNotifications?.()
+      .then((res) => {
+        if (Array.isArray(res?.notifications) && res.notifications.length > 0) {
+          dispatch({
+            type: "hydrate",
+            state: { notifications: res.notifications },
+          });
+        }
+      })
+      .catch(() => {});
+  }, [dispatch]);
 
   // Set of leadIds whose follow-up is already completed (from state or localStorage)
   const completedLeadIds = useMemo(() => {
@@ -71,17 +90,24 @@ export default function BdeNotifications() {
   }, [rows, bde]);
 
   const notifications = useMemo(() => {
-    return getNotificationsForUser("bde", bde, state?.notifications);
-  }, [bde, rows, state?.notifications]);
+    return getNotificationsForUser(
+      "bde",
+      bde,
+      state?.notifications,
+      storedUser?.email,
+    );
+  }, [bde, state?.notifications, storedUser?.email]);
 
   // When opening the notification panel, mark current notifications as read
   // so previous numbers decrease to 0, and new unread notifications will start counting afresh!
   useEffect(() => {
     if (notifications.length > 0) {
-      const updated = markNotificationsAsRead(notifications.map((n) => n.id));
+      const ids = notifications.map((n) => n.id);
+      const updated = markNotificationsAsRead(ids);
       setReadSet(new Set(updated));
+      api.markNotificationsRead?.(ids, userKey).catch(() => {});
     }
-  }, [notifications]);
+  }, [notifications, userKey]);
 
   useEffect(() => {
     const handleReadChange = () => {
@@ -116,10 +142,12 @@ export default function BdeNotifications() {
     return notifications.filter((n) => {
       if (tab === "urgent") return isNotifUrgent(n);
       if (tab === "unread")
-        return !readSet.has(String(n.id)) && !isNotifCompleted(n);
+        return (
+          !isNotificationRead(n, readSet, storedUser) && !isNotifCompleted(n)
+        );
       return true;
     });
-  }, [notifications, tab, readSet, ackSet, completedLeadIds]);
+  }, [notifications, tab, readSet, ackSet, completedLeadIds, storedUser]);
 
   const saveAcknowledged = (ids) => {
     setAckSet((prev) => {
@@ -137,9 +165,9 @@ export default function BdeNotifications() {
   const hasPendingMarkAll = useMemo(
     () =>
       notifications.some(
-        (n) => !readSet.has(String(n.id)) || isNotifUrgent(n),
+        (n) => !isNotificationRead(n, readSet, storedUser) || isNotifUrgent(n),
       ),
-    [notifications, readSet, ackSet, completedLeadIds],
+    [notifications, readSet, ackSet, completedLeadIds, storedUser],
   );
 
   const markAllRead = () => {
@@ -148,6 +176,7 @@ export default function BdeNotifications() {
     const updated = markNotificationsAsRead(allIds);
     setReadSet(new Set(updated));
     saveAcknowledged(allIds);
+    api.markNotificationsRead?.(allIds, userKey).catch(() => {});
     toast.success("All notifications marked as read");
   };
 
@@ -155,6 +184,7 @@ export default function BdeNotifications() {
     const updated = markNotificationsAsRead([id]);
     setReadSet(new Set(updated));
     saveAcknowledged([id]);
+    api.markNotificationsRead?.([id], userKey).catch(() => {});
   };
 
   return (
@@ -196,7 +226,9 @@ export default function BdeNotifications() {
               key: "unread",
               label: "Unread",
               count: notifications.filter(
-                (n) => !readSet.has(String(n.id)) && !isNotifCompleted(n),
+                (n) =>
+                  !isNotificationRead(n, readSet, storedUser) &&
+                  !isNotifCompleted(n),
               ).length,
             },
           ]}
@@ -213,7 +245,10 @@ export default function BdeNotifications() {
           filtered.map((n) => {
             const isCompleted = isNotifCompleted(n);
             const isAcknowledged = ackSet.has(String(n.id));
-            const isRead = readSet.has(String(n.id)) || isCompleted || isAcknowledged;
+            const isRead =
+              isNotificationRead(n, readSet, storedUser) ||
+              isCompleted ||
+              isAcknowledged;
             const isUrgent = isNotifUrgent(n);
 
             return (
@@ -307,6 +342,25 @@ export default function BdeNotifications() {
                         </Link>
                       </Button>
                     )}
+
+                    {!(
+                      n.type === "lead_allocated" ||
+                      String(n.id).startsWith("alloc_") ||
+                      isUrgent
+                    ) &&
+                      n.actionUrl && (
+                        <Button
+                          asChild
+                          size="xs"
+                          variant="outline"
+                          className="gap-1 font-semibold text-xs border-primary/30 text-primary hover:bg-primary/5"
+                        >
+                          <Link to={n.actionUrl}>
+                            <ExternalLink className="size-3" />{" "}
+                            {n.actionLabel || "Open"}
+                          </Link>
+                        </Button>
+                      )}
 
                     {isUrgent && (
                       <Button

@@ -29,14 +29,15 @@ teamRouter.get("/", async (_req, res) => {
 
 teamRouter.post("/", async (req, res) => {
   try {
-    const { name, email, role, phone, password, department, category, status } = req.body;
+    const { name, email, role, phone, password, department, category, status, allowDownload } = req.body;
     if (!name || !email || !role) {
       return res.status(400).json({ error: "name, email, and role are required" });
     }
 
     const callerRole = getJwtRole(req);
+    const targetIsSupportAdmin = role.toLowerCase().includes("support");
     const targetIsAdmin =
-      role.toLowerCase().includes("support") || role.toLowerCase().includes("admin");
+      targetIsSupportAdmin || role.toLowerCase().includes("admin");
     if (targetIsAdmin && callerRole && callerRole !== "admin") {
       return res.status(403).json({
         error: "Only Master Admin can create Support Admin accounts.",
@@ -78,6 +79,10 @@ teamRouter.post("/", async (req, res) => {
       password,
       category: finalCategory,
       department: finalCategory,
+      allowDownload:
+        targetIsSupportAdmin && (!callerRole || callerRole === "admin")
+          ? Boolean(allowDownload)
+          : false,
       status,
     });
 
@@ -87,6 +92,29 @@ teamRouter.post("/", async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to add team member" });
+  }
+});
+
+teamRouter.patch("/:id/download-permission", async (req, res) => {
+  try {
+    const callerRole = getJwtRole(req);
+    if (callerRole && callerRole !== "admin") {
+      return res.status(403).json({
+        error: "Only Master Admin can update download permissions.",
+      });
+    }
+    const member = await leadService.updateMemberDownloadPermission(
+      req.params.id,
+      Boolean(req.body?.allowDownload),
+    );
+    res.json({
+      message: "Download permission updated",
+      member,
+    });
+  } catch (err) {
+    res
+      .status(err.statusCode || 500)
+      .json({ error: err.message || "Failed to update download permission" });
   }
 });
 

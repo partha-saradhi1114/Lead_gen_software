@@ -98,7 +98,7 @@ export const RA_NAV_ITEMS = [
     title: "My Uploads",
     url: "/ra/uploads",
     icon: FolderUp,
-    subtitle: "Upload history and batches",
+    subtitle: "Upload history",
   },
   {
     title: "Approval Status",

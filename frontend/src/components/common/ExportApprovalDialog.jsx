@@ -50,13 +50,23 @@ export function useExportPermission(sourcePage, options = {}) {
   const supportAdmin = isSupportAdmin(storedUser);
   const isBde = normRole === "bde" || Boolean(options.forceBdeGate);
   const isRa = Boolean(options.forceRaGate) && !supportAdmin && !isBde;
-  const requiresApproval = supportAdmin || isBde || isRa;
 
   const userName =
     options.requesterName ||
     storedUser.name ||
     (isBde ? "BDE" : isRa ? "Research Analyst" : "Support Admin");
   const userEmail = (storedUser.email || "").toLowerCase();
+  const matchedTeamMember = (state?.team || []).find(
+    (m) =>
+      (userEmail && m?.email?.toLowerCase() === userEmail) ||
+      (storedUser?.name &&
+        m?.name?.toLowerCase() === storedUser.name.toLowerCase()),
+  );
+  const supportAdminDirectDownload =
+    supportAdmin &&
+    Boolean(matchedTeamMember?.allowDownload ?? storedUser?.allowDownload);
+  const requiresApproval =
+    (supportAdmin && !supportAdminDirectDownload) || isBde || isRa;
   const requesterRole =
     isBde && !supportAdmin
       ? "bde"

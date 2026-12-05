@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { setAuthSession } from "@/lib/leadgen/roles";
 import {
   Activity,
   Award,
@@ -73,7 +74,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
@@ -163,8 +164,9 @@ export default function LoginPage() {
           role: data.user.role,
           phone: data.user.phone || matchedMember?.phone || "",
         };
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(finalUser));
+        setAuthSession(data.token, finalUser, { remember: rememberMe });
+        window.dispatchEvent(new Event("leadgen_auth_change"));
+        window.dispatchEvent(new Event("leadgen_notifications_read_change"));
         toast.success(`Welcome back, ${finalUser.name}!`);
 
         if (finalUser.role === "admin" || finalUser.role === "support_admin") navigate("/");
@@ -235,8 +237,9 @@ export default function LoginPage() {
           resolvedRole === "bde" ? (matchedMember.creditsUsed ?? 0) : 0,
       };
       const fallbackToken = "demo-session-token-" + Date.now();
-      localStorage.setItem("token", fallbackToken);
-      localStorage.setItem("user", JSON.stringify(demoUser));
+      setAuthSession(fallbackToken, demoUser, { remember: rememberMe });
+      window.dispatchEvent(new Event("leadgen_auth_change"));
+      window.dispatchEvent(new Event("leadgen_notifications_read_change"));
       toast.success(
         `Signed in as ${demoUser.name} (${
           resolvedRole === "ra"

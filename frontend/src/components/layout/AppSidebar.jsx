@@ -20,6 +20,7 @@ import {
   getNotificationsForUser,
   getStoredReadNotificationIds,
   getUnseenAllocatedLeadCount,
+  isNotificationRead,
 } from "@/lib/leadgen/data";
 import { NAV_BY_ROLE, findNavItem, roleForPath } from "./nav";
 import { CURRENT_BDE, selectBdeKpis } from "@/lib/leadgen/bde";
@@ -35,7 +36,7 @@ const ROLE_FOOT = {
   bde: "BDE Workspace",
 };
 import { CURRENT_RA } from "@/lib/leadgen/data";
-import { isMasterAdmin, isSupportAdmin } from "@/lib/leadgen/roles";
+import { getStoredUser, isMasterAdmin, isSupportAdmin } from "@/lib/leadgen/roles";
 
 export function AppSidebar() {
   const location = useLocation();
@@ -43,13 +44,7 @@ export function AppSidebar() {
   const { kpis, state } = useLeadGen();
   const role = roleForPath(pathname);
   const ra = role === "ra";
-  const storedUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  })();
+  const storedUser = getStoredUser();
   const supportAdmin = isSupportAdmin(storedUser);
   const items = (NAV_BY_ROLE[role] || []).filter(
     (item) => !(supportAdmin && item.url === "/settings"),
@@ -76,12 +71,18 @@ export function AppSidebar() {
       setReadIds(getStoredReadNotificationIds());
     };
     window.addEventListener("leadgen_notifications_read_change", handleReadChange);
+    window.addEventListener("leadgen_auth_change", handleReadChange);
     window.addEventListener("storage", handleReadChange);
     return () => {
       window.removeEventListener("leadgen_notifications_read_change", handleReadChange);
+      window.removeEventListener("leadgen_auth_change", handleReadChange);
       window.removeEventListener("storage", handleReadChange);
     };
   }, []);
+
+  useEffect(() => {
+    setReadIds(getStoredReadNotificationIds());
+  }, [pathname]);
 
   const bdeDue =
     role === "bde"
@@ -91,23 +92,55 @@ export function AppSidebar() {
       : 0;
   const bdeNotifs =
     role === "bde"
-      ? getNotificationsForUser("bde", currentBdeName, state?.notifications)
+      ? getNotificationsForUser(
+          "bde",
+          currentBdeName,
+          state?.notifications,
+          storedUser.email,
+        )
       : [];
-  const bdeUnreadCount = bdeNotifs.filter((n) => !readIds.has(String(n.id))).length;
+  const bdeUnreadCount = bdeNotifs.filter(
+    (n) => !isNotificationRead(n, readIds, storedUser),
+  ).length;
   const bdeNewLeadsCount =
     role === "bde"
       ? getUnseenAllocatedLeadCount(currentBdeName, bdeNotifs, readIds)
       : 0;
+  const raNotifs =
+    role === "ra"
+      ? getNotificationsForUser(
+          "ra",
+          currentRaName,
+          state?.notifications,
+          storedUser.email,
+        )
+      : [];
+  const raUnreadCount = raNotifs.filter(
+    (n) => !isNotificationRead(n, readIds, storedUser),
+  ).length;
   const adminNotifs =
     role === "admin"
-      ? getNotificationsForUser("admin", "Sriram", state?.notifications)
+      ? getNotificationsForUser(
+          supportAdmin ? "support_admin" : "admin",
+          storedUser.name || "Sriram",
+          state?.notifications,
+          storedUser.email,
+        )
       : [];
+  const notifRequestIds = new Set(
+    adminNotifs.filter((n) => n.requestId).map((n) => String(n.requestId)),
+  );
   const pendingDownloads = isMasterAdmin(storedUser)
     ? (state.downloadRequests || []).filter((r) => r.status === "pending").length
     : 0;
+  const unlinkedPendingDownloads = isMasterAdmin(storedUser)
+    ? (state.downloadRequests || []).filter(
+        (r) => r.status === "pending" && !notifRequestIds.has(String(r.id)),
+      ).length
+    : 0;
   const adminUnreadCount =
-    adminNotifs.filter((n) => !readIds.has(String(n.id))).length +
-    pendingDownloads;
+    adminNotifs.filter((n) => !isNotificationRead(n, readIds, storedUser)).length +
+    unlinkedPendingDownloads;
   const activeUrl = findNavItem(pathname)?.url;
   const raRejected = ra
     ? state.leads.filter(
@@ -164,6 +197,11 @@ export function AppSidebar() {
                     {item.url === "/bde/notifications" && bdeUnreadCount > 0 && (
                       <SidebarMenuBadge className="rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground peer-data-[active=true]/menu-button:text-destructive-foreground animate-pulse">
                         {fmt(bdeUnreadCount)}
+                      </SidebarMenuBadge>
+                    )}
+                    {item.url === "/ra/notifications" && raUnreadCount > 0 && (
+                      <SidebarMenuBadge className="rounded-full bg-destructive px-1.5 text-[10px] font-bold text-destructive-foreground peer-data-[active=true]/menu-button:text-destructive-foreground animate-pulse">
+                        {fmt(raUnreadCount)}
                       </SidebarMenuBadge>
                     )}
                     {item.url === "/notifications" && adminUnreadCount > 0 && (

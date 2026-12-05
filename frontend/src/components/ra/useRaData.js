@@ -1,19 +1,14 @@
 import { useMemo } from "react";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { CURRENT_RA } from "@/lib/leadgen/data";
+import { getStoredUser } from "@/lib/leadgen/roles";
 import { batchCounts, batchStatus, selectRaKpis } from "@/lib/leadgen/reducer";
 
 /** Leads and batches belonging to the signed-in Research Analyst (sample identity for now). */
 export function useRaData() {
   const { state, dispatch } = useLeadGen();
   return useMemo(() => {
-    const storedUser = (() => {
-      try {
-        return JSON.parse(localStorage.getItem("user") || "{}");
-      } catch {
-        return {};
-      }
-    })();
+    const storedUser = getStoredUser();
     const ra =
       (storedUser.role === "ra" ||
         storedUser.role === "Research Analyst" ||

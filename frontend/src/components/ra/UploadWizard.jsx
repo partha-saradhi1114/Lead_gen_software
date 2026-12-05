@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { getStoredUser } from "@/lib/leadgen/roles";
 import { api } from "@/lib/api";
 import {
   CURRENT_RA,
@@ -93,13 +94,7 @@ export function UploadWizard() {
   const [submitting, setSubmitting] = useState(false);
   const [doneBatch, setDoneBatch] = useState(null);
 
-  const storedUser = useMemo(() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  }, []);
+  const storedUser = useMemo(() => getStoredUser(), []);
   const currentRa =
     (storedUser.role === "ra" ||
       storedUser.role === "Research Analyst" ||

@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AllocateCreditsDialog } from "@/components/dashboard/QuickActions";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { api } from "@/lib/api";
 import { fmt, formatDate } from "@/lib/leadgen/data";
 
 export default function CreditsPage() {
@@ -34,7 +33,6 @@ export default function CreditsPage() {
   const handleApproveRequest = async (req) => {
     try {
       dispatch({ type: "allocate", bde: req.bde, amount: req.amount });
-      api.allocateCredits(req.bde, req.amount).catch(() => {});
       setApprovedRequests((prev) =>
         new Set(prev).add(`${req.bde}-${req.amount}-${req.on}`),
       );

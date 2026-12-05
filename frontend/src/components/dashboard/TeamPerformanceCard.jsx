@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { isConnected, isInterested } from "@/lib/leadgen/bde";
 import { fmt, pct } from "@/lib/leadgen/data";
 import { selectRaPerformance } from "@/lib/leadgen/reducer";
 import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
@@ -15,18 +16,23 @@ export function TeamPerformanceCard() {
   const canRedirect = pathname === "/";
   const bdes = (state.bdes || []).map((b) => {
     const assignedLeads = (state.leads || []).filter(
-      (l) => l.assignedName === b.name || l.assignedTo === b.name,
+      (l) =>
+        l.assignedName === b.name ||
+        l.assignedTo === b.name ||
+        (Array.isArray(l.assignedBdes) && l.assignedBdes.includes(b.name)),
     );
     const connected =
-      typeof b.connected === "number"
-        ? b.connected
-        : assignedLeads.filter((l) =>
-            ["connected", "interested", "follow-up"].includes(l.stage),
-          ).length;
+      assignedLeads.length > 0
+        ? assignedLeads.filter((l) => isConnected(l.stage)).length
+        : typeof b.connected === "number"
+          ? b.connected
+          : 0;
     const interested =
-      typeof b.interested === "number"
-        ? b.interested
-        : assignedLeads.filter((l) => l.stage === "interested").length;
+      assignedLeads.length > 0
+        ? assignedLeads.filter((l) => isInterested(l.stage)).length
+        : typeof b.interested === "number"
+          ? b.interested
+          : 0;
 
     return {
       ...b,

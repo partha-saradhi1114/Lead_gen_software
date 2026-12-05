@@ -72,42 +72,30 @@ export default function BdeLeads() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filterParam = searchParams.get("filter") || "";
   const stageParam = searchParams.get("stage") || "";
+  const categoryParam = searchParams.get("category") || "";
   const [q, setQ] = useState("");
   const [stage, setStage] = useState(() => stageParam || "all");
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState(() => categoryParam || "");
+
+  useEffect(() => {
+    setStage(stageParam || "all");
+  }, [stageParam]);
+
+  useEffect(() => {
+    setCategory(categoryParam || "");
+  }, [categoryParam]);
   const [editId, setEditId] = useState(null);
   const [viewedOpenIds, setViewedOpenIds] = useState(() => new Set());
-  const [viewTimes, setViewTimes] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("leadgen_view_times") || "{}");
-    } catch {
-      return {};
-    }
-  });
   const editing = rows.find((r) => r.leadId === editId) ?? null;
 
-  const toggleViewed = (leadId) => {
+  const toggleViewed = (row) => {
+    const leadId = row.leadId;
     setViewedOpenIds((prev) => {
       const next = new Set(prev);
       if (next.has(leadId)) {
         next.delete(leadId);
       } else {
         next.add(leadId);
-        setViewTimes((old) => {
-          if (old[leadId]) return old;
-          const nowTime = new Date().toLocaleTimeString("en-US", {
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: true,
-          });
-          const updated = { ...old, [leadId]: nowTime };
-          try {
-            localStorage.setItem("leadgen_view_times", JSON.stringify(updated));
-          } catch {
-            // ignore storage errors
-          }
-          return updated;
-        });
       }
       return next;
     });
@@ -118,35 +106,76 @@ export default function BdeLeads() {
     (bde?.toLowerCase() === "billa" && r.unlocked) ||
     (r.unlocked && !r.unlockedByMe);
 
-  /** Extract who unlocked and when from lead/assignment data */
+  /** Extract who unlocked/viewed and their exact recorded unlock timestamp */
   const getViewerInfo = (r) => {
-    // Viewer name: from lead.unlockedBy array (strings after mapLead populate)
-    const unlockers = r.lead?.unlockedBy;
-    let viewerName = "Unknown";
-    if (Array.isArray(unlockers) && unlockers.length > 0) {
-      const first = unlockers[0];
-      viewerName = typeof first === "object" ? (first.name || "Unknown") : String(first);
-    }
+    const unlockHistoryList = Array.isArray(r.lead?.unlockHistory)
+      ? r.lead.unlockHistory.filter((h) => h && (h.bdeName || h.unlockedAt))
+      : [];
+    const currentBdeLower = (bde || "").trim().toLowerCase();
+    const otherHistory = unlockHistoryList.filter(
+      (h) => h.bdeName && h.bdeName.trim().toLowerCase() !== currentBdeLower,
+    );
+    const matchedHistory =
+      otherHistory.length > 0
+        ? otherHistory[otherHistory.length - 1]
+        : unlockHistoryList[unlockHistoryList.length - 1] || null;
 
-    // Viewed date & time: from activity entry containing "unlocked" or "Contact unlocked"
+    // Viewer name: from unlockHistory or lead.unlockedBy array
+    const unlockers = Array.isArray(r.lead?.unlockedBy)
+      ? r.lead.unlockedBy
+          .map((u) => (typeof u === "object" ? u?.name || "" : String(u || "")))
+          .filter(Boolean)
+      : [];
+    const otherUnlocker = unlockers.find(
+      (name) => name.trim().toLowerCase() !== currentBdeLower,
+    );
+    const viewerName =
+      matchedHistory?.bdeName || otherUnlocker || unlockers[0] || "Unknown";
+
+    // Match timestamp to the specific viewer whose name is shown
+    const viewerHistory = unlockHistoryList.find(
+      (h) =>
+        h.bdeName &&
+        h.bdeName.trim().toLowerCase() === viewerName.trim().toLowerCase() &&
+        h.unlockedAt,
+    );
+
     const acts = Array.isArray(r.activity) ? r.activity : [];
     const unlockAct = acts.find(
-      (a) => a.text && (a.text.includes("Contact unlocked") || a.text.toLowerCase().includes("unlocked"))
+      (a) =>
+        a.text &&
+        (a.text.includes("Contact unlocked") ||
+          a.text.toLowerCase().includes("unlocked")),
     );
-    const rawDate = unlockAct?.timestamp || unlockAct?.on || r.unlockedAt || r.assignedOn || r.lead?.assignedOn || "";
+    const rawDate =
+      viewerHistory?.unlockedAt ||
+      matchedHistory?.unlockedAt ||
+      r.lead?.unlockedAt ||
+      r.unlockedAt ||
+      unlockAct?.timestamp ||
+      unlockAct?.on ||
+      "";
     let viewedDate = "";
-    let viewedTime = unlockAct?.time || viewTimes[r.leadId] || "";
+    let viewedTime = "";
+
+    const hasTime =
+      typeof rawDate === "string" &&
+      (rawDate.includes("T") || rawDate.includes(":"));
 
     if (rawDate) {
       try {
         const parsed = new Date(rawDate);
         if (!isNaN(parsed.getTime())) {
           viewedDate = parsed.toLocaleDateString("en-GB", {
-            day: "2-digit", month: "short", year: "numeric",
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
           });
-          if (!viewedTime && typeof rawDate === "string" && (rawDate.includes("T") || rawDate.includes(":"))) {
+          if (hasTime) {
             viewedTime = parsed.toLocaleTimeString("en-US", {
-              hour: "2-digit", minute: "2-digit", hour12: true,
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true,
             });
           }
         } else {
@@ -157,10 +186,8 @@ export default function BdeLeads() {
       }
     }
 
-    if (!viewedTime) {
-      viewedTime = new Date().toLocaleTimeString("en-US", {
-        hour: "2-digit", minute: "2-digit", hour12: true,
-      });
+    if (!viewedTime && unlockAct?.time) {
+      viewedTime = unlockAct.time;
     }
 
     return { viewerName, viewedDate, viewedTime };
@@ -195,8 +222,8 @@ export default function BdeLeads() {
   return (
     <Panel>
       <PanelHeader
-        title={`My Assigned Leads (${fmt(rows.length)})`}
-        subtitle={`Vertical: ${data.category || "Students / Education"} · Unlocking a contact uses ${UNLOCK_COST} credit · ${fmt(kpis.available)} credits available`}
+        title={`My Assigned Leads (${fmt(list.length)}${list.length !== rows.length ? ` of ${fmt(rows.length)}` : ""})`}
+        subtitle={`${(data.categories?.length || 0) > 1 ? "Verticals" : "Vertical"}: ${data.category || "Students / Education"} · Unlocking a contact uses ${UNLOCK_COST} credit · ${fmt(kpis.available)} credits available`}
       />
       <Toolbar>
         <SearchBox
@@ -218,6 +245,24 @@ export default function BdeLeads() {
           allValue="all"
           compact
         />
+        {(filterParam === "connected" || filterParam === "interested") &&
+          stage === "all" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 border border-primary/25 px-2.5 py-1 text-[11px] font-semibold text-primary">
+              {filterParam === "connected" ? "Connected leads" : "Interested leads"}
+              <button
+                type="button"
+                aria-label="Clear lead status filter"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete("filter");
+                  setSearchParams(next, { replace: true });
+                }}
+                className="ml-0.5 rounded-full hover:bg-primary/20 p-0.5"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          )}
         <div className="flex items-center gap-1">
           <Select value={category} onValueChange={setCategory}>
             <SelectTrigger className="h-8 w-48 text-xs" aria-label="Category filter">
@@ -248,7 +293,7 @@ export default function BdeLeads() {
       <DataTable
         rows={list}
         rowKey={(r) => r.leadId}
-        resetKey={`${q}|${stage}|${category}`}
+        resetKey={`${q}|${stage}|${category}|${filterParam}`}
         empty={
           <EmptyState
             title="No leads match"
@@ -344,7 +389,7 @@ export default function BdeLeads() {
                       <Button
                         size="xs"
                         variant={isEyeOpen ? "soft" : "outline"}
-                        onClick={() => toggleViewed(r.leadId)}
+                        onClick={() => toggleViewed(r)}
                         title={isEyeOpen ? "Click to hide contact details" : "Click to view contact details"}
                         className="gap-1.5"
                       >

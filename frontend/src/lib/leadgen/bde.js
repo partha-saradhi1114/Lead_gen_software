@@ -1,4 +1,10 @@
-import { TODAY, currentDate, isoDaysBefore } from "./data";
+import {
+  TODAY,
+  currentDate,
+  isoDaysBefore,
+  mergeNotificationLists,
+  pushCustomNotifications,
+} from "./data";
 
 /** Sample signed-in BDE until real roles arrive with the backend. */
 export const CURRENT_BDE = "Ravi Kumar";
@@ -124,15 +130,6 @@ export function normalizeStage(s) {
 const INTERESTED_STAGES = new Set([
   "Connected – Interested",
   "Interested",
-  "Meeting Scheduled",
-  "Demo Required",
-  "Proposal / Quotation Sent",
-  "Negotiation",
-  "Decision Pending",
-  "Approval Pending",
-  "Budget Pending",
-  "Requirement Pending",
-  "Payment Pending",
   "Converted",
 ]);
 
@@ -140,10 +137,6 @@ const CONNECTED_STAGES = new Set([
   ...INTERESTED_STAGES,
   "Connected",
   "Connected – Not Interested",
-  "Call Back Requested",
-  "Asked to Contact via WhatsApp",
-  "Email Details Requested",
-  "Contact Person Changed",
 ]);
 
 export const isConnected = (s) => CONNECTED_STAGES.has(normalizeStage(s));
@@ -220,7 +213,7 @@ const touch = (state, leadId, bde, fn, fallback = null) => {
         fn({
           leadId,
           bde: fallback?.bde || bde,
-          assignedOn: fallback?.assignedOn || TODAY,
+          assignedOn: fallback?.assignedOn || currentDate(),
           stage: fallback?.stage || "New",
           unlocked: fallback?.unlocked ?? true,
           followUp: fallback?.followUp ?? null,
@@ -256,28 +249,31 @@ export function bdeReducer(state, action) {
         lead.adminReminded ||
         Boolean(action.followUp);
       if (isAssigned) {
-        const isUnlocked = Array.isArray(lead.unlockedBy)
-          ? lead.unlockedBy.some((u) => String(u).toLowerCase() === targetBde)
-          : Boolean(lead.unlocked);
+        const isUnlocked =
+          Boolean(lead.unlocked) ||
+          (Array.isArray(lead.unlockedBy) && lead.unlockedBy.length > 0);
+        const assignedIso = lead.assignedOn
+          ? String(lead.assignedOn).slice(0, 10)
+          : currentDate();
         a = {
           leadId: lead.id,
           bde: action.bde,
-          assignedOn: lead.assignedOn || TODAY,
+          assignedOn: assignedIso,
           stage: lead.stage || "New",
           unlocked: isUnlocked,
           followUp:
             action.followUp ||
             (lead.followUpDate || lead.adminReminded
               ? {
-                  on: lead.followUpDate || TODAY,
+                  on: lead.followUpDate || currentDate(),
                   note: lead.notes || "Follow up",
                   done: Boolean(lead.followUpDone),
                 }
               : null),
           activity: [
             {
-              on: TODAY,
-              text: `Lead assigned by Master Admin to ${action.bde}`,
+              on: assignedIso,
+              text: `Lead assigned by ${lead.assignedBy || "Master Admin"} to ${action.bde}`,
             },
           ],
         };
@@ -302,6 +298,8 @@ export function bdeReducer(state, action) {
       }
       if (row.allocated - row.used < UNLOCK_COST) return state;
       const unlockNow = new Date();
+      const unlockDate = currentDate();
+      const unlockIso = unlockNow.toISOString();
       const unlockTime = unlockNow.toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
@@ -310,12 +308,13 @@ export function bdeReducer(state, action) {
       const s = touch(state, a.leadId, a.bde, (x) => ({
         ...x,
         unlocked: true,
+        unlockedAt: x.unlockedAt || unlockIso,
         activity: [
           ...x.activity,
           {
-            on: TODAY,
+            on: unlockDate,
             time: unlockTime,
-            timestamp: unlockNow.toISOString(),
+            timestamp: unlockIso,
             text: `Contact unlocked (${UNLOCK_COST} credit)`,
           },
         ],
@@ -338,9 +337,15 @@ export function bdeReducer(state, action) {
             ? {
                 ...l,
                 unlocked: true,
+                unlockedAt: l.unlockedAt || unlockIso,
                 unlockedBy: Array.isArray(l.unlockedBy)
                   ? [...new Set([...l.unlockedBy, action.bde])]
                   : [action.bde],
+                unlockHistory: Array.isArray(l.unlockHistory)
+                  ? l.unlockHistory.some((h) => h?.bdeName === action.bde)
+                    ? l.unlockHistory
+                    : [...l.unlockHistory, { bdeName: action.bde, unlockedAt: unlockIso }]
+                  : [{ bdeName: action.bde, unlockedAt: unlockIso }],
               }
             : l,
         ),
@@ -348,7 +353,7 @@ export function bdeReducer(state, action) {
         credits: { ...state.credits, used: state.credits.used + UNLOCK_COST },
         creditLog: [
           {
-            on: TODAY,
+            on: unlockDate,
             bde: action.bde,
             kind: "Used",
             amount: UNLOCK_COST,
@@ -360,44 +365,111 @@ export function bdeReducer(state, action) {
     }
     case "bdeUpdate": {
       const normStage = normalizeStage(action.stage);
+      const matchedLead = (state.leads || []).find(
+        (l) => String(l.id) === String(action.leadId),
+      );
+      let localUnlockedHit = false;
+      try {
+        if (typeof window !== "undefined" && window.localStorage && action.bde) {
+          const raw = JSON.parse(
+            localStorage.getItem(
+              `leadgen_unlocked_leads_${String(action.bde).toLowerCase()}`,
+            ) || "[]",
+          );
+          if (Array.isArray(raw)) {
+            localUnlockedHit = raw.map(String).includes(String(action.leadId));
+          }
+        }
+      } catch (_e) {}
+      const isEffectiveUnlocked = Boolean(
+        action.unlocked ||
+          localUnlockedHit ||
+          a?.unlocked ||
+          matchedLead?.unlocked ||
+          (Array.isArray(matchedLead?.unlockedBy) &&
+            matchedLead.unlockedBy.length > 0),
+      );
       if (
         !a ||
-        !a.unlocked ||
+        !isEffectiveUnlocked ||
         (!BDE_STAGES.includes(action.stage) &&
           !BDE_STAGES.includes(normStage) &&
           action.stage !== "Interested" &&
           action.stage !== "Connected")
       )
         return state;
-      const finalStage = action.stage || normStage;
+      const finalStage = normalizeStage(action.stage) || action.stage;
       const followUp = action.followUpOn
         ? {
             on: action.followUpOn,
             note: action.note?.trim() || "Follow up",
             done: false,
           }
-        : a.followUp;
-      const newlyConnected =
-        !isConnected(a.stage) && isConnected(finalStage) ? 1 : 0;
-      const newlyInterested =
-        !isInterested(a.stage) && isInterested(finalStage) ? 1 : 0;
-      const s = touch(state, a.leadId, a.bde, (x) => ({
-        ...x,
-        stage: finalStage,
-        followUp,
-        activity: [
-          ...x.activity,
-          ...(finalStage !== x.stage
-            ? [{ on: TODAY, text: `Marked ${finalStage}` }]
-            : []),
-          ...(action.note?.trim()
-            ? [{ on: TODAY, text: action.note.trim() }]
-            : []),
-          ...(action.followUpOn
-            ? [{ on: TODAY, text: `Follow-up set for ${action.followUpOn}` }]
-            : []),
-        ],
-      }));
+        : a.followUp
+          ? {
+              ...a.followUp,
+              ...(action.note !== undefined
+                ? { note: action.note?.trim() || a.followUp.note }
+                : {}),
+            }
+          : null;
+      const prevStage =
+        a.stage && normalizeStage(a.stage) !== "New"
+          ? a.stage
+          : matchedLead?.stage || a.stage;
+      const connectedDelta =
+        (isConnected(finalStage) ? 1 : 0) - (isConnected(prevStage) ? 1 : 0);
+      const interestedDelta =
+        (isInterested(finalStage) ? 1 : 0) - (isInterested(prevStage) ? 1 : 0);
+      const updateDate = currentDate();
+      const s = touch(
+        state,
+        a.leadId,
+        a.bde,
+        (x) => ({
+          ...x,
+          unlocked: true,
+          stage: finalStage,
+          followUp,
+          activity: [
+            ...(Array.isArray(x.activity) ? x.activity : []),
+            ...(finalStage !== x.stage
+              ? [{ on: updateDate, text: `Marked ${finalStage}` }]
+              : []),
+            ...(action.note?.trim() &&
+            action.note.trim() !== (matchedLead?.notes || a.followUp?.note || "").trim()
+              ? [{ on: updateDate, text: action.note.trim() }]
+              : []),
+            ...(action.followUpOn &&
+            action.followUpOn !== (a.followUp?.on || matchedLead?.followUpDate || "")
+              ? [{ on: updateDate, text: `Follow-up set for ${action.followUpOn}` }]
+              : []),
+          ],
+        }),
+        a,
+      );
+      const leadLabel =
+        matchedLead?.company || matchedLead?.contact || "Lead";
+      const stageNotifs =
+        finalStage !== a.stage &&
+        ["Interested", "Connected - Interested", "Connected – Interested", "Meeting Scheduled", "Converted"].includes(
+          finalStage,
+        )
+          ? pushCustomNotifications([
+              {
+                id: `stage_${action.leadId}_${Date.now()}`,
+                type: "pipeline_update",
+                role: "admin",
+                leadId: action.leadId,
+                company: leadLabel,
+                title: `${action.bde || a.bde} moved ${leadLabel} to ${finalStage}`,
+                message: `Pipeline update recorded for ${leadLabel}.`,
+                tone: "green",
+                actionUrl: "/operations",
+                actionLabel: "View Operations",
+              },
+            ])
+          : [];
       return {
         ...s,
         leads: (state.leads || []).map((l) =>
@@ -413,15 +485,16 @@ export function bdeReducer(state, action) {
               }
             : l,
         ),
-        bdes: state.bdes.map((b) =>
-          b.name === action.bde
+        bdes: (state.bdes || []).map((b) =>
+          b.name?.toLowerCase() === String(action.bde || "").toLowerCase()
             ? {
                 ...b,
-                connected: b.connected + newlyConnected,
-                interested: b.interested + newlyInterested,
+                connected: Math.max(0, (b.connected || 0) + connectedDelta),
+                interested: Math.max(0, (b.interested || 0) + interestedDelta),
               }
             : b,
         ),
+        notifications: mergeNotificationLists(stageNotifs, s.notifications),
       };
     }
     case "bdeRemindCall": {
@@ -482,20 +555,21 @@ export function bdeReducer(state, action) {
         (n) => String(n.leadId) !== leadIdStr && String(n.id) !== notifId,
       );
 
+      const remindDate = currentDate();
       const s = touch(state, action.leadId, bdeTarget, (x) => ({
         ...x,
         adminReminded: true,
         adminRemindNote: "Immediate action required!",
         adminRemindedAt: new Date().toISOString(),
         followUp: x.followUp || {
-          on: action.followUpDate || TODAY,
+          on: action.followUpDate || remindDate,
           note: action.notes || "Admin Reminder: Immediate action required!",
           done: false,
         },
         activity: [
           ...(x.activity || []),
           {
-            on: TODAY,
+            on: remindDate,
             text: "Admin follow-up reminder sent. Immediate action required!",
           },
         ],
@@ -515,7 +589,7 @@ export function bdeReducer(state, action) {
                 adminReminded: true,
                 adminRemindedAt: new Date().toISOString(),
                 adminRemindNote: "Immediate action required!",
-                followUpDate: l.followUpDate || action.followUpDate || TODAY,
+                followUpDate: l.followUpDate || action.followUpDate || remindDate,
               }
             : l,
         ),
@@ -526,6 +600,7 @@ export function bdeReducer(state, action) {
       const matchedLead = (state.leads || []).find(
         (l) => String(l.id) === String(action.leadId),
       );
+      const completedDate = currentDate();
       const baseFollowUp =
         a?.followUp ||
         action.followUp ||
@@ -536,7 +611,7 @@ export function bdeReducer(state, action) {
               done: Boolean(matchedLead.followUpDone),
             }
           : {
-              on: TODAY,
+              on: completedDate,
               note:
                 matchedLead?.adminRemindNote ||
                 "Admin Reminder: Immediate action required!",
@@ -608,12 +683,12 @@ export function bdeReducer(state, action) {
             ...baseFollowUp,
             ...(x.followUp || {}),
             done: true,
-            doneOn: TODAY,
+            doneOn: completedDate,
           },
           activity: [
             ...(x.activity || []),
             {
-              on: TODAY,
+              on: completedDate,
               text: `Follow-up completed${action.note?.trim() ? `: ${action.note.trim()}` : ""}`,
             },
           ],
@@ -621,7 +696,7 @@ export function bdeReducer(state, action) {
         a || {
           leadId: action.leadId,
           bde: effectiveBde,
-          assignedOn: matchedLead?.assignedOn || TODAY,
+          assignedOn: matchedLead?.assignedOn || completedDate,
           stage: matchedLead?.stage || "New",
           unlocked: Boolean(matchedLead?.unlocked),
           followUp: baseFollowUp,
@@ -637,7 +712,7 @@ export function bdeReducer(state, action) {
                 followUp: {
                   ...(asgn.followUp || {}),
                   done: true,
-                  doneOn: TODAY,
+                  doneOn: completedDate,
                 },
               }
             : asgn,
@@ -672,6 +747,18 @@ export function bdeReducer(state, action) {
         !action.reason?.trim()
       )
         return state;
+      const reqNotifs = pushCustomNotifications([
+        {
+          id: `credit_req_${Date.now()}_${String(action.bde || "bde").toLowerCase().replace(/\s+/g, "_")}`,
+          type: "credit_request",
+          role: "admin",
+          title: `Credit top-up requested by ${action.bde} (${action.amount} credits)`,
+          message: `${action.bde} requested ${action.amount} credits. Reason: ${action.reason.trim()}`,
+          tone: "amber",
+          actionUrl: "/credits",
+          actionLabel: "Approve Top-Up",
+        },
+      ]);
       return {
         ...state,
         creditLog: [
@@ -684,6 +771,7 @@ export function bdeReducer(state, action) {
           },
           ...(state.creditLog ?? []),
         ],
+        notifications: mergeNotificationLists(reqNotifs, state.notifications),
       };
     }
     default:
@@ -693,9 +781,13 @@ export function bdeReducer(state, action) {
 
 export function followUpBucket(f) {
   if (!f) return null;
-  if (f.done) return "done";
-  if (f.on < TODAY) return "overdue";
-  if (f.on === TODAY) return "today";
+  if (typeof f === "object" && f.done) return "done";
+  const todayIso = currentDate();
+  const rawDate = typeof f === "string" ? f : f.on;
+  const dateStr = String(rawDate || "").slice(0, 10);
+  if (!dateStr) return "today";
+  if (dateStr < todayIso) return "overdue";
+  if (dateStr === todayIso) return "today";
   return "upcoming";
 }
 
@@ -739,7 +831,7 @@ export function selectBdeKpis(state, bde, mergedRows = null) {
           followUp:
             lead.followUpDate || lead.adminReminded
               ? {
-                  on: lead.followUpDate || TODAY,
+                  on: lead.followUpDate || currentDate(),
                   note: lead.notes || "Follow-up",
                   done: Boolean(lead.followUpDone),
                 }

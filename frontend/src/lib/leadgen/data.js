@@ -1,3 +1,5 @@
+import { getStoredUser } from "./roles";
+
 export const LEAD_SOURCES = [
   "Web",
   "Event",
@@ -723,12 +725,22 @@ export function getUnseenAllocatedLeadCount(bdeName, bdeNotifications = [], read
   return counted.size;
 }
 
+function getReadNotificationStorageKey() {
+  try {
+    const u = getStoredUser();
+    const identity = String(u?.email || u?.name || "").trim().toLowerCase();
+    if (identity) {
+      return `leadgen_read_notification_ids_${identity}`;
+    }
+  } catch (_e) {}
+  return "leadgen_read_notification_ids";
+}
+
 export function getStoredReadNotificationIds() {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
-      const stored = JSON.parse(
-        localStorage.getItem("leadgen_read_notification_ids") || "[]",
-      );
+      const key = getReadNotificationStorageKey();
+      const stored = JSON.parse(localStorage.getItem(key) || "[]");
       if (Array.isArray(stored)) return new Set(stored.map(String));
     }
   } catch (_e) {}
@@ -738,8 +750,9 @@ export function getStoredReadNotificationIds() {
 export function saveStoredReadNotificationIds(idsSet) {
   try {
     if (typeof window !== "undefined" && window.localStorage) {
+      const key = getReadNotificationStorageKey();
       const arr = Array.from(idsSet).map(String);
-      localStorage.setItem("leadgen_read_notification_ids", JSON.stringify(arr));
+      localStorage.setItem(key, JSON.stringify(arr));
       window.dispatchEvent(
         new CustomEvent("leadgen_notifications_read_change", { detail: arr }),
       );
@@ -749,9 +762,247 @@ export function saveStoredReadNotificationIds(idsSet) {
 
 export function markNotificationsAsRead(idList) {
   const current = getStoredReadNotificationIds();
-  idList.forEach((id) => current.add(String(id)));
+  (idList || []).forEach((id) => current.add(String(id)));
   saveStoredReadNotificationIds(current);
   return current;
+}
+
+export function isNotificationRead(notif, readSet, storedUser = null) {
+  if (!notif) return true;
+  if (readSet && readSet.has(String(notif.id))) return true;
+  if (Array.isArray(notif.readBy) && notif.readBy.length > 0) {
+    const user = storedUser || getStoredUser();
+    const keys = [user?.email, user?.name]
+      .filter(Boolean)
+      .map((x) => String(x).trim().toLowerCase());
+    if (keys.some((k) => notif.readBy.includes(k))) return true;
+  }
+  return false;
+}
+
+export function pushCustomNotifications(list = []) {
+  const items = (Array.isArray(list) ? list : [list]).filter(
+    (n) => n && n.title && n.role,
+  );
+  if (items.length === 0) return [];
+  const normalized = items.map((n) => ({
+    time: "Just now",
+    tone: "blue",
+    readBy: [],
+    createdAt: new Date().toISOString(),
+    ...n,
+    id: String(
+      n.id || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ),
+  }));
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const ids = new Set(normalized.map((n) => String(n.id)));
+      const stored = JSON.parse(
+        localStorage.getItem("leadgen_custom_notifications") || "[]",
+      );
+      const filtered = Array.isArray(stored)
+        ? stored.filter((n) => !ids.has(String(n.id)))
+        : [];
+      localStorage.setItem(
+        "leadgen_custom_notifications",
+        JSON.stringify([...normalized, ...filtered].slice(0, 200)),
+      );
+    }
+  } catch (_e) {}
+  return normalized;
+}
+
+const TEMP_REQUEST_ID_RE = /^(dlreq|req)-\d+$/i;
+const TEMP_NOTIF_ID_RE = /^(dl_req_dlreq-|cred_req_req-|credit_req_req-)/i;
+
+function isTempNotif(n) {
+  if (!n) return false;
+  if (TEMP_NOTIF_ID_RE.test(String(n.id || ""))) return true;
+  if (n.requestId && TEMP_REQUEST_ID_RE.test(String(n.requestId))) return true;
+  return false;
+}
+
+function getNotifTimestamp(n) {
+  if (!n?.createdAt) return null;
+  const ms = new Date(n.createdAt).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function reconcileCustomNotification(oldId, nextId, updates = {}) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    const raw = localStorage.getItem("leadgen_custom_notifications");
+    if (!raw) return;
+    const stored = JSON.parse(raw);
+    if (!Array.isArray(stored)) return;
+    const oldStr = String(oldId);
+    const nextStr = String(nextId);
+    const updated = [];
+    const seen = new Set();
+    for (const item of stored) {
+      if (!item) continue;
+      const itemId = String(item.id || "");
+      const isMatch =
+        itemId === oldStr ||
+        (updates.tempRequestId && String(item.requestId || "") === String(updates.tempRequestId));
+      const nextItem = isMatch
+        ? { ...item, ...updates, id: nextStr }
+        : item;
+      delete nextItem.tempRequestId;
+      const key = String(nextItem.id || "");
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      updated.push(nextItem);
+    }
+    localStorage.setItem(
+      "leadgen_custom_notifications",
+      JSON.stringify(updated.slice(0, 200)),
+    );
+  } catch (_e) {
+    // ignore storage failures
+  }
+}
+
+export function dedupeNotifications(list = []) {
+  const ordered = [...(list || [])].filter(Boolean).sort((a, b) => {
+    const aTemp = isTempNotif(a) ? 1 : 0;
+    const bTemp = isTempNotif(b) ? 1 : 0;
+    return aTemp - bTemp;
+  });
+
+  const byId = new Map();
+  const bySemantic = new Map();
+  const out = [];
+
+  for (const n of ordered) {
+    if (!n || !n.id) continue;
+    const idKey = String(n.id);
+    if (byId.has(idKey)) continue;
+
+    const targetKey = (n.targetUser || n.targetEmail || "").trim().toLowerCase();
+    const kind =
+      n.type ||
+      (idKey.startsWith("remind_")
+        ? "remind"
+        : idKey.startsWith("alloc_")
+          ? "alloc"
+          : "lead");
+
+    if (n.leadId) {
+      const leadKey = `lead:${n.role || ""}_${kind}_${n.leadId}_${targetKey}`;
+      if (bySemantic.has(leadKey)) continue;
+      bySemantic.set(leadKey, n);
+    } else {
+      const sig = [
+        n.role || "",
+        n.targetRole || "",
+        n.type || "",
+        targetKey,
+        n.title || "",
+        n.message || "",
+      ].join("|");
+      const existing = bySemantic.get(sig);
+      if (existing) {
+        const bothCanonicalRequests =
+          existing.requestId &&
+          n.requestId &&
+          !TEMP_REQUEST_ID_RE.test(String(existing.requestId)) &&
+          !TEMP_REQUEST_ID_RE.test(String(n.requestId)) &&
+          String(existing.requestId) !== String(n.requestId);
+        if (!bothCanonicalRequests) {
+          const tsA = getNotifTimestamp(existing);
+          const tsB = getNotifTimestamp(n);
+          const oneIsTemp = isTempNotif(existing) || isTempNotif(n);
+          const closeInTime =
+            tsA === null || tsB === null || Math.abs(tsA - tsB) <= 60000;
+          if (oneIsTemp || closeInTime) {
+            if (Array.isArray(n.readBy) && n.readBy.length > 0) {
+              const mergedRead = new Set([
+                ...(Array.isArray(existing.readBy) ? existing.readBy : []),
+                ...n.readBy,
+              ]);
+              existing.readBy = Array.from(mergedRead);
+            }
+            continue;
+          }
+        }
+      } else {
+        bySemantic.set(sig, n);
+      }
+    }
+
+    byId.set(idKey, n);
+    out.push(n);
+  }
+
+  return out.slice(0, 200);
+}
+
+export function mergeNotificationLists(incoming = [], existing = []) {
+  return dedupeNotifications([...(incoming || []), ...(existing || [])]);
+}
+
+export function buildLeadReviewNotifications(
+  leads = [],
+  outcome,
+  reviewedBy = "Master Admin",
+  reason = "",
+) {
+  const byUploader = new Map();
+  for (const l of leads) {
+    const uploader = l?.uploaderName || l?.uploadedBy || l?.researcher || "";
+    if (!uploader || uploader.toLowerCase() === "research analyst") continue;
+    const arr = byUploader.get(uploader) || [];
+    arr.push(l);
+    byUploader.set(uploader, arr);
+  }
+  const now = Date.now();
+  const notifs = [];
+  for (const [uploader, items] of byUploader.entries()) {
+    const sample = items[0]?.company || items[0]?.contact || "Lead";
+    const key = uploader.toLowerCase().replace(/\s+/g, "_");
+    if (outcome === "approved") {
+      notifs.push({
+        id: `approve_${now}_${key}`,
+        type: "lead_approved",
+        role: "ra",
+        targetUser: uploader,
+        leadId: items.length === 1 ? items[0]?.id : undefined,
+        company: sample,
+        title:
+          items.length === 1
+            ? `Lead approved by ${reviewedBy}: ${sample}`
+            : `${items.length} leads approved by ${reviewedBy}`,
+        message:
+          items.length === 1
+            ? `${sample} passed verification and is ready for BDE allocation.`
+            : `${items.length} submitted leads passed verification and are ready for BDE allocation.`,
+        tone: "green",
+        actionUrl: "/ra/status?tab=approved",
+        actionLabel: "Approval Status",
+      });
+    } else if (outcome === "rejected") {
+      notifs.push({
+        id: `reject_${now}_${key}`,
+        type: "lead_rejected",
+        role: "ra",
+        targetUser: uploader,
+        leadId: items.length === 1 ? items[0]?.id : undefined,
+        company: sample,
+        urgent: true,
+        title:
+          items.length === 1
+            ? `Lead rejected by ${reviewedBy}: ${sample}`
+            : `${items.length} leads rejected by ${reviewedBy}`,
+        message: `Reason: ${reason || "Needs correction"}. Open Rejected Leads to correct and resubmit.`,
+        tone: "red",
+        actionUrl: "/ra/rejected",
+        actionLabel: "Review Rejected",
+      });
+    }
+  }
+  return notifs;
 }
 
 /**
@@ -760,9 +1011,15 @@ export function markNotificationsAsRead(idList) {
  * - Research Analysts see only their own batch reviews, approvals, rejections, and assignments.
  * - BDEs see only their assigned leads, upcoming/overdue follow-ups, and personal credit balance.
  */
-export function getNotificationsForUser(role, userName, extraNotifs = []) {
+export function getNotificationsForUser(
+  role,
+  userName,
+  extraNotifs = [],
+  userEmail = "",
+) {
   const normalizedRole = (role || "").toLowerCase();
-  const normalizedUser = (userName || "").toLowerCase();
+  const normalizedUser = (userName || "").trim().toLowerCase();
+  const normalizedEmail = (userEmail || "").trim().toLowerCase();
 
   let customNotifs = [];
   try {
@@ -775,30 +1032,44 @@ export function getNotificationsForUser(role, userName, extraNotifs = []) {
 
   const extraList = Array.isArray(extraNotifs) ? extraNotifs : [];
   const customList = Array.isArray(customNotifs) ? customNotifs : [];
-  const rawNotifs = [...customList, ...extraList, ...NOTIFICATIONS];
+  const allNotifs = dedupeNotifications([
+    ...extraList,
+    ...customList,
+    ...NOTIFICATIONS,
+  ]);
 
-  // Deduplicate notifications by category (alloc vs remind) + leadId + targetUser
-  const seenKeys = new Set();
-  const allNotifs = [];
-  for (const n of rawNotifs) {
-    if (!n) continue;
-    const targetKey = (n.targetUser || "").toLowerCase();
-    const kind =
-      n.type ||
-      (String(n.id).startsWith("remind_")
-        ? "remind"
-        : String(n.id).startsWith("alloc_")
-          ? "alloc"
-          : "lead");
-    const key = n.leadId ? `${kind}_${n.leadId}_${targetKey}` : String(n.id);
-    if (!seenKeys.has(key)) {
-      seenKeys.add(key);
-      allNotifs.push(n);
-    }
+  const matchesTargetUser = (n) => {
+    if (!n.targetUser && !n.targetEmail) return true;
+    const byName =
+      n.targetUser &&
+      normalizedUser &&
+      n.targetUser.trim().toLowerCase() === normalizedUser;
+    const byEmail =
+      n.targetEmail &&
+      normalizedEmail &&
+      n.targetEmail.trim().toLowerCase() === normalizedEmail;
+    return Boolean(byName || byEmail);
+  };
+
+  const isCallerSupportAdmin =
+    normalizedRole === "support_admin" || normalizedRole.includes("support");
+
+  if (isCallerSupportAdmin) {
+    return allNotifs.filter(
+      (n) =>
+        (n.role === "admin" || n.role === "support_admin") &&
+        n.targetRole !== "master_admin" &&
+        matchesTargetUser(n),
+    );
   }
 
   if (normalizedRole === "admin" || normalizedRole.includes("admin")) {
-    return allNotifs.filter((n) => n.role === "admin");
+    return allNotifs.filter(
+      (n) =>
+        n.role === "admin" &&
+        (!n.targetRole || n.targetRole === "master_admin") &&
+        matchesTargetUser(n),
+    );
   }
 
   if (
@@ -806,12 +1077,7 @@ export function getNotificationsForUser(role, userName, extraNotifs = []) {
     normalizedRole.includes("research") ||
     normalizedRole.includes("analyst")
   ) {
-    return allNotifs.filter(
-      (n) =>
-        n.role === "ra" &&
-        (!n.targetUser ||
-          (normalizedUser && n.targetUser.toLowerCase() === normalizedUser)),
-    );
+    return allNotifs.filter((n) => n.role === "ra" && matchesTargetUser(n));
   }
 
   if (
@@ -819,15 +1085,10 @@ export function getNotificationsForUser(role, userName, extraNotifs = []) {
     normalizedRole.includes("business") ||
     normalizedRole.includes("executive")
   ) {
-    return allNotifs.filter(
-      (n) =>
-        n.role === "bde" &&
-        (!n.targetUser ||
-          (normalizedUser && n.targetUser.toLowerCase() === normalizedUser)),
-    );
+    return allNotifs.filter((n) => n.role === "bde" && matchesTargetUser(n));
   }
 
-  return allNotifs.filter((n) => n.role === "admin");
+  return allNotifs.filter((n) => n.role === "admin" && matchesTargetUser(n));
 }
 
 export function formatDate(iso) {

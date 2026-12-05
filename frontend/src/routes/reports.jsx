@@ -62,7 +62,7 @@ export default function ReportsPage() {
   const [search, setSearch] = useState("");
   const [exporting, setExporting] = useState(false);
   const {
-    isSupportAdmin: supportAdmin,
+    requiresApproval,
     approvedRequest,
     pendingRequest,
     guardExport,
@@ -94,19 +94,48 @@ export default function ReportsPage() {
     return list;
   }, [state.leads, statusFilter, categoryFilter, search]);
 
-  // Daily trend data for chart
+  // Daily trend data computed dynamically from live leads
   const trendData = useMemo(() => {
-    const days = [
-      { date: "Day 1", uploaded: 12, approved: 9, rejected: 3 },
-      { date: "Day 5", uploaded: 18, approved: 14, rejected: 4 },
-      { date: "Day 10", uploaded: 25, approved: 20, rejected: 5 },
-      { date: "Day 15", uploaded: 30, approved: 24, rejected: 6 },
-      { date: "Day 20", uploaded: 22, approved: 19, rejected: 3 },
-      { date: "Day 25", uploaded: 35, approved: 29, rejected: 6 },
-      { date: "Day 30", uploaded: 40, approved: 34, rejected: 6 },
-    ];
-    return days;
-  }, []);
+    const byDay = new Map();
+    const daysWindow =
+      range === "Last 7 Days"
+        ? 7
+        : range === "Last 14 Days"
+          ? 14
+          : range === "Last 30 Days"
+            ? 30
+            : null;
+    const cutoff = daysWindow
+      ? (() => {
+          const d = new Date();
+          d.setDate(d.getDate() - (daysWindow - 1));
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        })()
+      : null;
+
+    for (const l of filteredLeads) {
+      const iso = String(l.uploadedOn || l.createdAt || "").slice(0, 10);
+      if (!iso || (cutoff && iso < cutoff)) continue;
+      const bucket = byDay.get(iso) || {
+        iso,
+        date: formatDate(iso),
+        uploaded: 0,
+        approved: 0,
+        rejected: 0,
+      };
+      bucket.uploaded += 1;
+      if (l.status === "approved") bucket.approved += 1;
+      else if (l.status === "rejected") bucket.rejected += 1;
+      byDay.set(iso, bucket);
+    }
+
+    const sorted = Array.from(byDay.values()).sort((a, b) =>
+      a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0,
+    );
+    return sorted.length > 0
+      ? sorted
+      : [{ date: "No uploads yet", uploaded: 0, approved: 0, rejected: 0 }];
+  }, [filteredLeads, range]);
 
   const handleExportExcel = async () => {
     const filterSummary = [
@@ -138,8 +167,9 @@ export default function ReportsPage() {
             "Rejection Reason": l.rejectionReason || "None",
             "Assigned BDE": l.assignedName || "Unassigned",
             Stage: l.stage || "uploaded",
-            "Uploaded By": l.researcher || "Research Team",
-            "Uploaded On": l.uploadedOn || "2026-04-10",
+            "Uploaded By":
+              l.uploaderName || l.uploadedBy || l.researcher || "Research Team",
+            "Uploaded On": l.uploadedOn || "—",
           }));
 
           await exportRows("LeadGenPro_Analytics_Report.xlsx", "Leads", rows);
@@ -188,19 +218,19 @@ export default function ReportsPage() {
             onClick={handleExportExcel}
             disabled={exporting}
             className={
-              supportAdmin && !approvedRequest
+              requiresApproval && !approvedRequest
                 ? "gap-2 bg-amber-600 hover:bg-amber-700 text-white"
                 : "gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
             }
           >
-            {supportAdmin && !approvedRequest ? (
+            {requiresApproval && !approvedRequest ? (
               <Lock className="size-4" />
             ) : (
               <FileSpreadsheet className="size-4" />
             )}
             {exporting
               ? "Generating..."
-              : supportAdmin
+              : requiresApproval
                 ? approvedRequest
                   ? "Download Approved (.xlsx · 1-Time)"
                   : pendingRequest
@@ -398,9 +428,9 @@ export default function ReportsPage() {
                 className="gap-1.5"
               >
                 <Download className="size-3.5" />{" "}
-                {supportAdmin && !approvedRequest
+                {requiresApproval && !approvedRequest
                   ? "Request Export"
-                  : supportAdmin && approvedRequest
+                  : requiresApproval && approvedRequest
                     ? "Download (1-Time)"
                     : "Export View"}
               </Button>

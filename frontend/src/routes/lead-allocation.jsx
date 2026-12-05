@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { isSupportAdmin } from "@/lib/leadgen/roles";
+import { getStoredUser, isSupportAdmin } from "@/lib/leadgen/roles";
 import { BDE_CATEGORIES } from "@/lib/leadgen/data";
 
 const ALLOCATION_CATEGORIES = [
@@ -123,16 +123,14 @@ export default function LeadAllocationPage() {
     try {
       setAllocating(true);
       let assignedBy = "Master Admin";
-      try {
-        const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-        if (isSupportAdmin(storedUser)) {
-          assignedBy = storedUser.name
-            ? `Support Admin (${storedUser.name})`
-            : "Support Admin";
-        } else if (storedUser.name) {
-          assignedBy = `Master Admin (${storedUser.name})`;
-        }
-      } catch (_e) {}
+      const storedUser = getStoredUser();
+      if (isSupportAdmin(storedUser)) {
+        assignedBy = storedUser.name
+          ? `Support Admin (${storedUser.name})`
+          : "Support Admin";
+      } else if (storedUser.name) {
+        assignedBy = `Master Admin (${storedUser.name})`;
+      }
 
       // 1. Update local state in reducer (and sync via store.jsx)
       dispatch({

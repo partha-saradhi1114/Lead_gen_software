@@ -439,6 +439,8 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     const data = await res.json();
     assert.ok(data.message.includes("unlocked successfully"));
     assert.ok(data.lead.unlockedBy.includes("Ravi Kumar"));
+    assert.ok(data.lead.unlockedAt);
+    assert.ok(Array.isArray(data.lead.unlockHistory));
   });
 
   // 23. Update Lead Stage & Disposition
@@ -526,6 +528,35 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     assert.equal(data.member.name, "Vikram Seth");
   });
 
+  it("POST /api/team & PATCH /api/team/:id/download-permission -> persists and toggles Support Admin allowDownload", async () => {
+    const res = await fetch(`${BASE_URL}/team`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Anand Support",
+        email: "anand.support@gmail.com",
+        role: "Support Admin",
+        phone: "+91 98888 54321",
+        allowDownload: true,
+      }),
+    });
+    assert.equal(res.status, 201);
+    const created = await res.json();
+    assert.equal(created.member.allowDownload, true);
+
+    const patchRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent(created.member.email)}/download-permission`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allowDownload: false }),
+      },
+    );
+    assert.equal(patchRes.status, 200);
+    const patched = await patchRes.json();
+    assert.equal(patched.member.allowDownload, false);
+  });
+
   it("GET /api/team/bdes -> returns 200 with BDE quota listing", async () => {
     const res = await fetch(`${BASE_URL}/team/bdes`);
     assert.equal(res.status, 200);
@@ -544,5 +575,48 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     assert.ok(typeof data.pending === "number");
     assert.ok(typeof data.creditsAllocated === "number");
     assert.ok(typeof data.creditsUsed === "number");
+  });
+
+  // 28. Cross-Role Notifications API & Event Generation
+  it("GET /api/notifications, POST /api/notifications, and POST /api/notifications/read work across roles", async () => {
+    const listRes = await fetch(`${BASE_URL}/notifications`);
+    assert.equal(listRes.status, 200);
+    const listData = await listRes.json();
+    assert.ok(Array.isArray(listData.notifications));
+    // Earlier upload/approve/reject/allocate/requestCredits test steps should have generated role notifications
+    assert.ok(listData.notifications.some((n) => n.role === "admin"));
+    assert.ok(listData.notifications.some((n) => n.role === "bde"));
+
+    const createRes = await fetch(`${BASE_URL}/notifications`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "notif_test_ra_1",
+        type: "lead_approved",
+        role: "ra",
+        targetUser: "Madhuri Netha",
+        title: "Lead approved by Master Admin: Acme",
+        message: "Ready for allocation.",
+        tone: "green",
+      }),
+    });
+    assert.equal(createRes.status, 201);
+
+    const readRes = await fetch(`${BASE_URL}/notifications/read`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ids: ["notif_test_ra_1"],
+        userKey: "madhuri.netha@leadgen.pro",
+      }),
+    });
+    assert.equal(readRes.status, 200);
+    const readData = await readRes.json();
+    assert.equal(readData.updatedCount, 1);
+
+    const verifyRes = await fetch(`${BASE_URL}/notifications`);
+    const verifyData = await verifyRes.json();
+    const updatedNotif = verifyData.notifications.find((n) => n.id === "notif_test_ra_1");
+    assert.ok(updatedNotif?.readBy?.includes("madhuri.netha@leadgen.pro"));
   });
 });

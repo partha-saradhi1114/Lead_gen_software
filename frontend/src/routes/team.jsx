@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -62,7 +63,10 @@ export default function TeamPage() {
       .catch(() => {});
   }, [dispatch]);
 
-  const downloadRequests = state?.downloadRequests || [];
+  const downloadRequests = useMemo(
+    () => state?.downloadRequests || [],
+    [state?.downloadRequests],
+  );
   const pendingForMember = (m) =>
     downloadRequests.filter(
       (r) => r.status === "pending" && matchesMemberRequest(r, m),
@@ -126,11 +130,16 @@ export default function TeamPage() {
   const scopeCol = {
     key: "scope",
     header: "Permissions",
-    render: () => (
-      <span className="inline-flex items-center rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-        RA + BDE Admin · Download requires Master approval
-      </span>
-    ),
+    render: (m) =>
+      m.allowDownload ? (
+        <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+          RA + BDE Admin · Direct downloads enabled
+        </span>
+      ) : (
+        <span className="inline-flex items-center rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+          RA + BDE Admin · Download requires Master approval
+        </span>
+      ),
   };
   const categoryCol = {
     key: "c",
@@ -164,16 +173,16 @@ export default function TeamPage() {
     },
   };
 
-  const bdePendingCount = useMemo(
-    () => bdeTeam.reduce((sum, m) => sum + pendingForMember(m), 0),
-    [bdeTeam, downloadRequests],
-  );
-  const raPendingCount = useMemo(
-    () => raTeam.reduce((sum, m) => sum + pendingForMember(m), 0),
-    [raTeam, downloadRequests],
-  );
   const supportAdminPendingCount = useMemo(
-    () => supportAdminTeam.reduce((sum, m) => sum + pendingForMember(m), 0),
+    () =>
+      supportAdminTeam.reduce(
+        (sum, m) =>
+          sum +
+          downloadRequests.filter(
+            (r) => r.status === "pending" && matchesMemberRequest(r, m),
+          ).length,
+        0,
+      ),
     [supportAdminTeam, downloadRequests],
   );
 
@@ -210,16 +219,24 @@ export default function TeamPage() {
     },
   };
 
-  // BDE tab: show Category + Status (+ View for Master Admin); RA tab: Status (+ View for Master Admin); Support Admin tab: Permissions scope + Status (+ View for Master Admin)
-  const bdeColumns = masterAdmin
-    ? [nameCol, roleCol, categoryCol, emailCol, phoneCol, statusCol, viewCol]
-    : [nameCol, roleCol, categoryCol, emailCol, phoneCol, statusCol];
-  const raColumns = masterAdmin
-    ? [nameCol, roleCol, emailCol, phoneCol, statusCol, viewCol]
-    : [nameCol, roleCol, emailCol, phoneCol, statusCol];
+  // BDE & RA tabs no longer support lead downloads; Support Admin tab keeps Permission Approval & pre-approval toggle for Master Admin
+  const bdeColumns = [nameCol, roleCol, categoryCol, emailCol, phoneCol, statusCol];
+  const raColumns = [nameCol, roleCol, emailCol, phoneCol, statusCol];
   const supportAdminColumns = masterAdmin
     ? [nameCol, roleCol, scopeCol, emailCol, phoneCol, statusCol, viewCol]
     : [nameCol, roleCol, scopeCol, emailCol, phoneCol, statusCol];
+
+  const activeSelectedMember = useMemo(() => {
+    if (!selectedMember) return null;
+    return (
+      (state.team || []).find(
+        (m) =>
+          (selectedMember.id && m.id === selectedMember.id) ||
+          (selectedMember.email &&
+            m.email?.toLowerCase() === selectedMember.email.toLowerCase()),
+      ) || selectedMember
+    );
+  }, [selectedMember, state.team]);
 
   return (
     <Panel className="h-full">
@@ -234,7 +251,7 @@ export default function TeamPage() {
             roleTab === "bde"
               ? "Business Development Executives (BDE)"
               : roleTab === "support_admin"
-                ? "Support Admins (RA + BDE Operations · Download approval required)"
+                ? "Support Admins (RA + BDE Operations · Configurable lead downloads)"
                 : "Research Analysts (RA)"
           }
           icon={
@@ -251,11 +268,6 @@ export default function TeamPage() {
                   className="px-3 text-xs gap-1.5"
                 >
                   BDE
-                  {masterAdmin && bdePendingCount > 0 && (
-                    <Badge className="h-4 px-1.5 text-[10px] bg-amber-500 text-white hover:bg-amber-500">
-                      {bdePendingCount}
-                    </Badge>
-                  )}
                 </TabsTrigger>
                 <TabsTrigger
                   value="ra"
@@ -263,11 +275,6 @@ export default function TeamPage() {
                   className="px-3 text-xs gap-1.5"
                 >
                   Research Analyst
-                  {masterAdmin && raPendingCount > 0 && (
-                    <Badge className="h-4 px-1.5 text-[10px] bg-amber-500 text-white hover:bg-amber-500">
-                      {raPendingCount}
-                    </Badge>
-                  )}
                 </TabsTrigger>
                 {(masterAdmin || supportAdminTeam.length > 0) && (
                   <TabsTrigger
@@ -336,9 +343,9 @@ export default function TeamPage() {
         }}
       />
 
-      {/* Team Member View & Permission Approval Dialog */}
+      {/* Support Admin View & Permission Approval Dialog */}
       <Dialog
-        open={Boolean(selectedMember)}
+        open={Boolean(activeSelectedMember)}
         onOpenChange={(isOpen) => {
           if (!isOpen) setSelectedMember(null);
         }}
@@ -347,14 +354,14 @@ export default function TeamPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ShieldCheck className="size-4 text-primary" />
-              {selectedMember?.name} · Member Details & Permissions
+              {activeSelectedMember?.name} · Member Details &amp; Permissions
             </DialogTitle>
             <DialogDescription>
-              {selectedMember?.role} · {selectedMember?.email}
+              {activeSelectedMember?.role} · {activeSelectedMember?.email}
             </DialogDescription>
           </DialogHeader>
 
-          {selectedMember && (
+          {activeSelectedMember && (
             <Tabs
               value={memberModalTab}
               onValueChange={setMemberModalTab}
@@ -363,9 +370,9 @@ export default function TeamPage() {
               <TabsList className="w-fit">
                 <TabsTrigger value="permissions" className="gap-1.5 text-xs">
                   Permission Approval
-                  {pendingForMember(selectedMember) > 0 && (
+                  {pendingForMember(activeSelectedMember) > 0 && (
                     <Badge className="h-4 px-1.5 text-[10px] bg-amber-500 text-white hover:bg-amber-500">
-                      {pendingForMember(selectedMember)}
+                      {pendingForMember(activeSelectedMember)}
                     </Badge>
                   )}
                 </TabsTrigger>
@@ -376,9 +383,37 @@ export default function TeamPage() {
 
               <TabsContent
                 value="permissions"
-                className="mt-3 flex-1 overflow-y-auto pr-1"
+                className="mt-3 flex-1 overflow-y-auto pr-1 space-y-3"
               >
-                <DownloadRequestsList memberFilter={selectedMember} />
+                <label
+                  htmlFor="sa-direct-download-toggle"
+                  className="flex cursor-pointer items-start gap-2.5 rounded-xl border bg-muted/40 p-3 transition-colors hover:bg-muted/70"
+                >
+                  <Checkbox
+                    id="sa-direct-download-toggle"
+                    checked={Boolean(activeSelectedMember.allowDownload)}
+                    onCheckedChange={(checked) => {
+                      dispatch({
+                        type: "updateMemberDownloadPermission",
+                        id: activeSelectedMember.id,
+                        email: activeSelectedMember.email,
+                        allowDownload: Boolean(checked),
+                      });
+                    }}
+                    className="mt-0.5"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-foreground">
+                      Enable Direct Lead Downloads (Skip Approval)
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      When enabled, {activeSelectedMember.name} can download leads
+                      immediately without waiting for Master Admin approval each time.
+                    </p>
+                  </div>
+                </label>
+
+                <DownloadRequestsList memberFilter={activeSelectedMember} />
               </TabsContent>
 
               <TabsContent value="profile" className="mt-3">
@@ -386,41 +421,41 @@ export default function TeamPage() {
                   <div>
                     <div className="text-muted-foreground">Full Name</div>
                     <div className="font-semibold text-foreground">
-                      {selectedMember.name}
+                      {activeSelectedMember.name}
                     </div>
                   </div>
                   <div>
                     <div className="text-muted-foreground">Role</div>
                     <div className="font-semibold text-foreground">
-                      {selectedMember.role}
+                      {activeSelectedMember.role}
                     </div>
                   </div>
                   <div>
                     <div className="text-muted-foreground">Email</div>
                     <div className="font-semibold text-foreground">
-                      {selectedMember.email}
+                      {activeSelectedMember.email}
                     </div>
                   </div>
                   <div>
                     <div className="text-muted-foreground">Phone</div>
                     <div className="font-semibold text-foreground">
-                      {selectedMember.phone || "—"}
+                      {activeSelectedMember.phone || "—"}
                     </div>
                   </div>
-                  {(selectedMember.role || "").toUpperCase() === "BDE" && (
+                  {(activeSelectedMember.role || "").toUpperCase() === "BDE" && (
                     <div>
                       <div className="text-muted-foreground">
                         Assigned Category
                       </div>
                       <div className="font-semibold text-foreground">
-                        {getMemberCategory(selectedMember)}
+                        {getMemberCategory(activeSelectedMember)}
                       </div>
                     </div>
                   )}
                   <div>
                     <div className="text-muted-foreground">Status</div>
                     <div className="font-semibold text-foreground">
-                      {selectedMember.status || "Active"}
+                      {activeSelectedMember.status || "Active"}
                     </div>
                   </div>
                 </div>

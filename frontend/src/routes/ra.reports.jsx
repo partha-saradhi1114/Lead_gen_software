@@ -64,7 +64,7 @@ export default function Reports() {
   const { leads, batches } = useRaData();
   const [range, setRange] = useState("Last 30 Days");
   const {
-    isSupportAdmin: supportAdmin,
+    requiresApproval,
     approvedRequest,
     guardExport,
     dialogProps,
@@ -159,9 +159,9 @@ export default function Reports() {
         />
         <Button size="sm" variant="outline" onClick={doExport}>
           <Download />{" "}
-          {supportAdmin && !approvedRequest
+          {requiresApproval && !approvedRequest
             ? "Request Export"
-            : supportAdmin && approvedRequest
+            : requiresApproval && approvedRequest
               ? "Download (1-Time)"
               : "Export report"}
         </Button>
