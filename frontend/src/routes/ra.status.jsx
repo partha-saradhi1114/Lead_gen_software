@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Eye, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,7 +44,17 @@ function Remarks({ l }) {
 
 export default function ApprovalStatus() {
   const { leads } = useRaData();
-  const [tab, setTab] = useState("all");
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const validTabs = ["all", "pending", "approved", "rejected"];
+  const [tab, setTab] = useState(() =>
+    validTabs.includes(tabParam) ? tabParam : "all",
+  );
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam)) {
+      setTab(tabParam);
+    }
+  }, [tabParam]);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("all");
   const [open, setOpen] = useState(null);

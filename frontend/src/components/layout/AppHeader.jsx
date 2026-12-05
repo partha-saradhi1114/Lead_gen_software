@@ -38,7 +38,6 @@ import { Label } from "@/components/ui/label";
 import { useLeadGen } from "@/lib/leadgen/store";
 import {
   CURRENT_RA,
-  NOTIFICATIONS,
   getNotificationsForUser,
   getStoredReadNotificationIds,
   formatDate,
@@ -255,6 +254,8 @@ export function AppHeader() {
           onClick={() => {
             if (role === "admin") {
               navigate("/notifications");
+            } else if (role === "ra") {
+              navigate("/ra/notifications");
             } else {
               navigate("/bde/notifications");
             }

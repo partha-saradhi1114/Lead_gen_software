@@ -128,92 +128,57 @@ export default function BdeDashboard() {
         </span>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Link
-          to="/bde/leads"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Assigned Leads"
-            value={fmt(kpis.assigned)}
-            icon={Users}
-            tone="blue"
-            hint={`${fmt(kpis.fresh)} new / uncontacted`}
-          />
-        </Link>
-        <Link
-          to="/bde/leads?filter=connected"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Connected"
-            value={fmt(kpis.connected)}
-            icon={PhoneCall}
-            tone="violet"
-            hint={`${pct(kpis.connected, kpis.assigned).toFixed(1)}% of assigned`}
-          />
-        </Link>
-        <Link
-          to="/bde/leads?filter=interested"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Interested"
-            value={fmt(kpis.interested)}
-            icon={Star}
-            tone="amber"
-            hint={`${fmt(kpis.converted)} converted`}
-            hintTone="up"
-          />
-        </Link>
-        <Link
-          to="/bde/credits"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Credits Available"
-            value={fmt(kpis.available)}
-            icon={Coins}
-            tone="green"
-            hint={`${fmt(kpis.used)} of ${fmt(kpis.allocated)} used`}
-          />
-        </Link>
-        <Link
-          to="/bde/follow-ups?tab=overdue"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Overdue Follow-ups"
-            value={fmt(kpis.overdue)}
-            icon={AlarmClock}
-            tone="red"
-            hint="Past their due date"
-            hintTone={kpis.overdue ? "down" : "muted"}
-          />
-        </Link>
-        <Link
-          to="/bde/follow-ups?tab=today"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Due Today"
-            value={fmt(kpis.today)}
-            icon={CalendarCheck}
-            tone="cyan"
-            hint="Scheduled for today"
-          />
-        </Link>
-        <Link
-          to="/bde/follow-ups?tab=upcoming"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Upcoming"
-            value={fmt(kpis.upcoming)}
-            icon={Inbox}
-            tone="blue"
-            hint="Later follow-ups"
-          />
-        </Link>
+        <KpiCard
+          label="Assigned Leads"
+          value={fmt(kpis.assigned)}
+          icon={Users}
+          tone="blue"
+          hint={`${fmt(kpis.fresh)} new / uncontacted`}
+        />
+        <KpiCard
+          label="Connected"
+          value={fmt(kpis.connected)}
+          icon={PhoneCall}
+          tone="violet"
+          hint={`${pct(kpis.connected, kpis.assigned).toFixed(1)}% of assigned`}
+        />
+        <KpiCard
+          label="Interested"
+          value={fmt(kpis.interested)}
+          icon={Star}
+          tone="amber"
+          hint={`${fmt(kpis.converted)} converted`}
+          hintTone="up"
+        />
+        <KpiCard
+          label="Credits Available"
+          value={fmt(kpis.available)}
+          icon={Coins}
+          tone="green"
+          hint={`${fmt(kpis.used)} of ${fmt(kpis.allocated)} used`}
+        />
+        <KpiCard
+          label="Overdue Follow-ups"
+          value={fmt(kpis.overdue)}
+          icon={AlarmClock}
+          tone="red"
+          hint="Past their due date"
+          hintTone={kpis.overdue ? "down" : "muted"}
+        />
+        <KpiCard
+          label="Due Today"
+          value={fmt(kpis.today)}
+          icon={CalendarCheck}
+          tone="cyan"
+          hint="Scheduled for today"
+        />
+        <KpiCard
+          label="Upcoming"
+          value={fmt(kpis.upcoming)}
+          icon={Inbox}
+          tone="blue"
+          hint="Later follow-ups"
+        />
         <Link
           to="/bde/follow-ups?tab=done"
           className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"

@@ -165,18 +165,21 @@ export default function Reports() {
           icon={Upload}
           tone="blue"
           hint={range}
+          to="/ra/uploads"
         />
         <KpiCard
           label="Leads Approved"
           value={fmt(data.approved)}
           icon={CheckCircle2}
           tone="green"
+          to="/ra/status?tab=approved"
         />
         <KpiCard
           label="Leads Rejected"
           value={fmt(data.rejected)}
           icon={XCircle}
           tone="red"
+          to="/ra/rejected"
         />
         <KpiCard
           label="Duplicate Rate"
@@ -184,6 +187,7 @@ export default function Reports() {
           icon={Copy}
           tone="violet"
           hint="of records in files"
+          to="/ra/uploads"
         />
         <KpiCard
           label="Approval Rate"
@@ -191,6 +195,7 @@ export default function Reports() {
           icon={Percent}
           tone="cyan"
           hint="of reviewed leads"
+          to="/ra/status?tab=approved"
         />
         <KpiCard
           label="Data Quality Rate"
@@ -198,6 +203,7 @@ export default function Reports() {
           icon={Gauge}
           tone="amber"
           hint="valid / total records"
+          to="/ra/uploads"
         />
       </div>
       <div className="grid gap-4 xl:grid-cols-2">

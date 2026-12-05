@@ -266,7 +266,7 @@ export const leadService = {
           rawUploader.trim() &&
           rawUploader.trim().toLowerCase() !== "research analyst"
             ? rawUploader.trim()
-            : "Priya M";
+            : "Research Analyst";
         const batch = await Batch.create({
           batchId,
           fileName: batchInfo.fileName || "leads_upload.xlsx",
@@ -754,74 +754,65 @@ export const leadService = {
           User.find().select("-password"),
         ]);
 
-        if (leads.length > 0) {
-          let totalAllocated = 0;
-          let totalUsed = 0;
-          const bdes = bdeUsers.map((b) => {
-            const allocated = (b.credits || 0) + (b.creditsUsed || 0);
-            const used = b.creditsUsed || 0;
-            totalAllocated += allocated;
-            totalUsed += used;
-            return {
-              name: b.name,
-              allocated,
-              used,
-            };
-          });
-
-          const seedPhones = {
-            Sriram: "+91 98450 12345",
-            "Priya M": "+91 90000 11111",
-            "Arjun K": "+91 90000 22222",
-            "Neha R": "+91 90000 33333",
-            "Ravi Kumar": "+91 90000 44444",
-            "Anitha Reddy": "+91 90000 55555",
-            "Kiran Varma": "+91 90000 66666",
-            "Megha S": "+91 90000 77777",
-          };
-          const team = allUsers.map((u) => ({
-            id: u._id.toString(),
-            name: u.name,
-            email: u.email,
-            phone: u.phone || seedPhones[u.name] || "+91 90000 00000",
-            role:
-              u.role === "admin"
-                ? "Master Admin"
-                : u.role === "support_admin"
-                  ? "Support Admin"
-                  : u.role === "ra"
-                    ? "Research Analyst"
-                    : "BDE",
-          }));
-
-          const downloadRequests = await this.getDownloadRequests();
-
+        let totalAllocated = 0;
+        let totalUsed = 0;
+        const bdes = bdeUsers.map((b) => {
+          const allocated = (b.credits || 0) + (b.creditsUsed || 0);
+          const used = b.creditsUsed || 0;
+          totalAllocated += allocated;
+          totalUsed += used;
           return {
-            leads: leads.map(mapLead),
-            batches: batches.map((b) => {
-              const obj = b.toObject ? b.toObject() : b;
-              return {
-                ...obj,
-                id: obj.batchId || obj._id?.toString() || obj.id,
-                totalRecords: obj.totalRecords ?? obj.totalRows ?? 0,
-                validRecords: obj.validRecords ?? obj.totalRows ?? 0,
-                duplicates: obj.duplicates ?? 0,
-                invalidRecords: obj.invalidRecords ?? 0,
-                approved: obj.approvedCount ?? obj.approved ?? 0,
-                rejected: obj.rejectedCount ?? obj.rejected ?? 0,
-                pending: obj.pendingCount ?? obj.pending ?? 0,
-              };
-            }),
-            credits: { allocated: totalAllocated, used: totalUsed },
-            bdes,
-            team,
-            assignments: state.assignments,
-            creditLog: state.creditLog,
-            notifications: state.notifications || [],
-            downloadRequests,
-            settings: state.settings,
+            name: b.name,
+            allocated,
+            used,
           };
-        }
+        });
+
+        const team = allUsers.map((u) => ({
+          id: u._id.toString(),
+          name: u.name,
+          email: u.email,
+          phone: u.phone || "+91 90000 00000",
+          category: u.category || u.department || "",
+          department: u.department || u.category || "",
+          status: u.active === false ? "Inactive" : "Active",
+          role:
+            u.role === "admin"
+              ? "Master Admin"
+              : u.role === "support_admin"
+                ? "Support Admin"
+                : u.role === "ra"
+                  ? "Research Analyst"
+                  : "BDE",
+        }));
+
+        const downloadRequests = await this.getDownloadRequests();
+
+        return {
+          leads: leads.map(mapLead),
+          batches: batches.map((b) => {
+            const obj = b.toObject ? b.toObject() : b;
+            return {
+              ...obj,
+              id: obj.batchId || obj._id?.toString() || obj.id,
+              totalRecords: obj.totalRecords ?? obj.totalRows ?? 0,
+              validRecords: obj.validRecords ?? obj.totalRows ?? 0,
+              duplicates: obj.duplicates ?? 0,
+              invalidRecords: obj.invalidRecords ?? 0,
+              approved: obj.approvedCount ?? obj.approved ?? 0,
+              rejected: obj.rejectedCount ?? obj.rejected ?? 0,
+              pending: obj.pendingCount ?? obj.pending ?? 0,
+            };
+          }),
+          credits: { allocated: totalAllocated, used: totalUsed },
+          bdes,
+          team,
+          assignments: state.assignments,
+          creditLog: state.creditLog,
+          notifications: state.notifications || [],
+          downloadRequests,
+          settings: state.settings,
+        };
       } catch (err) {
         console.warn("[leadService.getFullState] Mongo error, returning store state:", err.message);
       }

@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Share2,
   Users,
@@ -37,17 +37,29 @@ const ALLOCATION_CATEGORIES = [
 
 export default function LeadAllocationPage() {
   const { state, dispatch } = useLeadGen();
+  const [searchParams] = useSearchParams();
+  const urlAssignment = searchParams.get("filter");
+  const consoleRef = useRef(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [targetBde, setTargetBde] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [assignmentFilter, setAssignmentFilter] = useState(() =>
+    ["unallocated", "allocated"].includes(urlAssignment) ? urlAssignment : "all",
+  );
   const [allocating, setAllocating] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 25;
 
   useEffect(() => {
+    if (["unallocated", "allocated", "all"].includes(urlAssignment)) {
+      setAssignmentFilter(urlAssignment);
+    }
+  }, [urlAssignment]);
+
+  useEffect(() => {
     setPage(1);
-  }, [searchTerm, categoryFilter]);
+  }, [searchTerm, categoryFilter, assignmentFilter]);
 
   // Filter approved leads available for allocation
   const approvedLeads = useMemo(() => {
@@ -59,6 +71,10 @@ export default function LeadAllocationPage() {
 
   const filteredLeads = useMemo(() => {
     return approvedLeads.filter((l) => {
+      const isAssigned = Boolean(l.assignedTo || l.assignedName);
+      const matchAssignment =
+        assignmentFilter === "all" ||
+        (assignmentFilter === "unallocated" ? !isAssigned : isAssigned);
       const matchSearch =
         !searchTerm ||
         (l.company || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -69,9 +85,9 @@ export default function LeadAllocationPage() {
         categoryFilter === "all" ||
         (l.category || "Students / Education").toLowerCase() ===
           categoryFilter.toLowerCase();
-      return matchSearch && matchCategory;
+      return matchAssignment && matchSearch && matchCategory;
     });
-  }, [approvedLeads, searchTerm, categoryFilter]);
+  }, [approvedLeads, assignmentFilter, searchTerm, categoryFilter]);
 
   const pages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
   const current = Math.min(page, pages);
@@ -142,7 +158,7 @@ export default function LeadAllocationPage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Link
           to="/leads-review?tab=approved"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <CheckCircle2 className="size-4 text-emerald-500" /> Total Approved
@@ -169,7 +185,7 @@ export default function LeadAllocationPage() {
 
         <Link
           to="/operations"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <Share2 className="size-4 text-blue-500" /> Allocated
@@ -181,7 +197,7 @@ export default function LeadAllocationPage() {
 
         <Link
           to="/team?tab=bde"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+          className="block rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <Users className="size-4 text-violet-500" /> Active BDEs
@@ -193,7 +209,7 @@ export default function LeadAllocationPage() {
       </div>
 
       {/* Main Allocation Workspace */}
-      <Panel>
+      <Panel id="lead-allocation-console" ref={consoleRef}>
         <PanelHeader
           title="Lead Allocation Console"
           subtitle="Select approved leads and assign them to Business Development Executives"
@@ -245,6 +261,16 @@ export default function LeadAllocationPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {assignmentFilter !== "all" && (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setAssignmentFilter("all")}
+                className="h-8 text-xs"
+              >
+                Filter: {assignmentFilter === "unallocated" ? "Unallocated" : "Allocated"} ×
+              </Button>
+            )}
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
               <SelectTrigger className="h-8 w-44 text-xs">
                 <SelectValue placeholder="Category" />

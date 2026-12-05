@@ -360,17 +360,15 @@ function UploadedViewCell({ lead }) {
 export function LeadReviewTable({ pageSize = 6, className }) {
   const { state, dispatch, kpis } = useLeadGen();
   const [searchParams] = useSearchParams();
-  const tabParam = searchParams.get("tab");
+  const urlTab = searchParams.get("tab");
   const [tab, setTab] = useState(() =>
-    tabParam && ["pending", "approved", "rejected"].includes(tabParam)
-      ? tabParam
-      : "pending",
+    urlTab && TABS.some((t) => t.key === urlTab) ? urlTab : "pending",
   );
   useEffect(() => {
-    if (tabParam && ["pending", "approved", "rejected"].includes(tabParam)) {
-      setTab(tabParam);
+    if (urlTab && TABS.some((t) => t.key === urlTab)) {
+      setTab(urlTab);
     }
-  }, [tabParam]);
+  }, [urlTab]);
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("all");
   const [category, setCategory] = useState("all");

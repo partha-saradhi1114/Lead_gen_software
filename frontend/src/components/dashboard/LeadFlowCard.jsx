@@ -1,8 +1,8 @@
 import { GitBranch } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { useLeadGen } from "@/lib/leadgen/store";
 import {
-  FUNNEL_STATIC,
   STATUS_DISTRIBUTION,
   fmt,
   pct,
@@ -12,6 +12,8 @@ import { DonutChart } from "./DonutChart";
 
 export function LeadFlowCard() {
   const { state, kpis } = useLeadGen();
+  const { pathname } = useLocation();
+  const canRedirect = pathname !== "/reports";
   const leads = state?.leads || [];
 
   const total = kpis?.total || leads.length || 0;
@@ -19,31 +21,19 @@ export function LeadFlowCard() {
     kpis?.approved ?? leads.filter((l) => l.status === "approved").length;
 
   // Real stage counts from leads
-  const viewedCount = leads.filter(
+  const viewed = leads.filter(
     (l) => l.stage && l.stage !== "new" && l.stage !== "uploaded",
   ).length;
-  const viewed =
-    viewedCount > 0
-      ? viewedCount
-      : Math.min(approved, Math.max(1, Math.round(approved * 0.8)));
 
-  const connectedCount = leads.filter((l) =>
+  const connected = leads.filter((l) =>
     ["connected", "interested", "converted", "follow-up"].includes(
       String(l.stage).toLowerCase(),
     ),
   ).length;
-  const connected =
-    connectedCount > 0
-      ? connectedCount
-      : Math.min(viewed, Math.max(1, Math.round(viewed * 0.7)));
 
-  const interestedCount = leads.filter((l) =>
+  const interested = leads.filter((l) =>
     ["interested", "converted"].includes(String(l.stage).toLowerCase()),
   ).length;
-  const interested =
-    interestedCount > 0
-      ? interestedCount
-      : Math.min(connected, Math.max(1, Math.round(connected * 0.45)));
 
   const stages = [
     { label: "Uploaded", value: total },
@@ -96,40 +86,45 @@ export function LeadFlowCard() {
     totalStageLeads > 0
       ? [
           {
+            key: "connected",
             label: "Connected",
-            value: stagesCount.connected,
-            share: pct(stagesCount.connected, totalStageLeads),
-            tone: "blue",
+            count: stagesCount.connected,
+            percent: Math.round(pct(stagesCount.connected, totalStageLeads)),
+            color: "var(--chart-1)",
           },
           {
+            key: "ooc",
             label: "Out of Coverage",
-            value: stagesCount.outOfCoverage,
-            share: pct(stagesCount.outOfCoverage, totalStageLeads),
-            tone: "cyan",
+            count: stagesCount.outOfCoverage,
+            percent: Math.round(pct(stagesCount.outOfCoverage, totalStageLeads)),
+            color: "var(--chart-2)",
           },
           {
+            key: "interested",
             label: "Interested",
-            value: stagesCount.interested,
-            share: pct(stagesCount.interested, totalStageLeads),
-            tone: "green",
+            count: stagesCount.interested,
+            percent: Math.round(pct(stagesCount.interested, totalStageLeads)),
+            color: "var(--chart-3)",
           },
           {
+            key: "notInterested",
             label: "Not Interested",
-            value: stagesCount.notInterested,
-            share: pct(stagesCount.notInterested, totalStageLeads),
-            tone: "red",
+            count: stagesCount.notInterested,
+            percent: Math.round(pct(stagesCount.notInterested, totalStageLeads)),
+            color: "var(--chart-4)",
           },
           {
+            key: "followUp",
             label: "Follow-up",
-            value: stagesCount.followUp,
-            share: pct(stagesCount.followUp, totalStageLeads),
-            tone: "amber",
+            count: stagesCount.followUp,
+            percent: Math.round(pct(stagesCount.followUp, totalStageLeads)),
+            color: "var(--chart-5)",
           },
         ]
       : STATUS_DISTRIBUTION;
 
   return (
-    <Panel className="h-full">
+    <Panel className="h-full" to={canRedirect ? "/reports" : undefined}>
       <PanelHeader
         title="Lead Flow & Status Conversion"
         subtitle="From upload to interested prospect"

@@ -37,126 +37,8 @@ import {
 } from "@/components/ui/dialog";
 import { PersonCell } from "@/components/dashboard/PerformanceTable";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { selectRaPerformance } from "@/lib/leadgen/reducer";
-import { RA_EXTENDED, RESEARCHERS, fmt, pct } from "@/lib/leadgen/data";
-
-// Rich researcher performance metrics
-const RA_METRICS = [
-  {
-    name: "Priya M",
-    email: "priya.m@leadgen.pro",
-    uploaded: 1250,
-    approved: 1020,
-    rejected: 60,
-    duplicates: 17,
-    accuracy: 94.4,
-    speed: "42 leads/hr",
-    status: "Top Performer",
-    topIndustry: "Healthcare",
-  },
-  {
-    name: "Arjun K",
-    email: "arjun.k@leadgen.pro",
-    uploaded: 980,
-    approved: 760,
-    rejected: 45,
-    duplicates: 22,
-    accuracy: 94.4,
-    speed: "38 leads/hr",
-    status: "Top Performer",
-    topIndustry: "Diagnostics",
-  },
-  {
-    name: "Neha R",
-    email: "neha.r@leadgen.pro",
-    uploaded: 860,
-    approved: 690,
-    rejected: 40,
-    duplicates: 14,
-    accuracy: 94.5,
-    speed: "35 leads/hr",
-    status: "Solid Contributor",
-    topIndustry: "Pharmaceuticals",
-  },
-  {
-    name: "Sneha T",
-    email: "sneha.t@leadgen.pro",
-    uploaded: 720,
-    approved: 560,
-    rejected: 52,
-    duplicates: 19,
-    accuracy: 91.5,
-    speed: "31 leads/hr",
-    status: "Solid Contributor",
-    topIndustry: "Dental",
-  },
-  {
-    name: "Rahul P",
-    email: "rahul.p@leadgen.pro",
-    uploaded: 470,
-    approved: 390,
-    rejected: 38,
-    duplicates: 28,
-    accuracy: 91.1,
-    speed: "26 leads/hr",
-    status: "Audit Watch",
-    topIndustry: "Wellness",
-  },
-];
-
-// Sample batch submission audit log
-const RECENT_BATCHES = [
-  {
-    id: "BAT-2026-042",
-    researcher: "Priya M",
-    source: "Web Directory",
-    count: 120,
-    approved: 112,
-    rejected: 8,
-    date: "2026-11-20",
-    status: "Reviewed",
-  },
-  {
-    id: "BAT-2026-041",
-    researcher: "Arjun K",
-    source: "Healthcare Expo",
-    count: 85,
-    approved: 76,
-    rejected: 9,
-    date: "2026-11-19",
-    status: "Reviewed",
-  },
-  {
-    id: "BAT-2026-040",
-    researcher: "Neha R",
-    source: "LinkedIn",
-    count: 95,
-    approved: 84,
-    rejected: 11,
-    date: "2026-11-18",
-    status: "Reviewed",
-  },
-  {
-    id: "BAT-2026-039",
-    researcher: "Sneha T",
-    source: "Cold Call",
-    count: 60,
-    approved: 51,
-    rejected: 9,
-    date: "2026-11-17",
-    status: "Reviewed",
-  },
-  {
-    id: "BAT-2026-038",
-    researcher: "Rahul P",
-    source: "Referral",
-    count: 45,
-    approved: 37,
-    rejected: 8,
-    date: "2026-11-16",
-    status: "Reviewed",
-  },
-];
+import { batchCounts, batchStatus, selectRaPerformance } from "@/lib/leadgen/reducer";
+import { fmt, pct } from "@/lib/leadgen/data";
 
 export default function ResearchAnalystsPage() {
   const { state } = useLeadGen();
@@ -164,11 +46,27 @@ export default function ResearchAnalystsPage() {
   const [search, setSearch] = useState("");
   const [selectedFilter, setSelectedFilter] = useState("all");
 
-  // Compute overall stats dynamically including newly added researchers
+  // Compute overall stats dynamically from team & live leads
   const raMetrics = useMemo(
-    () => selectRaPerformance(state, RA_METRICS),
+    () => selectRaPerformance(state, []),
     [state],
   );
+  const recentBatches = useMemo(() => {
+    const leads = state?.leads || [];
+    return (state?.batches || []).slice(0, 10).map((b) => {
+      const c = batchCounts(leads, b.id || b.batchId);
+      return {
+        id: b.id || b.batchId,
+        researcher: b.researcher || b.uploaderName || b.uploadedBy || "Unknown",
+        source: b.fileName || "Upload Batch",
+        count: b.totalRecords ?? c.pending + c.approved + c.rejected,
+        approved: c.approved,
+        rejected: c.rejected,
+        date: b.uploadedOn || "—",
+        status: batchStatus(b, c),
+      };
+    });
+  }, [state]);
   const totalUploaded = raMetrics.reduce((sum, r) => sum + r.uploaded, 0);
   const totalApproved = raMetrics.reduce((sum, r) => sum + r.approved, 0);
   const totalRejected = raMetrics.reduce((sum, r) => sum + r.rejected, 0);
@@ -211,54 +109,38 @@ export default function ResearchAnalystsPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Link
+        <KpiCard
+          label="Active Research Analysts"
+          value={raMetrics.length}
+          icon={Users}
+          hint="Assigned across 5 sectors"
+          tone="blue"
           to="/team?tab=ra"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Active Research Analysts"
-            value={raMetrics.length}
-            icon={Users}
-            hint="Assigned across 5 sectors"
-            tone="blue"
-          />
-        </Link>
-        <Link
+        />
+        <KpiCard
+          label="Total Uploads Reviewed"
+          value={fmt(totalUploaded)}
+          icon={CheckCircle2}
+          hint={`${fmt(totalApproved)} approved`}
+          tone="green"
           to="/leads-review?tab=approved"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Total Uploads Reviewed"
-            value={fmt(totalUploaded)}
-            icon={CheckCircle2}
-            hint={`${fmt(totalApproved)} approved`}
-            tone="green"
-          />
-        </Link>
-        <Link
+        />
+        <KpiCard
+          label="Overall Quality Rate"
+          value={`${overallApprovalRate.toFixed(1)}%`}
+          icon={Sparkles}
+          hint="+2.1% quality gain"
+          tone="purple"
           to="/reports"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Overall Quality Rate"
-            value={`${overallApprovalRate.toFixed(1)}%`}
-            icon={Sparkles}
-            hint="+2.1% quality gain"
-            tone="purple"
-          />
-        </Link>
-        <Link
+        />
+        <KpiCard
+          label="Flagged Duplicates / Defects"
+          value={fmt(totalRejected)}
+          icon={XCircle}
+          hint="Filtered before BDEs"
+          tone="red"
           to="/leads-review?tab=rejected"
-          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
-        >
-          <KpiCard
-            label="Flagged Duplicates / Defects"
-            value={fmt(totalRejected)}
-            icon={XCircle}
-            hint="Filtered before BDEs"
-            tone="red"
-          />
-        </Link>
+        />
       </div>
 
       {/* Researcher Performance Table */}
@@ -416,7 +298,17 @@ export default function ResearchAnalystsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {RECENT_BATCHES.map((b) => (
+              {recentBatches.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-4 py-8 text-center text-xs text-muted-foreground"
+                  >
+                    No lead upload batches submitted yet.
+                  </td>
+                </tr>
+              ) : (
+                recentBatches.map((b) => (
                 <tr key={b.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3 font-mono font-semibold text-primary">
                     {b.id}
@@ -448,7 +340,8 @@ export default function ResearchAnalystsPage() {
                     </Badge>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
