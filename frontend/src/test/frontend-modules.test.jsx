@@ -1300,5 +1300,128 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.getByText("Anjali Rao")).toBeInTheDocument();
       expect(screen.getAllByText("Individual · N/A")).toHaveLength(2);
     });
+
+    it("applies every Master Admin fix identically when signed in as Support Admin (KPIs, S.No batches, dynamic researcher filter, real approved time, Individual N/A, name & mobile restrictions)", () => {
+      localStorage.clear();
+      localStorage.setItem("token", "support-admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "support_admin",
+          name: "Raghu Rampathoti",
+          email: "raghu@gmail.com",
+        }),
+      );
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          {
+            id: "ra-1",
+            name: "Madhuri Netha",
+            email: "madhuri@gmail.com",
+            phone: "+91 98765 43210",
+            role: "Research Analyst",
+            status: "Active",
+          },
+        ]),
+      );
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [
+            {
+              id: "sa-lead-1",
+              company: "",
+              contact: "Ramakrishna Joga",
+              phone: "9809089087",
+              email: "ramakrishna@gmail.com",
+              category: "Student/Corporate training",
+              source: "Manual Entry",
+              status: "approved",
+              uploadedBy: "Madhuri Netha",
+              uploaderName: "Madhuri Netha",
+              uploadedOn: "2026-12-04",
+              approvedBy: "Raghu Rampathoti",
+              approvedAt: "2026-12-04T13:10:00.000Z",
+            },
+          ],
+          batches: [
+            {
+              id: "BT-261204-MN",
+              fileName: "Manual Batch",
+              uploaderName: "Madhuri Netha",
+              researcher: "Madhuri Netha",
+              uploadedOn: "2026-12-04T12:34:22.032Z",
+              totalRecords: 1,
+            },
+          ],
+          assignments: [],
+          bdes: [],
+          credits: { allocated: 500, used: 1 },
+          nextId: 2,
+        }),
+      );
+
+      // 1. Support Admin Dashboard (/) KPIs
+      const { unmount: unmountDash } = render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.queryByText(/12\.4% vs prev/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/8\.1% vs prev/i)).not.toBeInTheDocument();
+      expect(screen.getAllByText(/100\.0% of total/i).length).toBeGreaterThanOrEqual(1);
+      unmountDash();
+
+      // 2. Support Admin /research-analysts Batches Table
+      const { unmount: unmountRa } = render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/research-analysts"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.getByText("S.No")).toBeInTheDocument();
+      expect(screen.queryByText("Batch ID")).not.toBeInTheDocument();
+      expect(screen.queryByText("2026-12-04T12:34:22.032Z")).not.toBeInTheDocument();
+      expect(screen.getByText(/04-Dec-2026,/i)).toBeInTheDocument();
+      unmountRa();
+
+      // 3. Support Admin /leads-review: Individual · N/A, no Priya M, real approved time
+      const { unmount: unmountReview } = render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/leads-review?tab=approved"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.getByText("Individual · N/A")).toBeInTheDocument();
+      expect(screen.queryByText("Priya M")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /View/i }));
+      expect(screen.getAllByText("Raghu Rampathoti").length).toBeGreaterThanOrEqual(2);
+      expect(screen.queryByText("11:14 AM")).not.toBeInTheDocument();
+      unmountReview();
+
+      // 4. Support Admin /team Add Team Member restrictions (name letters & 6-9 phone)
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/team"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Add Team Member/i }));
+      const firstInput = screen.getByLabelText(/First Name/i);
+      fireEvent.change(firstInput, { target: { value: "7868" } });
+      expect(firstInput).toHaveValue("");
+      const phoneInput = screen.getByLabelText(/Mobile Number/i);
+      fireEvent.change(phoneInput, { target: { value: "43" } });
+      expect(phoneInput).toHaveValue("");
+      expect(
+        screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i),
+      ).toBeInTheDocument();
+    });
   });
 });

@@ -34,6 +34,7 @@ import {
   markNotificationsAsRead,
 } from "@/lib/leadgen/data";
 import { useLeadGen } from "@/lib/leadgen/store";
+import { getStoredUser } from "@/lib/leadgen/roles";
 import { DownloadRequestsList } from "@/components/dashboard/DownloadRequestsPanel";
 
 const TONE_CLASSES = {
@@ -137,8 +138,13 @@ export default function AdminNotificationsPage() {
   );
 
   const notifications = useMemo(() => {
-    return getNotificationsForUser("admin", "Sriram");
-  }, []);
+    const user = getStoredUser();
+    return getNotificationsForUser(
+      "admin",
+      user?.name || "Sriram",
+      state?.notifications,
+    );
+  }, [state?.notifications]);
 
   useEffect(() => {
     const handleReadChange = () => {

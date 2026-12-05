@@ -354,6 +354,16 @@ export function AllocateCreditsDialog({ open, onOpenChange }) {
   const [amount, setAmount] = useState("100");
   const row = state.bdes.find((b) => b.name === bde);
 
+  useEffect(() => {
+    if (open) {
+      setBde((prev) =>
+        prev && state.bdes.some((b) => b.name === prev)
+          ? prev
+          : (state.bdes[0]?.name ?? ""),
+      );
+    }
+  }, [open, state.bdes]);
+
   return (
     <FormDialog
       open={open}

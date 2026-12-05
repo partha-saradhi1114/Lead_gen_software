@@ -62,7 +62,8 @@ export function FollowUpCard() {
       const lead = byId.get(String(a.leadId));
       list.push({
         id: `${a.leadId}-${a.bde}`,
-        company: lead?.company || `Lead #${a.leadId}`,
+        company:
+          lead?.company?.trim() || lead?.contact || `Lead #${a.leadId}`,
         contact: lead?.contact || "—",
         bde: a.bde,
         due: a.followUp.on,

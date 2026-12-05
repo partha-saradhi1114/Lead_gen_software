@@ -55,7 +55,7 @@ export function useExportPermission(sourcePage, options = {}) {
   const userName =
     options.requesterName ||
     storedUser.name ||
-    (isBde ? "Ravi Kumar" : isRa ? "Priya M" : "Support Admin");
+    (isBde ? "BDE" : isRa ? "Research Analyst" : "Support Admin");
   const userEmail = (storedUser.email || "").toLowerCase();
   const requesterRole =
     isBde && !supportAdmin
