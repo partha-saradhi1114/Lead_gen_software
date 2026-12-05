@@ -83,13 +83,14 @@ const TONE = {
   Contacted: "bg-tint-cyan text-tint-cyan-foreground",
 };
 
-export function StageBadge({ stage }) {
+export function StageBadge({ stage, className }) {
   const norm = normalizeStage(stage);
   return (
     <span
       className={cn(
         "inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold",
         TONE[norm] || TONE[stage] || "bg-muted text-muted-foreground",
+        className,
       )}
     >
       {norm || stage}

@@ -54,65 +54,113 @@ export default function BdeDashboard() {
         </span>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <KpiCard
-          label="Assigned Leads"
-          value={fmt(kpis.assigned)}
-          icon={Users}
-          tone="blue"
-          hint={`${fmt(kpis.fresh)} new / uncontacted`}
-        />
-        <KpiCard
-          label="Connected"
-          value={fmt(kpis.connected)}
-          icon={PhoneCall}
-          tone="violet"
-          hint={`${pct(kpis.connected, kpis.assigned).toFixed(1)}% of assigned`}
-        />
-        <KpiCard
-          label="Interested"
-          value={fmt(kpis.interested)}
-          icon={Star}
-          tone="amber"
-          hint={`${fmt(kpis.converted)} converted`}
-          hintTone="up"
-        />
-        <KpiCard
-          label="Credits Available"
-          value={fmt(kpis.available)}
-          icon={Coins}
-          tone="green"
-          hint={`${fmt(kpis.used)} of ${fmt(kpis.allocated)} used`}
-        />
-        <KpiCard
-          label="Overdue Follow-ups"
-          value={fmt(kpis.overdue)}
-          icon={AlarmClock}
-          tone="red"
-          hint="Past their due date"
-          hintTone={kpis.overdue ? "down" : "muted"}
-        />
-        <KpiCard
-          label="Due Today"
-          value={fmt(kpis.today)}
-          icon={CalendarCheck}
-          tone="cyan"
-          hint="Scheduled for today"
-        />
-        <KpiCard
-          label="Upcoming"
-          value={fmt(kpis.upcoming)}
-          icon={Inbox}
-          tone="blue"
-          hint="Later follow-ups"
-        />
-        <KpiCard
-          label="Converted"
-          value={fmt(kpis.converted)}
-          icon={Trophy}
-          tone="green"
-          hint={`${pct(kpis.converted, kpis.assigned).toFixed(1)}% conversion`}
-          hintTone="up"
-        />
+        <Link
+          to="/bde/leads?filter=assigned"
+          aria-label={`Assigned Leads: ${fmt(kpis.assigned)}. View matching leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Assigned Leads"
+            value={fmt(kpis.assigned)}
+            icon={Users}
+            tone="blue"
+            hint={`${fmt(kpis.fresh)} new / uncontacted`}
+          />
+        </Link>
+        <Link
+          to="/bde/leads?filter=connected"
+          aria-label={`Connected: ${fmt(kpis.connected)}. View matching leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Connected"
+            value={fmt(kpis.connected)}
+            icon={PhoneCall}
+            tone="violet"
+            hint={`${pct(kpis.connected, kpis.assigned).toFixed(1)}% of assigned`}
+          />
+        </Link>
+        <Link
+          to="/bde/leads?filter=interested"
+          aria-label={`Interested: ${fmt(kpis.interested)}. View matching leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Interested"
+            value={fmt(kpis.interested)}
+            icon={Star}
+            tone="amber"
+            hint={`${pct(kpis.interested, kpis.assigned).toFixed(1)}% interested`}
+            hintTone="up"
+          />
+        </Link>
+        <Link
+          to="/bde/leads?filter=all"
+          aria-label={`Credits Available: ${fmt(kpis.available)}. View all leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Credits Available"
+            value={fmt(kpis.available)}
+            icon={Coins}
+            tone="green"
+            hint={`${fmt(kpis.used)} of ${fmt(kpis.allocated)} used`}
+          />
+        </Link>
+        <Link
+          to="/bde/leads?filter=overdue"
+          aria-label={`Overdue Follow-ups: ${fmt(kpis.overdue)}. View matching leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Overdue Follow-ups"
+            value={fmt(kpis.overdue)}
+            icon={AlarmClock}
+            tone="red"
+            hint="Past their due date"
+            hintTone={kpis.overdue ? "down" : "muted"}
+          />
+        </Link>
+        <Link
+          to="/bde/leads?filter=due-today"
+          aria-label={`Due Today: ${fmt(kpis.today)}. View matching leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Due Today"
+            value={fmt(kpis.today)}
+            icon={CalendarCheck}
+            tone="cyan"
+            hint="Scheduled for today"
+          />
+        </Link>
+        <Link
+          to="/bde/leads?filter=upcoming"
+          aria-label={`Upcoming: ${fmt(kpis.upcoming)}. View matching leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Upcoming"
+            value={fmt(kpis.upcoming)}
+            icon={Inbox}
+            tone="blue"
+            hint="Later follow-ups"
+          />
+        </Link>
+        <Link
+          to="/bde/leads?filter=completed"
+          aria-label={`Converted: ${fmt(kpis.converted)}. View matching leads`}
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          <KpiCard
+            label="Converted"
+            value={fmt(kpis.converted)}
+            icon={Trophy}
+            tone="green"
+            hint={`${pct(kpis.converted, kpis.assigned).toFixed(1)}% conversion`}
+            hintTone="up"
+          />
+        </Link>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-12">
@@ -219,7 +267,10 @@ export default function BdeDashboard() {
               return (
                 <div key={s} className="flex items-center gap-3">
                   <div className="w-44 shrink-0 truncate">
-                    <StageBadge stage={s} />
+                    <StageBadge
+                      stage={s}
+                      className="border border-gray-300 bg-gray-200 text-black dark:border-gray-300 dark:bg-gray-200 dark:text-black"
+                    />
                   </div>
                   <Progress value={pct(n, rows.length)} className="h-1.5" />
                   <span className="num w-8 text-right text-xs font-semibold">

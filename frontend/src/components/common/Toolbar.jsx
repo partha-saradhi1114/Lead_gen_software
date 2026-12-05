@@ -39,11 +39,15 @@ export function FilterSelect({ value, onChange, all, options, label }) {
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="all">{all}</SelectItem>
-        {options.map((o) => (
-          <SelectItem key={o} value={o}>
-            {o}
-          </SelectItem>
-        ))}
+        {options.map((option) => {
+          const value = typeof option === "string" ? option : option.value;
+          const text = typeof option === "string" ? option : option.label;
+          return (
+            <SelectItem key={value} value={value}>
+              {text}
+            </SelectItem>
+          );
+        })}
       </SelectContent>
     </Select>
   );

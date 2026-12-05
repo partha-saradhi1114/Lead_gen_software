@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, LockOpen, Pencil } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
@@ -8,15 +9,49 @@ import { StageBadge, mask } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { useUnlock } from "@/components/bde/useUnlock";
-import { BDE_STAGES, UNLOCK_COST, normalizeStage } from "@/lib/leadgen/bde";
+import {
+  BDE_STAGES,
+  UNLOCK_COST,
+  followUpBucket,
+  isConnected,
+  isInterested,
+  normalizeStage,
+} from "@/lib/leadgen/bde";
 import { INDUSTRIES, fmt, formatDate } from "@/lib/leadgen/data";
+
+const LEAD_FILTERS = [
+  { value: "assigned", label: "Assigned" },
+  { value: "connected", label: "Connected" },
+  { value: "interested", label: "Interested" },
+  { value: "overdue", label: "Overdue" },
+  { value: "due-today", label: "Due Today" },
+  { value: "upcoming", label: "Upcoming" },
+  { value: "completed", label: "Completed / converted" },
+];
+
+const LEAD_FILTER_VALUES = new Set(LEAD_FILTERS.map((filter) => filter.value));
 
 export default function BdeLeads() {
   const data = useBdeData();
   const { rows, kpis, dispatch, bde } = data;
   const unlock = useUnlock(data);
+  const [searchParams] = useSearchParams();
   const [q, setQ] = useState("");
-  const [stage, setStage] = useState("all");
+  const [filter, setFilter] = useState(() => {
+    const requestedFilter = searchParams.get("filter");
+    return LEAD_FILTER_VALUES.has(requestedFilter) ? requestedFilter : "all";
+  });
+  const [stage, setStage] = useState(() => {
+    const requestedStage = searchParams.get("stage");
+    if (!requestedStage) return "all";
+    return (
+      BDE_STAGES.find(
+        (option) =>
+          normalizeStage(option).toLowerCase() ===
+          normalizeStage(requestedStage).toLowerCase(),
+      ) || "all"
+    );
+  });
   const [industry, setIndustry] = useState("all");
   const [editId, setEditId] = useState(null);
   const [viewedOpenIds, setViewedOpenIds] = useState(() => new Set());
@@ -119,6 +154,24 @@ export default function BdeLeads() {
     const s = q.trim().toLowerCase();
     return rows.filter(
       (r) =>
+        (filter === "all" ||
+          filter === "assigned" ||
+          (filter === "connected" && isConnected(r.stage)) ||
+          (filter === "interested" && isInterested(r.stage)) ||
+          (filter === "overdue" &&
+            r.followUp &&
+            !r.followUp.done &&
+            followUpBucket(r.followUp) === "overdue") ||
+          (filter === "due-today" &&
+            r.followUp &&
+            !r.followUp.done &&
+            followUpBucket(r.followUp) === "today") ||
+          (filter === "upcoming" &&
+            r.followUp &&
+            !r.followUp.done &&
+            followUpBucket(r.followUp) === "upcoming") ||
+          (filter === "completed" &&
+            normalizeStage(r.stage) === "Converted")) &&
         (stage === "all" ||
           r.stage === stage ||
           normalizeStage(r.stage) === stage) &&
@@ -127,7 +180,7 @@ export default function BdeLeads() {
           (r.lead?.company || "").toLowerCase().includes(s) ||
           (r.lead?.contact || "").toLowerCase().includes(s)),
     );
-  }, [rows, q, stage, industry]);
+  }, [rows, q, filter, stage, industry]);
 
   return (
     <Panel>
@@ -140,6 +193,13 @@ export default function BdeLeads() {
           value={q}
           onChange={setQ}
           placeholder="Search company or contact…"
+        />
+        <FilterSelect
+          value={filter}
+          onChange={setFilter}
+          all="All leads"
+          options={LEAD_FILTERS}
+          label="Lead filter"
         />
         <FilterSelect
           value={stage}
@@ -159,7 +219,7 @@ export default function BdeLeads() {
       <DataTable
         rows={list}
         rowKey={(r) => r.leadId}
-        resetKey={`${q}|${stage}|${industry}`}
+        resetKey={`${q}|${filter}|${stage}|${industry}`}
         empty={
           <EmptyState
             title="No leads match"

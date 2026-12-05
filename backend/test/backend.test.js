@@ -1,10 +1,32 @@
 import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
-import { leadService } from "../src/services/leadService.js";
+import {
+  buildBdeAssignments,
+  leadService,
+} from "../src/services/leadService.js";
 import { leadStore } from "../src/models/store.js";
 
 describe("Backend Lead Service & Store Integration", () => {
+  it("builds BDE assignments from the leads returned by MongoDB", () => {
+    const assignments = buildBdeAssignments([
+      {
+        id: "mongo-lead-id",
+        assignedName: "Ravi Kumar",
+        assignedBdes: [],
+        assignedOn: "2026-12-01",
+        stage: "Connected",
+        followUpDate: "2026-12-06",
+        notes: "Call tomorrow",
+      },
+    ]);
+
+    assert.equal(assignments.length, 1);
+    assert.equal(assignments[0].leadId, "mongo-lead-id");
+    assert.equal(assignments[0].bde, "Ravi Kumar");
+    assert.equal(assignments[0].followUp.on, "2026-12-06");
+  });
+
   it("fetches full initial state with all expected fields", async () => {
     const state = await leadService.getFullState();
     assert.ok(Array.isArray(state.leads));

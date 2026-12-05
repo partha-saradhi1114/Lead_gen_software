@@ -9,6 +9,11 @@ import { CreditTransaction } from "../models/CreditTransaction.js";
 // Helper to convert Mongo document into standard frontend shape
 function mapLead(l) {
   const obj = l.toObject ? l.toObject() : l;
+  const populatedAssignee =
+    obj.assignedTo && typeof obj.assignedTo === "object" && obj.assignedTo.name
+      ? obj.assignedTo.name
+      : null;
+  const assignedName = obj.assignedName || populatedAssignee;
   const populatedUploader =
     obj.uploadedBy && typeof obj.uploadedBy === "object" && obj.uploadedBy.name
       ? obj.uploadedBy.name
@@ -35,6 +40,7 @@ function mapLead(l) {
     reviewedOn: obj.reviewedOn ? new Date(obj.reviewedOn).toISOString().split("T")[0] : null,
 
     followUpDate: obj.followUpDate ? new Date(obj.followUpDate).toISOString().split("T")[0] : undefined,
+    assignedName,
     unlockedBy: Array.isArray(obj.unlockedBy)
       ? obj.unlockedBy.map((u) => {
           if (u && typeof u === "object") {
@@ -44,12 +50,45 @@ function mapLead(l) {
         })
       : [],
     assignedBdes: Array.isArray(obj.assignedBdes)
-      ? obj.assignedBdes
-      : obj.assignedName
-        ? [obj.assignedName]
+      ? obj.assignedBdes.length
+        ? obj.assignedBdes
+        : assignedName
+          ? [assignedName]
+          : []
+      : assignedName
+        ? [assignedName]
         : [],
 
   };
+}
+
+export function buildBdeAssignments(leads) {
+  return leads.flatMap((lead) => {
+    const bdes = [
+      ...new Set(
+        (Array.isArray(lead.assignedBdes) && lead.assignedBdes.length
+          ? lead.assignedBdes
+          : [lead.assignedName]
+        ).filter((name) => typeof name === "string" && name.trim()),
+      ),
+    ];
+
+    return bdes.map((bde) => ({
+      leadId: lead.id,
+      bde,
+      assignedOn: lead.assignedOn,
+      stage: lead.stage || "New",
+      unlocked: Boolean(lead.unlockedBy?.length),
+      followUp: lead.followUpDate
+        ? {
+            on: lead.followUpDate,
+            note: lead.notes || "",
+            done: Boolean(lead.followUpDone),
+          }
+        : null,
+      activity: [],
+    }));
+  });
 }
 
 export const leadService = {
@@ -595,6 +634,7 @@ export const leadService = {
           Lead.find()
             .populate("unlockedBy", "name email")
             .populate("uploadedBy", "name email")
+            .populate("assignedTo", "name email")
             .sort({ createdAt: -1 }),
           Batch.find().sort({ uploadedOn: -1 }),
           User.find({ role: "bde" }),
@@ -634,8 +674,9 @@ export const leadService = {
             role: u.role === "admin" ? "Master Admin" : u.role === "ra" ? "Research Analyst" : "BDE",
           }));
 
+          const mappedLeads = leads.map(mapLead);
           return {
-            leads: leads.map(mapLead),
+            leads: mappedLeads,
             batches: batches.map((b) => {
               const obj = b.toObject ? b.toObject() : b;
               return {
@@ -653,7 +694,7 @@ export const leadService = {
             credits: { allocated: totalAllocated, used: totalUsed },
             bdes,
             team,
-            assignments: state.assignments,
+            assignments: buildBdeAssignments(mappedLeads),
             creditLog: state.creditLog,
             settings: state.settings,
           };
