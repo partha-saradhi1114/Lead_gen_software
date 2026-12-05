@@ -1118,13 +1118,8 @@ function ManualLeadForm({
       const batchFileName =
         autoFilledFile?.name ||
         formData.company.trim() ||
-<<<<<<< HEAD
         leadRecord.contact ||
         resolvedCategory;
-=======
-        `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim() ||
-        "Manual Lead Entry";
->>>>>>> 2e01b86 (redirecting)
 
       dispatch({
         type: "submitBatch",

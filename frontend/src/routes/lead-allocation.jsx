@@ -168,9 +168,35 @@ export default function LeadAllocationPage() {
           </div>
         </Link>
 
-        <Link
-          to="/leads-review?tab=approved"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            setAssignmentFilter((prev) =>
+              prev === "unallocated" ? "all" : "unallocated",
+            );
+            consoleRef.current?.scrollIntoView?.({
+              behavior: "smooth",
+              block: "start",
+            });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setAssignmentFilter((prev) =>
+                prev === "unallocated" ? "all" : "unallocated",
+              );
+              consoleRef.current?.scrollIntoView?.({
+                behavior: "smooth",
+                block: "start",
+              });
+            }
+          }}
+          className={`rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            assignmentFilter === "unallocated"
+              ? "border-amber-400 ring-2 ring-amber-400/30"
+              : ""
+          }`}
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <AlertCircle className="size-4 text-amber-500" /> Unallocated
@@ -181,7 +207,7 @@ export default function LeadAllocationPage() {
                 .length
             }
           </div>
-        </Link>
+        </div>
 
         <Link
           to="/operations"
