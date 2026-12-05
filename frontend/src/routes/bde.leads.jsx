@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, LockOpen, Pencil, X } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
+import { CompanyName } from "@/components/common/CompanyName";
 import { SearchBox, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
 import {
@@ -259,14 +261,16 @@ export default function BdeLeads() {
             header: "Company",
             className: "max-w-48 truncate font-semibold",
             render: (r) => (
-              <div className="font-semibold">{r.lead?.company || "—"}</div>
+              <div className="font-semibold">
+                <CompanyName lead={r.lead} />
+              </div>
             ),
           },
           {
             key: "p",
             header: "Contact",
             className: "whitespace-nowrap",
-            render: (r) => r.lead.contact,
+            render: (r) => r.lead?.contact || "—",
           },
           {
             key: "cat",
@@ -282,13 +286,19 @@ export default function BdeLeads() {
             key: "ph",
             header: "Phone",
             className: "num whitespace-nowrap text-muted-foreground",
-            render: (r) => (shouldShowContactDetails(r) ? r.lead.phone : mask(r.lead.phone)),
+            render: (r) =>
+              shouldShowContactDetails(r)
+                ? (r.lead?.phone || "—")
+                : mask(r.lead?.phone || ""),
           },
           {
             key: "e",
             header: "Email",
             className: "max-w-44 truncate text-muted-foreground",
-            render: (r) => (shouldShowContactDetails(r) ? r.lead.email : mask(r.lead.email)),
+            render: (r) =>
+              shouldShowContactDetails(r)
+                ? (r.lead?.email || "—")
+                : mask(r.lead?.email || ""),
           },
           {
             key: "a",

@@ -4,18 +4,21 @@ import { leadService } from "../services/leadService.js";
 
 export const leadsRouter = Router();
 
-function getJwtRole(req) {
+function getJwtUser(req) {
   const auth = req.headers.authorization;
   if (!auth || !auth.startsWith("Bearer ")) return null;
   try {
-    const decoded = jwt.verify(
+    return jwt.verify(
       auth.split(" ")[1],
       process.env.JWT_SECRET || "leadgen_pro_jwt_secret_key_change_me",
     );
-    return decoded?.role || null;
   } catch {
     return null;
   }
+}
+
+function getJwtRole(req) {
+  return getJwtUser(req)?.role || null;
 }
 
 // GET /api/leads - Filtered leads list
@@ -182,7 +185,9 @@ leadsRouter.post("/approve", async (req, res) => {
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ error: "ids array is required" });
     }
-    const result = await leadService.approveLeads(ids);
+    const reviewedBy =
+      req.body?.reviewedBy?.trim() || getJwtUser(req)?.name || "Master Admin";
+    const result = await leadService.approveLeads(ids, reviewedBy);
     res.json({ message: "Leads approved successfully", ...result });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to approve leads" });
@@ -199,7 +204,9 @@ leadsRouter.post("/reject", async (req, res) => {
     if (!reason || !reason.trim()) {
       return res.status(400).json({ error: "Rejection reason is required" });
     }
-    const result = await leadService.rejectLeads(ids, reason);
+    const reviewedBy =
+      req.body?.reviewedBy?.trim() || getJwtUser(req)?.name || "Master Admin";
+    const result = await leadService.rejectLeads(ids, reason, reviewedBy);
     res.json({ message: "Leads rejected successfully", ...result });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to reject leads" });

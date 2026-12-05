@@ -7,20 +7,21 @@ export const LEAD_SOURCES = [
 ];
 export const LEAD_CATEGORIES = [
   "Student/Corporate training",
-  "Health/Insurance",
+  "Health camp",
+  "Health insurance",
   "Corporate firm",
   "Others",
 ];
 export const BDE_CATEGORIES = {
   "Ravi Kumar": "Student/Corporate training",
-  "Anitha Reddy": "Health/Insurance",
+  "Anitha Reddy": "Health camp",
   "Kiran Varma": "Corporate firm",
-  "Megha S": "Health/Insurance",
+  "Megha S": "Health insurance",
   "Sidhu": "Corporate firm",
-  "meghana": "Health/Insurance",
+  "meghana": "Health insurance",
   "sree": "Student/Corporate training",
   "anthony": "Corporate firm",
-  "Harry": "Health/Insurance",
+  "Harry": "Health camp",
   "srinu": "Corporate firm",
   "Suresh Reddy": "Corporate firm",
 };
@@ -47,13 +48,21 @@ export function getMemberCategory(member) {
   if (
     member.department &&
     typeof member.department === "string" &&
-    ["Student/Corporate training", "Health/Insurance", "Corporate firm", "Others"].includes(member.department.trim())
+    [
+      "Student/Corporate training",
+      "Health camp",
+      "Health insurance",
+      "Health/Insurance",
+      "Corporate firm",
+      "Others",
+    ].includes(member.department.trim())
   ) {
     return member.department.trim();
   }
   const categories = [
     "Student/Corporate training",
-    "Health/Insurance",
+    "Health camp",
+    "Health insurance",
     "Corporate firm",
   ];
   const hash = (member.name || "")
@@ -62,36 +71,11 @@ export function getMemberCategory(member) {
   return categories[hash % categories.length];
 }
 export const RESEARCHER_CATEGORIES = {
-  "Priya M": [
-    "Student/Corporate training",
-    "Health/Insurance",
-    "Corporate firm",
-    "Others",
-  ],
-  "Arjun K": [
-    "Student/Corporate training",
-    "Health/Insurance",
-    "Corporate firm",
-    "Others",
-  ],
-  "Neha R": [
-    "Student/Corporate training",
-    "Health/Insurance",
-    "Corporate firm",
-    "Others",
-  ],
-  "Sneha T": [
-    "Student/Corporate training",
-    "Health/Insurance",
-    "Corporate firm",
-    "Others",
-  ],
-  "Rahul P": [
-    "Student/Corporate training",
-    "Health/Insurance",
-    "Corporate firm",
-    "Others",
-  ],
+  "Priya M": LEAD_CATEGORIES,
+  "Arjun K": LEAD_CATEGORIES,
+  "Neha R": LEAD_CATEGORIES,
+  "Sneha T": LEAD_CATEGORIES,
+  "Rahul P": LEAD_CATEGORIES,
 };
 export function getResearcherCategories(researcher = CURRENT_RA) {
   return RESEARCHER_CATEGORIES[researcher] ?? LEAD_CATEGORIES;

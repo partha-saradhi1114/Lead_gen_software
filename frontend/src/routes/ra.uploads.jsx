@@ -4,6 +4,7 @@ import { Download, Eye, Loader2, Lock, PencilLine, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
+import { CompanyName } from "@/components/common/CompanyName";
 import { FilterSelect, SearchBox, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -350,7 +351,7 @@ export default function MyUploads() {
                       .map((l) => (
                         <tr key={l.id} className="border-t">
                           <td className="px-3 py-1.5 font-medium">
-                            {l.company}
+                            <CompanyName lead={l} />
                           </td>
                           <td className="px-3 py-1.5 text-muted-foreground">
                             {l.contact}

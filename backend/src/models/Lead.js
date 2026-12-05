@@ -110,6 +110,18 @@ const leadSchema = new mongoose.Schema(
     reviewedOn: {
       type: Date,
     },
+    approvedBy: {
+      type: String,
+    },
+    approvedAt: {
+      type: Date,
+    },
+    rejectedBy: {
+      type: String,
+    },
+    rejectedAt: {
+      type: Date,
+    },
     rejectionReason: {
       type: String,
     },

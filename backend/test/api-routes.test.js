@@ -320,11 +320,13 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     const res = await fetch(`${BASE_URL}/leads/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids }),
+      body: JSON.stringify({ ids, reviewedBy: "Sriram" }),
     });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(data.message.includes("approved successfully"));
+    assert.ok(data.approvedAt);
+    assert.equal(data.approvedBy, "Sriram");
   });
 
   // 18. Reject Leads
@@ -340,11 +342,14 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
       body: JSON.stringify({
         ids: [id],
         reason: "Contact phone unverified during audit",
+        reviewedBy: "Sriram",
       }),
     });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(data.message.includes("rejected successfully"));
+    assert.ok(data.rejectedAt);
+    assert.equal(data.rejectedBy, "Sriram");
   });
 
   // 19. Allocate Credits

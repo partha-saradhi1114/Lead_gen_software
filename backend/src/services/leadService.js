@@ -34,6 +34,18 @@ function mapLead(l) {
     description: obj.description || obj.notes || "",
     uploadedOn: obj.uploadedOn ? new Date(obj.uploadedOn).toISOString().split("T")[0] : "",
     reviewedOn: obj.reviewedOn ? new Date(obj.reviewedOn).toISOString().split("T")[0] : null,
+    approvedAt: obj.approvedAt
+      ? new Date(obj.approvedAt).toISOString()
+      : obj.status === "approved" && obj.reviewedOn
+        ? new Date(obj.reviewedOn).toISOString()
+        : undefined,
+    approvedBy: obj.approvedBy || undefined,
+    rejectedAt: obj.rejectedAt
+      ? new Date(obj.rejectedAt).toISOString()
+      : obj.status === "rejected" && obj.reviewedOn
+        ? new Date(obj.reviewedOn).toISOString()
+        : undefined,
+    rejectedBy: obj.rejectedBy || undefined,
 
     followUpDate: obj.followUpDate ? new Date(obj.followUpDate).toISOString().split("T")[0] : undefined,
     unlockedBy: Array.isArray(obj.unlockedBy)
@@ -127,9 +139,10 @@ export const leadService = {
     }
   },
 
-  async approveLeads(ids) {
+  async approveLeads(ids, reviewedBy = "Master Admin") {
     // Always update store
-    const storeRes = leadStore.approveLeads(ids);
+    const storeRes = leadStore.approveLeads(ids, reviewedBy);
+    const now = new Date();
 
     if (getDbStatus()) {
       try {
@@ -137,9 +150,21 @@ export const leadService = {
         if (objectIds.length > 0) {
           const result = await Lead.updateMany(
             { _id: { $in: objectIds } },
-            { $set: { status: "approved", reviewedOn: new Date() } }
+            {
+              $set: {
+                status: "approved",
+                reviewedOn: now,
+                approvedAt: now,
+                approvedBy: reviewedBy,
+              },
+            }
           );
-          return { modifiedCount: result.modifiedCount, approvedIds: ids };
+          return {
+            modifiedCount: result.modifiedCount,
+            approvedIds: ids,
+            approvedAt: now.toISOString(),
+            approvedBy: reviewedBy,
+          };
         }
       } catch (err) {
         console.warn("[leadService.approveLeads] Mongo error:", err.message);
@@ -149,8 +174,9 @@ export const leadService = {
     return storeRes;
   },
 
-  async rejectLeads(ids, reason) {
-    const storeRes = leadStore.rejectLeads(ids, reason);
+  async rejectLeads(ids, reason, reviewedBy = "Master Admin") {
+    const storeRes = leadStore.rejectLeads(ids, reason, reviewedBy);
+    const now = new Date();
 
     if (getDbStatus()) {
       try {
@@ -159,11 +185,23 @@ export const leadService = {
           const result = await Lead.updateMany(
             { _id: { $in: objectIds } },
             {
-              $set: { status: "rejected", rejectionReason: reason, reviewedOn: new Date() },
-              $push: { rejectionHistory: { reason, rejectedOn: new Date() } },
+              $set: {
+                status: "rejected",
+                rejectionReason: reason,
+                reviewedOn: now,
+                rejectedAt: now,
+                rejectedBy: reviewedBy,
+              },
+              $push: { rejectionHistory: { reason, rejectedOn: now } },
             }
           );
-          return { modifiedCount: result.modifiedCount, rejectedIds: ids, reason };
+          return {
+            modifiedCount: result.modifiedCount,
+            rejectedIds: ids,
+            reason,
+            rejectedAt: now.toISOString(),
+            rejectedBy: reviewedBy,
+          };
         }
       } catch (err) {
         console.warn("[leadService.rejectLeads] Mongo error:", err.message);

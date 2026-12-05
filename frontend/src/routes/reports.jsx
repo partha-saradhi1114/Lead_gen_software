@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
+import { CompanyName } from "@/components/common/CompanyName";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import { LeadFlowCard } from "@/components/dashboard/LeadFlowCard";
 import { Button } from "@/components/ui/button";
@@ -241,7 +242,7 @@ export default function ReportsPage() {
               label="Total Ingested Leads"
               value={fmt(total)}
               icon={Layers}
-              hint="+12.4% vs prev period"
+              hint={`${approved} approved · ${rejected} rejected`}
               tone="blue"
               to="/leads-review"
             />
@@ -468,7 +469,7 @@ export default function ReportsPage() {
                 <tr key={l.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3">
                     <div className="font-semibold text-foreground">
-                      {l.company}
+                      <CompanyName lead={l} />
                     </div>
                     <div className="text-[11px] text-muted-foreground">
                       {l.contact}

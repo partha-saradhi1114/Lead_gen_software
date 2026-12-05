@@ -23,8 +23,7 @@ export function KpiRow() {
         value={fmt(kpis.total)}
         icon={Users}
         tone="blue"
-        hint="↑ 12.4% vs prev."
-        hintTone="up"
+        hint={`${fmt(kpis.approved)} approved · ${fmt(kpis.pending)} pending`}
         to="/reports"
       />
       <KpiCard
@@ -40,7 +39,7 @@ export function KpiRow() {
         value={fmt(kpis.approved)}
         icon={CheckCircle2}
         tone="green"
-        hint={`${pct(kpis.approved, kpis.total).toFixed(1)}% approval`}
+        hint={`${pct(kpis.approved, kpis.total).toFixed(1)}% of total`}
         hintTone="up"
         to="/leads-review?tab=approved"
       />
@@ -66,8 +65,7 @@ export function KpiRow() {
         value={fmt(kpis.creditsUsed)}
         icon={Coins}
         tone="violet"
-        hint="↑ 8.1% vs prev."
-        hintTone="up"
+        hint={`${kpis.utilization}% of allocated`}
         to="/credits"
       />
       <KpiCard

@@ -83,15 +83,15 @@ export const api = {
   getLeadById: (id) => request(`/leads/${id}`),
   getBatches: () => request("/leads/batches"),
   getCredits: () => request("/leads/credits"),
-  approveLeads: (ids) =>
+  approveLeads: (ids, reviewedBy) =>
     request("/leads/approve", {
       method: "POST",
-      body: JSON.stringify({ ids }),
+      body: JSON.stringify({ ids, reviewedBy }),
     }),
-  rejectLeads: (ids, reason) =>
+  rejectLeads: (ids, reason, reviewedBy) =>
     request("/leads/reject", {
       method: "POST",
-      body: JSON.stringify({ ids, reason }),
+      body: JSON.stringify({ ids, reason, reviewedBy }),
     }),
   allocateCredits: (bde, amount) =>
     request("/leads/allocate", {

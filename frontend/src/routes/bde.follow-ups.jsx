@@ -11,6 +11,7 @@ import {
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
+import { CompanyName } from "@/components/common/CompanyName";
 import { TabPills, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
 import { StageBadge } from "@/components/bde/StageBadge";
@@ -396,7 +397,7 @@ export default function BdeFollowUps() {
             render: (r) => (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={String(r.leadId) === String(targetLeadId) ? "font-bold text-primary underline" : ""}>
-                  {r.lead.company}
+                  <CompanyName lead={r.lead} />
                 </span>
                 {r.adminReminded && (
                   <span className="inline-flex items-center rounded-full bg-red-100 border border-red-300 px-1.5 py-0.2 text-[9px] font-bold text-red-700">

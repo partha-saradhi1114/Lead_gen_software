@@ -4,6 +4,7 @@ import { History, PencilLine } from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
+import { CompanyName } from "@/components/common/CompanyName";
 import { FilterSelect, SearchBox, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,7 +118,7 @@ export default function RejectedLeads() {
             key: "c",
             header: "Company",
             className: "max-w-52 truncate font-semibold",
-            render: (l) => l.company,
+            render: (l) => <CompanyName lead={l} />,
           },
           {
             key: "p",

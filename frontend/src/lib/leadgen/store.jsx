@@ -13,6 +13,7 @@ import {
   SEED_TEAM,
   getMemberCategory,
 } from "./data";
+import { isMasterAdmin } from "./roles";
 import { leadGenReducer, selectKpis } from "./reducer";
 
 export const DEFAULT_SETTINGS = {
@@ -359,9 +360,11 @@ export function LeadGenProvider({ children }) {
                 cleanValues.workspaceName === "Lead Generation Software"
               ) {
                 cleanValues.workspaceName = currentStored.general.workspaceName;
-                api.updateSettings?.("general", {
-                  workspaceName: cleanValues.workspaceName,
-                }).catch(() => {});
+                if (isMasterAdmin()) {
+                  api.updateSettings?.("general", {
+                    workspaceName: cleanValues.workspaceName,
+                  }).catch(() => {});
+                }
               }
               localDispatch({
                 type: "updateSettings",
@@ -575,7 +578,9 @@ export function LeadGenProvider({ children }) {
           .catch(() => {});
         break;
       case "updateSettings":
-        api.updateSettings?.(action.section, action.values).catch(() => {});
+        if (isMasterAdmin()) {
+          api.updateSettings?.(action.section, action.values).catch(() => {});
+        }
         break;
       case "approveDownload":
         api

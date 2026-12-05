@@ -1,9 +1,12 @@
 import React from "react";
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppRoutes } from "@/App";
+import { api } from "@/lib/api";
+import { LEAD_CATEGORIES } from "@/lib/leadgen/data";
 import { LeadGenProvider } from "@/lib/leadgen/store";
+import { sanitizePersonName, validatePersonName } from "@/lib/leadgen/validation";
 
 describe("Frontend Modules, Components & Actions Audit", () => {
   beforeEach(() => {
@@ -1064,6 +1067,238 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       fireEvent.click(myLeadsLink);
       expect(myLeadsLink.parentElement).not.toHaveTextContent("1");
+    });
+
+    it("enforces live Master KPI hints, S.No batches with formatted date-time, dynamic researcher filter, real approved time, and name input restrictions", () => {
+      localStorage.clear();
+      localStorage.setItem("token", "admin-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
+      );
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          {
+            id: "ra-1",
+            name: "Madhuri Netha",
+            email: "madhuri@gmail.com",
+            phone: "+91 98765 43210",
+            role: "Research Analyst",
+            status: "Active",
+          },
+        ]),
+      );
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [
+            {
+              id: "lead-live-1",
+              company: "Amazon",
+              contact: "Ramesh Koti",
+              phone: "9994281406",
+              email: "ramesh@gmail.com",
+              category: "Corporate firm",
+              source: "Manual Entry",
+              status: "approved",
+              uploadedBy: "Madhuri Netha",
+              uploaderName: "Madhuri Netha",
+              uploadedOn: "2026-12-04",
+              approvedBy: "Sriram",
+              approvedAt: "2026-12-04T13:10:00.000Z",
+            },
+          ],
+          batches: [
+            {
+              id: "BT-261204-MN",
+              fileName: "Amazon",
+              uploaderName: "Madhuri Netha",
+              researcher: "Madhuri Netha",
+              uploadedOn: "2026-12-04T12:34:22.032Z",
+              totalRecords: 1,
+            },
+          ],
+          assignments: [],
+          bdes: [],
+          credits: { allocated: 1000, used: 1 },
+          nextId: 2,
+        }),
+      );
+
+      // 1. Master Dashboard KPIs
+      const { unmount: unmountDash } = render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.queryByText(/12\.4% vs prev/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/8\.1% vs prev/i)).not.toBeInTheDocument();
+      expect(screen.getAllByText(/100\.0% of total/i).length).toBeGreaterThanOrEqual(1);
+      unmountDash();
+
+      // 2. Research Analysts Batches Table: S.No & formatted Date+Time instead of raw ISO or Batch ID
+      const { unmount: unmountRaHub } = render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/research-analysts"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.getByText("S.No")).toBeInTheDocument();
+      expect(screen.queryByText("Batch ID")).not.toBeInTheDocument();
+      expect(screen.queryByText("BT-261204-MN")).not.toBeInTheDocument();
+      expect(screen.queryByText("2026-12-04T12:34:22.032Z")).not.toBeInTheDocument();
+      expect(screen.getByText(/04-Dec-2026,/i)).toBeInTheDocument();
+      unmountRaHub();
+
+      // 3. Name sanitization & validation rules
+      expect(sanitizePersonName("7868")).toBe("");
+      expect(sanitizePersonName("madhuri@123")).toBe("Madhuri");
+      expect(validatePersonName("Madhuri78", "First Name").valid).toBe(false);
+      expect(validatePersonName("Madhuri", "First Name").valid).toBe(true);
+
+      // 4. Add Team Member Modal blocks numbers across roles (e.g., BDE and Research Analyst)
+      const { unmount: unmountTeam } = render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/team"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Add Team Member/i }));
+      const firstInput = screen.getByLabelText(/First Name/i);
+      fireEvent.change(firstInput, { target: { value: "7868" } });
+      expect(firstInput).toHaveValue("");
+      expect(
+        screen.getByText(/First Name must contain letters only/i),
+      ).toBeInTheDocument();
+      fireEvent.change(firstInput, { target: { value: "nikitha" } });
+      expect(firstInput).toHaveValue("Nikitha");
+      const phoneInput = screen.getByLabelText(/Mobile Number/i);
+      fireEvent.change(phoneInput, { target: { value: "43" } });
+      expect(phoneInput).toHaveValue("");
+      expect(
+        screen.getByText(/Mobile number must start with 6, 7, 8, or 9/i),
+      ).toBeInTheDocument();
+      fireEvent.change(phoneInput, { target: { value: "9876543210" } });
+      expect(phoneInput).toHaveValue("9876543210");
+      unmountTeam();
+
+      // 5. Leads Review: no hardcoded Priya M in filter, real approvedAt time on View popover
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/leads-review?tab=approved"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.queryByText("Priya M")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /View/i }));
+      expect(screen.getByText("Approved Time")).toBeInTheDocument();
+      expect(screen.queryByText("11:14 AM")).not.toBeInTheDocument();
+    });
+
+    it("renders /bde/leads cleanly with query params and does not call POST /settings as a non-admin BDE", async () => {
+      localStorage.clear();
+      localStorage.setItem("token", "bde-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "bde", name: "Nikitha Reddy", email: "nikitha@gmail.com" }),
+      );
+      localStorage.setItem(
+        "leadgen_settings",
+        JSON.stringify({ general: { workspaceName: "Vagarious solutions" } }),
+      );
+
+      const getSettingsSpy = vi
+        .spyOn(api, "getSettings")
+        .mockResolvedValue({ general: { workspaceName: "Lead Generation Software" } });
+      const updateSettingsSpy = vi
+        .spyOn(api, "updateSettings")
+        .mockResolvedValue({ success: true });
+
+      try {
+        render(
+          <LeadGenProvider>
+            <MemoryRouter initialEntries={["/bde/leads?t=1796452205212"]}>
+              <AppRoutes />
+            </MemoryRouter>
+          </LeadGenProvider>,
+        );
+
+        expect(screen.queryByText("Something went wrong")).not.toBeInTheDocument();
+        expect(screen.getByText(/My Assigned Leads/i)).toBeInTheDocument();
+
+        await waitFor(() => expect(getSettingsSpy).toHaveBeenCalled());
+        expect(updateSettingsSpy).not.toHaveBeenCalled();
+      } finally {
+        getSettingsSpy.mockRestore();
+        updateSettingsSpy.mockRestore();
+      }
+    });
+
+    it("renders Individual · N/A instead of blank company cells and separates Health camp and Health insurance in category options", () => {
+      localStorage.clear();
+      localStorage.setItem("token", "admin-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({ role: "admin", name: "Sriram", email: "sriram@leadgen.pro" }),
+      );
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [
+            {
+              id: "ind-1",
+              company: "",
+              contact: "Ramakrishna Joga",
+              phone: "9809089087",
+              email: "ramakrishna@gmail.com",
+              category: "Student/Corporate training",
+              source: "Manual Entry",
+              status: "approved",
+              uploadedBy: "Madhuri Netha",
+              uploadedOn: "2026-12-05",
+            },
+            {
+              id: "ind-2",
+              company: "",
+              contact: "Anjali Rao",
+              phone: "9876509876",
+              email: "anjali@gmail.com",
+              category: "Health insurance",
+              source: "Manual Entry",
+              status: "approved",
+              uploadedBy: "Madhuri Netha",
+              uploadedOn: "2026-12-05",
+            },
+          ],
+          batches: [],
+          assignments: [],
+          bdes: [],
+          credits: { allocated: 0, used: 0 },
+          nextId: 3,
+        }),
+      );
+
+      expect(LEAD_CATEGORIES).toContain("Health camp");
+      expect(LEAD_CATEGORIES).toContain("Health insurance");
+      expect(LEAD_CATEGORIES).not.toContain("Health/Insurance");
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/leads-review?tab=approved"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      expect(screen.getByText("Ramakrishna Joga")).toBeInTheDocument();
+      expect(screen.getByText("Anjali Rao")).toBeInTheDocument();
+      expect(screen.getAllByText("Individual · N/A")).toHaveLength(2);
     });
   });
 });

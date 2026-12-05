@@ -60,8 +60,10 @@ import {
   phoneDigits,
   rowsFromSheet,
   sampleSheet,
+  sanitizePersonName,
   summarize,
   validateLeadPhone,
+  validatePersonName,
   validateRows,
 } from "@/lib/leadgen/validation";
 import { cn } from "@/lib/utils";
@@ -994,6 +996,31 @@ function ManualLeadForm({
     }
   };
 
+  const handlePersonNameChange = (field, label) => (e) => {
+    const rawInput = String(e.target.value ?? "");
+    const hadDisallowedChars = /[^a-zA-Z\s]/.test(rawInput);
+    const val = sanitizePersonName(rawInput);
+    setFormData((prev) => ({ ...prev, [field]: val }));
+    if (hadDisallowedChars) {
+      setErrors((prev) => ({
+        ...prev,
+        [field]: `${label} must contain letters only (no numbers or special characters)`,
+      }));
+    } else if (val.trim()) {
+      const check = validatePersonName(val, label);
+      setErrors((prev) => {
+        if (!check.valid) return { ...prev, [field]: check.error };
+        const { [field]: _removed, ...rest } = prev;
+        return rest;
+      });
+    } else {
+      setErrors((prev) => {
+        const { [field]: _removed, ...rest } = prev;
+        return rest;
+      });
+    }
+  };
+
   const resetForm = () => {
     setFormData({
       company: "",
@@ -1038,11 +1065,13 @@ function ManualLeadForm({
     if (formData.category === "Others" && !customCategory.trim()) {
       errs.customCategory = "Please enter a custom category name";
     }
-    if (!formData.firstName.trim()) {
-      errs.firstName = "First Name is mandatory";
+    const firstCheck = validatePersonName(formData.firstName, "First Name");
+    if (!firstCheck.valid) {
+      errs.firstName = firstCheck.error;
     }
-    if (!formData.lastName.trim()) {
-      errs.lastName = "Last Name is mandatory";
+    const lastCheck = validatePersonName(formData.lastName, "Last Name");
+    if (!lastCheck.valid) {
+      errs.lastName = lastCheck.error;
     }
     const phoneCheck = validateLeadPhone(formData.phone, leads, {
       allowCountryCode: false,
@@ -1525,7 +1554,7 @@ function ManualLeadForm({
                 id="first-name"
                 placeholder="e.g. Hari"
                 value={formData.firstName}
-                onChange={handleCapitalizedChange("firstName", "First Name")}
+                onChange={handlePersonNameChange("firstName", "First Name")}
                 className={cn(errors.firstName && "border-destructive")}
               />
               {errors.firstName && (
@@ -1543,7 +1572,7 @@ function ManualLeadForm({
                 id="last-name"
                 placeholder="e.g. Prasad"
                 value={formData.lastName}
-                onChange={handleCapitalizedChange("lastName", "Last Name")}
+                onChange={handlePersonNameChange("lastName", "Last Name")}
                 className={cn(errors.lastName && "border-destructive")}
               />
               {errors.lastName && (

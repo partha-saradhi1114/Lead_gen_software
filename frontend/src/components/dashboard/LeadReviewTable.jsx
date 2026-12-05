@@ -43,13 +43,14 @@ import { api } from "@/lib/api";
 import {
   LEAD_CATEGORIES,
   LEAD_SOURCES,
-  RESEARCHERS,
   fmt,
   formatDate,
 } from "@/lib/leadgen/data";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "./RaPerformanceCard";
 import { RejectLeadDialog } from "./RejectLeadDialog";
+import { CompanyName } from "@/components/common/CompanyName";
+import { isCompanyCountryDisabledCategory } from "@/lib/leadgen/validation";
 
 const TABS = [
   { key: "pending", label: "Pending" },
@@ -83,9 +84,7 @@ export function getResearcherDisplayName(lead) {
     if (GENERIC_UPLOADER_LABELS.has(trimmed.toLowerCase())) continue;
     return trimmed;
   }
-  const fallbackNames = ["Priya M", "Arjun K", "Neha R"];
-  const idx = typeof lead?.id === "number" ? lead.id % fallbackNames.length : 0;
-  return fallbackNames[idx];
+  return "Research Analyst";
 }
 
 function getCurrentApproverName() {
@@ -100,26 +99,16 @@ function getCurrentApproverName() {
   return "Sriram";
 }
 
-function getStableFallbackTime(lead) {
-  const key = String(lead?.id ?? lead?.company ?? lead?.contact ?? "1");
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  const totalMinutes = 9 * 60 + (hash % (9 * 60 + 30)); // 09:00 AM – 06:29 PM
-  const hours24 = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  const period = hours24 >= 12 ? "PM" : "AM";
-  const hours12 = hours24 % 12 || 12;
-  return `${String(hours12).padStart(2, "0")}:${String(minutes).padStart(2, "0")} ${period}`;
-}
-
-function formatReviewTime(rawTimestamp, lead) {
-  if (
-    rawTimestamp &&
+function hasTimeComponent(rawTimestamp) {
+  return (
+    Boolean(rawTimestamp) &&
     typeof rawTimestamp === "string" &&
     (rawTimestamp.includes("T") || rawTimestamp.includes(":"))
-  ) {
+  );
+}
+
+function formatReviewTime(rawTimestamp) {
+  if (hasTimeComponent(rawTimestamp)) {
     const parsed = new Date(rawTimestamp);
     if (!isNaN(parsed.getTime())) {
       return parsed.toLocaleTimeString("en-US", {
@@ -129,12 +118,12 @@ function formatReviewTime(rawTimestamp, lead) {
       });
     }
   }
-  return getStableFallbackTime(lead);
+  return "—";
 }
 
 function getApprovalMeta(lead) {
   const approverName = lead?.approvedBy || "Sriram";
-  const rawTimestamp = lead?.approvedAt || lead?.reviewedOn || lead?.uploadedOn;
+  const rawTimestamp = lead?.approvedAt || lead?.reviewedOn || lead?.updatedAt || lead?.uploadedOn;
   let approvedDate = rawTimestamp ? formatDate(rawTimestamp) : "—";
 
   if (rawTimestamp) {
@@ -148,14 +137,19 @@ function getApprovalMeta(lead) {
     }
   }
 
-  const approvedTime = formatReviewTime(rawTimestamp, lead);
+  const timeSource =
+    lead?.approvedAt ||
+    (hasTimeComponent(lead?.reviewedOn) ? lead.reviewedOn : lead?.updatedAt);
+  const approvedTime = formatReviewTime(timeSource);
   return { approverName, approvedDate, approvedTime };
 }
 
 function getRejectionMeta(lead) {
   const rejectedBy = lead?.rejectedBy || "Sriram";
-  const rawTimestamp = lead?.rejectedAt || lead?.reviewedOn || lead?.uploadedOn;
-  const rejectedTime = formatReviewTime(rawTimestamp, lead);
+  const timeSource =
+    lead?.rejectedAt ||
+    (hasTimeComponent(lead?.reviewedOn) ? lead.reviewedOn : lead?.updatedAt);
+  const rejectedTime = formatReviewTime(timeSource);
   return { rejectedBy, rejectedTime };
 }
 
@@ -387,6 +381,22 @@ export function LeadReviewTable({ pageSize = 6, className }) {
     rejected: kpis.rejected,
   };
 
+  const researcherOptions = useMemo(() => {
+    const names = new Set();
+    for (const m of state.team || []) {
+      if (m?.role === "Research Analyst" && m?.name?.trim()) {
+        names.add(m.name.trim());
+      }
+    }
+    for (const l of state.leads || []) {
+      const name = getResearcherDisplayName(l);
+      if (name && !GENERIC_UPLOADER_LABELS.has(name.toLowerCase())) {
+        names.add(name);
+      }
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [state.team, state.leads]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return state.leads.filter(
@@ -397,18 +407,21 @@ export function LeadReviewTable({ pageSize = 6, className }) {
           (l.category || "Students / Education") === category) &&
         (uploader === "all" || getResearcherDisplayName(l) === uploader) &&
         (!q ||
-          l.company.toLowerCase().includes(q) ||
-          l.contact.toLowerCase().includes(q) ||
-          l.email.toLowerCase().includes(q) ||
-          l.phone.replace(/\s/g, "").includes(q.replace(/\s/g, ""))),
+          (l.company || "").toLowerCase().includes(q) ||
+          (l.contact || "").toLowerCase().includes(q) ||
+          (l.email || "").toLowerCase().includes(q) ||
+          (l.phone || "").replace(/\s/g, "").includes(q.replace(/\s/g, ""))),
     );
   }, [state.leads, tab, query, source, category, uploader]);
 
-  // Group multiple leads belonging to the same company
+  // Group multiple leads belonging to the same company (keep empty-company individual leads separate)
   const groupedLeads = useMemo(() => {
     const map = new Map();
     for (const lead of filtered) {
-      const compKey = (lead.company || "").trim().toLowerCase();
+      const rawCompany = (lead.company || "").trim();
+      const compKey = rawCompany
+        ? rawCompany.toLowerCase()
+        : `__individual_${lead.id}`;
       if (!map.has(compKey)) {
         map.set(compKey, {
           ...lead,
@@ -488,7 +501,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
     const approvedAt = new Date().toISOString();
     dispatch({ type: "approve", ids, approvedBy, approvedAt });
     api
-      .approveLeads(ids)
+      .approveLeads(ids, approvedBy)
       .catch((err) =>
         console.warn("[API] approveLeads sync failed:", err.message),
       );
@@ -519,6 +532,19 @@ export function LeadReviewTable({ pageSize = 6, className }) {
       reviewedBy,
       reviewedAt,
     });
+    if (nextStatus === "approved") {
+      api
+        .approveLeads(ids, reviewedBy)
+        .catch((err) =>
+          console.warn("[API] approveLeads sync failed:", err.message),
+        );
+    } else if (nextStatus === "rejected" && reason) {
+      api
+        .rejectLeads(ids, reason, reviewedBy)
+        .catch((err) =>
+          console.warn("[API] rejectLeads sync failed:", err.message),
+        );
+    }
     const label =
       nextStatus === "approved"
         ? "Approved"
@@ -550,7 +576,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
     const rejectedAt = new Date().toISOString();
     dispatch({ type: "reject", ids, reason, rejectedBy, rejectedAt });
     api
-      .rejectLeads(ids, reason)
+      .rejectLeads(ids, reason, rejectedBy)
       .catch((err) =>
         console.warn("[API] rejectLeads sync failed:", err.message),
       );
@@ -665,7 +691,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All researchers</SelectItem>
-                    {RESEARCHERS.map((s) => (
+                    {researcherOptions.map((s) => (
                       <SelectItem key={s} value={s}>
                         {s}
                       </SelectItem>
@@ -795,7 +821,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                     {tab === "pending" && (
                       <td className="py-2 pl-4 pr-1">
                         <Checkbox
-                          aria-label={`Select ${l.company}`}
+                          aria-label={`Select ${l.company || l.contact || "lead"}`}
                           disabled={l.status !== "pending"}
                           checked={
                             isRowChecked
@@ -836,7 +862,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                           className="font-semibold text-left truncate hover:text-primary hover:underline cursor-pointer"
                           onClick={() => setDetail(l)}
                         >
-                          {l.company}
+                          <CompanyName lead={l} />
                         </button>
                         {hasAdditional && (
                           <button
@@ -1179,7 +1205,9 @@ export function LeadReviewTable({ pageSize = 6, className }) {
         onOpenChange={(o) => !o && setRejectTarget(null)}
         count={rejectTarget?.length ?? 0}
         companyName={
-          rejectTarget?.length === 1 ? rejectTarget[0]?.company : undefined
+          rejectTarget?.length === 1
+            ? (rejectTarget[0]?.company?.trim() || rejectTarget[0]?.contact)
+            : undefined
         }
         onConfirm={(reason) => rejectTarget && reject(rejectTarget, reason)}
       />
@@ -1192,12 +1220,14 @@ export function LeadReviewTable({ pageSize = 6, className }) {
         additionalLeads={
           detail
             ? (groupedLeads.find((g) => g.id === detail.id)?.additionalLeads ||
-               state.leads.filter(
-                 (l) =>
-                   (l.company || "").trim().toLowerCase() ===
-                     (detail.company || "").trim().toLowerCase() &&
-                   l.id !== detail.id,
-               ))
+               ((detail.company || "").trim()
+                 ? state.leads.filter(
+                     (l) =>
+                       (l.company || "").trim().toLowerCase() ===
+                         (detail.company || "").trim().toLowerCase() &&
+                       l.id !== detail.id,
+                   )
+                 : []))
             : []
         }
         onClose={() => setDetail(null)}
@@ -1220,6 +1250,8 @@ export function LeadReviewTable({ pageSize = 6, className }) {
 }
 
 function LeadDetailDialog({ lead, additionalLeads = [], onClose, onApprove, onReject }) {
+  const companyDisabled = isCompanyCountryDisabledCategory(lead?.category);
+  const naPlaceholder = companyDisabled ? "N/A (Not required)" : "—";
   return (
     <Dialog open={!!lead} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
@@ -1227,7 +1259,8 @@ function LeadDetailDialog({ lead, additionalLeads = [], onClose, onApprove, onRe
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                {lead.company} <StatusBadge status={lead.status} />
+                {lead.company?.trim() || lead.contact || "Individual Lead"}{" "}
+                <StatusBadge status={lead.status} />
               </DialogTitle>
               <DialogDescription>
                 Lead #{lead.id} · uploaded by {getResearcherDisplayName(lead)}
@@ -1235,13 +1268,14 @@ function LeadDetailDialog({ lead, additionalLeads = [], onClose, onApprove, onRe
             </DialogHeader>
             <dl className="grid grid-cols-[120px_1fr] gap-y-2 text-[13px]">
               {[
+                ["Company / Entity", lead.company?.trim() || naPlaceholder],
                 ["Category", lead.category],
                 ["Contact Person", lead.contact],
                 ["Phone Number", lead.phone],
                 ["Business Email", lead.email || "—"],
-                ["Country", lead.country || "India"],
-                ["State / City", lead.stateCity || lead.location || "—"],
-                ["Address", lead.companyAddress || "—"],
+                ["Country", lead.country?.trim() || (companyDisabled ? naPlaceholder : "India")],
+                ["State / City", lead.stateCity || lead.location || naPlaceholder],
+                ["Address", lead.companyAddress || naPlaceholder],
                 ["Website", lead.website || "—"],
                 ["LinkedIn", lead.linkedin || "—"],
                 ["Description", lead.description || lead.notes || "—"],

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
+import { CompanyName } from "@/components/common/CompanyName";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -296,7 +297,7 @@ export default function OperationsPage() {
                   >
                     <td className="px-4 py-3">
                       <div className="font-semibold text-foreground">
-                        {lead.company}
+                        <CompanyName lead={lead} />
                       </div>
                       <div className="text-[11px] text-muted-foreground">
                         {lead.contact} · {lead.location || "Hyderabad"}

@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Pager } from "@/components/common/Pager";
+import { CompanyName } from "@/components/common/CompanyName";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -376,7 +377,7 @@ export default function LeadAllocationPage() {
                       <td className="px-3 py-3 font-semibold text-foreground">
                         <div className="flex items-center gap-1.5">
                           <Building2 className="size-3.5 text-muted-foreground" />
-                          {lead.company}
+                          <CompanyName lead={lead} />
                         </div>
                       </td>
                       <td className="px-3 py-3 text-muted-foreground">

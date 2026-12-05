@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import { Panel, PanelHeader } from "@/components/common/Panel";
+import { CompanyName } from "@/components/common/CompanyName";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { StageBadge } from "@/components/bde/StageBadge";
@@ -220,7 +221,7 @@ export default function BdeDashboard() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-[13px] font-semibold text-foreground">
-                        {r.lead.company}
+                        <CompanyName lead={r.lead} />
                       </span>
                       {isReminded && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-100 border border-red-300 px-2 py-0.5 text-[10px] font-bold text-red-700 shadow-xs">

@@ -38,7 +38,29 @@ import {
 import { PersonCell } from "@/components/dashboard/PerformanceTable";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { batchCounts, batchStatus, selectRaPerformance } from "@/lib/leadgen/reducer";
-import { fmt, pct } from "@/lib/leadgen/data";
+import { fmt, formatDate, pct } from "@/lib/leadgen/data";
+
+function formatBatchDateTime(raw) {
+  if (!raw) return "—";
+  const str = String(raw);
+  if (str.includes("T") || str.includes(":")) {
+    const parsed = new Date(str);
+    if (!isNaN(parsed.getTime())) {
+      const months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+      ];
+      const datePart = `${String(parsed.getDate()).padStart(2, "0")}-${months[parsed.getMonth()]}-${parsed.getFullYear()}`;
+      const timePart = parsed.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+      return `${datePart}, ${timePart}`;
+    }
+  }
+  return formatDate(str);
+}
 
 export default function ResearchAnalystsPage() {
   const { state } = useLeadGen();
@@ -62,7 +84,7 @@ export default function ResearchAnalystsPage() {
         count: b.totalRecords ?? c.pending + c.approved + c.rejected,
         approved: c.approved,
         rejected: c.rejected,
-        date: b.uploadedOn || "—",
+        date: formatBatchDateTime(b.uploadedOn || b.createdAt),
         status: batchStatus(b, c),
       };
     });
@@ -287,7 +309,7 @@ export default function ResearchAnalystsPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b bg-muted/40 font-medium text-muted-foreground uppercase text-[10px] tracking-wider">
               <tr>
-                <th className="px-4 py-3">Batch ID</th>
+                <th className="px-4 py-3 w-16">S.No</th>
                 <th className="px-4 py-3">Researcher</th>
                 <th className="px-4 py-3">Source Channel</th>
                 <th className="px-4 py-3 text-right">Total Leads</th>
@@ -308,10 +330,10 @@ export default function ResearchAnalystsPage() {
                   </td>
                 </tr>
               ) : (
-                recentBatches.map((b) => (
-                <tr key={b.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3 font-mono font-semibold text-primary">
-                    {b.id}
+                recentBatches.map((b, index) => (
+                <tr key={b.id || index} className="hover:bg-muted/30 transition-colors">
+                  <td className="px-4 py-3 font-mono font-semibold text-muted-foreground">
+                    {index + 1}
                   </td>
                   <td className="px-4 py-3 font-medium text-foreground">
                     {b.researcher}

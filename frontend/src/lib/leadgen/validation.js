@@ -241,17 +241,17 @@ export function validateLeadPhone(
       error: "Special characters are not allowed in the phone number",
     };
   }
+  if (core.length > 0 && !/^[6-9]/.test(core)) {
+    return {
+      valid: false,
+      error: "Mobile number must start with 6, 7, 8, or 9",
+      digits: core,
+    };
+  }
   if (core.length !== 10) {
     return {
       valid: false,
       error: `Mobile number must be exactly 10 digits (currently ${core.length})`,
-      digits: core,
-    };
-  }
-  if (!/^[6-9]/.test(core)) {
-    return {
-      valid: false,
-      error: "Mobile number must start with 6, 7, 8, or 9",
       digits: core,
     };
   }
@@ -313,17 +313,17 @@ export const validateMemberPhone = (phone, existingTeam = []) => {
       error: "Special characters are not allowed in mobile number",
     };
   }
+  if (raw.length > 0 && !/^[6-9]/.test(raw)) {
+    return {
+      valid: false,
+      error: "Mobile number must start with 6, 7, 8, or 9",
+      digits: raw,
+    };
+  }
   if (raw.length !== 10) {
     return {
       valid: false,
       error: `Mobile number must consist of exactly 10 digits (currently ${raw.length})`,
-      digits: raw,
-    };
-  }
-  if (!/^[6-9]/.test(raw)) {
-    return {
-      valid: false,
-      error: "Mobile number must start with 6, 7, 8, or 9",
       digits: raw,
     };
   }
@@ -355,6 +355,45 @@ export const validateMemberPhone = (phone, existingTeam = []) => {
     formatted: `+91 ${raw.slice(0, 5)} ${raw.slice(5)}`,
   };
 };
+
+/**
+ * Sanitize a person name (First Name / Last Name):
+ * - Strips numbers and special characters, keeping only ASCII letters and single spaces
+ * - Removes leading spaces and capitalizes the first letter
+ */
+export function sanitizePersonName(raw) {
+  const cleaned = String(raw ?? "")
+    .replace(/[^a-zA-Z\s]/g, "")
+    .replace(/^\s+/, "")
+    .replace(/\s{2,}/g, " ");
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : "";
+}
+
+/**
+ * Validate a person name (First Name / Last Name):
+ * - Mandatory
+ * - Letters and spaces only (no numbers or special characters)
+ * - Must start with a capital letter
+ */
+export function validatePersonName(raw, label = "Name") {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) {
+    return { valid: false, error: `${label} is mandatory` };
+  }
+  if (/[^a-zA-Z\s]/.test(trimmed)) {
+    return {
+      valid: false,
+      error: `${label} must contain letters only (no numbers or special characters)`,
+    };
+  }
+  if (!/^[A-Z]/.test(trimmed)) {
+    return {
+      valid: false,
+      error: `${label} must start with a capital letter`,
+    };
+  }
+  return { valid: true, value: trimmed };
+}
 
 /**
  * Validate team member email / gmail:

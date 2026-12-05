@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
+import { CompanyName } from "@/components/common/CompanyName";
 import {
   FilterSelect,
   SearchBox,
@@ -20,6 +21,7 @@ import {
 import { StatusBadge } from "@/components/dashboard/RaPerformanceCard";
 import { useRaData } from "@/components/ra/useRaData";
 import { formatDate } from "@/lib/leadgen/data";
+import { isCompanyCountryDisabledCategory } from "@/lib/leadgen/validation";
 
 function Remarks({ l }) {
   if (l.status === "rejected")
@@ -87,9 +89,9 @@ const CATEGORY_OPTIONS = [
         (tab === "all" || l.status === tab) &&
         (category === "all" || (l.category || l.industry) === category) &&
         (!s ||
-          l.company.toLowerCase().includes(s) ||
-          l.contact.toLowerCase().includes(s) ||
-          l.phone.replace(/\s/g, "").includes(s.replace(/\s/g, ""))),
+          (l.company || "").toLowerCase().includes(s) ||
+          (l.contact || "").toLowerCase().includes(s) ||
+          (l.phone || "").replace(/\s/g, "").includes(s.replace(/\s/g, ""))),
     );
   }, [leads, tab, q, category]);
 
@@ -146,7 +148,7 @@ const CATEGORY_OPTIONS = [
             header: "Company Name",
             className:
               "sticky left-0 z-[1] max-w-52 truncate bg-card font-semibold",
-            render: (l) => <span title={l.company}>{l.company}</span>,
+            render: (l) => <CompanyName lead={l} />,
           },
           {
             key: "p",
@@ -206,7 +208,8 @@ const CATEGORY_OPTIONS = [
             <>
               <DialogHeader>
                 <DialogTitle className="flex flex-wrap items-center gap-2">
-                  {open.company} <StatusBadge status={open.status} />
+                  {open.company?.trim() || open.contact || "Individual Lead"}{" "}
+                  <StatusBadge status={open.status} />
                 </DialogTitle>
                 <DialogDescription>
                   S.No {open.sNo ?? "—"} · submitted{" "}
@@ -214,28 +217,33 @@ const CATEGORY_OPTIONS = [
                 </DialogDescription>
               </DialogHeader>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px]">
-                {[
-                  ["Category", open.category],
-                  ["Contact Person", open.contact],
-                  ["Phone", open.phone],
-                  ["Business Email", open.email],
-                  ["Country", open.country || "India"],
-                  ["State / City", open.stateCity || open.location],
-                  ["Company Address", open.companyAddress],
-                  ["Website", open.website],
-                  ["LinkedIn", open.linkedin],
-                  ["Description", open.description || open.notes],
-                  ["Source", open.source],
-                  [
-                    "Reviewed On",
-                    open.reviewedOn && formatDate(open.reviewedOn),
-                  ],
-                ].map(([k, v]) => (
-                  <div key={k} className="contents">
-                    <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="break-words font-medium">{v || "—"}</dd>
-                  </div>
-                ))}
+                {(() => {
+                  const companyDisabled = isCompanyCountryDisabledCategory(open.category);
+                  const naLabel = companyDisabled ? "N/A (Not required)" : "—";
+                  return [
+                    ["Company / Entity", open.company?.trim() || naLabel],
+                    ["Category", open.category],
+                    ["Contact Person", open.contact],
+                    ["Phone", open.phone],
+                    ["Business Email", open.email],
+                    ["Country", open.country?.trim() || (companyDisabled ? naLabel : "India")],
+                    ["State / City", open.stateCity || open.location || naLabel],
+                    ["Company Address", open.companyAddress || naLabel],
+                    ["Website", open.website],
+                    ["LinkedIn", open.linkedin],
+                    ["Description", open.description || open.notes],
+                    ["Source", open.source],
+                    [
+                      "Reviewed On",
+                      open.reviewedOn && formatDate(open.reviewedOn),
+                    ],
+                  ].map(([k, v]) => (
+                    <div key={k} className="contents">
+                      <dt className="text-muted-foreground">{k}</dt>
+                      <dd className="break-words font-medium">{v || "—"}</dd>
+                    </div>
+                  ));
+                })()}
               </dl>
               <div className="rounded-md bg-muted px-3 py-2 text-xs">
                 <div className="mb-1 font-semibold">

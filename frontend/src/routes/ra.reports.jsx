@@ -28,7 +28,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ClientOnly } from "@/components/common/ClientOnly";
 import { FilterSelect } from "@/components/common/Toolbar";
 import { useRaData } from "@/components/ra/useRaData";
-import { TODAY, fmt, formatDate, isoDaysBefore, pct } from "@/lib/leadgen/data";
+import {
+  currentDate,
+  fmt,
+  formatDate,
+  isoDaysBefore,
+  pct,
+} from "@/lib/leadgen/data";
 import { exportRows } from "@/lib/leadgen/excel";
 import {
   ExportApprovalDialog,
@@ -65,13 +71,15 @@ export default function Reports() {
   } = useExportPermission("RA Reports");
   const days =
     range === "Last 14 Days" ? 14 : range === "Last 60 Days" ? 60 : 30;
-  const start = isoDaysBefore(TODAY, days - 1);
+  const today = currentDate();
+  const start = isoDaysBefore(today, days - 1);
 
   const data = useMemo(() => {
-    const inRange = leads.filter((l) => l.uploadedOn >= start);
-    const bs = batches.filter((b) => !b.draft && b.uploadedOn >= start);
+    const normDate = (value) => (value ? String(value).slice(0, 10) : "");
+    const inRange = leads.filter((l) => normDate(l.uploadedOn) >= start);
+    const bs = batches.filter((b) => !b.draft && normDate(b.uploadedOn) >= start);
     const daily = Array.from({ length: days }, (_, i) => {
-      const d = isoDaysBefore(TODAY, days - 1 - i);
+      const d = isoDaysBefore(today, days - 1 - i);
       return {
         date: formatDate(d).slice(0, 6),
         iso: d,
@@ -82,7 +90,7 @@ export default function Reports() {
     });
     const idx = new Map(daily.map((d, i) => [d.iso, i]));
     for (const l of inRange) {
-      const i = idx.get(l.uploadedOn);
+      const i = idx.get(normDate(l.uploadedOn));
       if (i === undefined) continue;
       daily[i].uploaded++;
       if (l.status === "approved") daily[i].approved++;
@@ -113,7 +121,7 @@ export default function Reports() {
       batchPerf,
       bs,
     };
-  }, [leads, batches, days, start]);
+  }, [leads, batches, days, start, today]);
 
   const doExport = async () => {
     await guardExport({

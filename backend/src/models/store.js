@@ -169,28 +169,40 @@ class LeadGenStore {
     return this.state.leads.find((l) => l.id === id || l.id === numericId);
   }
 
-  approveLeads(ids) {
+  approveLeads(ids, reviewedBy = "Master Admin") {
     const idSet = new Set(ids.map((id) => (typeof id === "string" && !isNaN(Number(id)) ? Number(id) : id)));
     let count = 0;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
     this.state.leads = this.state.leads.map((l) => {
       if ((idSet.has(l.id) || idSet.has(String(l.id))) && l.status === "pending") {
         count++;
-        return { ...l, status: "approved", reviewedOn: TODAY };
+        return {
+          ...l,
+          status: "approved",
+          reviewedOn: todayLocal,
+          approvedAt: nowIso,
+          approvedBy: reviewedBy,
+        };
       }
       return l;
     });
 
     this.persistState();
-    return { updatedCount: count, approvedIds: ids };
+    return { updatedCount: count, approvedIds: ids, approvedAt: nowIso, approvedBy: reviewedBy };
   }
 
-  rejectLeads(ids, reason) {
+  rejectLeads(ids, reason, reviewedBy = "Master Admin") {
     const trimmedReason = reason?.trim();
     if (!trimmedReason) throw new Error("A rejection reason is required.");
 
     const idSet = new Set(ids.map((id) => (typeof id === "string" && !isNaN(Number(id)) ? Number(id) : id)));
     let count = 0;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
     this.state.leads = this.state.leads.map((l) => {
       if ((idSet.has(l.id) || idSet.has(String(l.id))) && l.status === "pending") {
@@ -199,14 +211,22 @@ class LeadGenStore {
           ...l,
           status: "rejected",
           rejectionReason: trimmedReason,
-          reviewedOn: TODAY,
+          reviewedOn: todayLocal,
+          rejectedAt: nowIso,
+          rejectedBy: reviewedBy,
         };
       }
       return l;
     });
 
     this.persistState();
-    return { updatedCount: count, rejectedIds: ids, reason: trimmedReason };
+    return {
+      updatedCount: count,
+      rejectedIds: ids,
+      reason: trimmedReason,
+      rejectedAt: nowIso,
+      rejectedBy: reviewedBy,
+    };
   }
 
   allocateCredits(bde, amount) {

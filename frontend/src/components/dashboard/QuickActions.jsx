@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   BarChart3,
@@ -38,14 +38,15 @@ import { api } from "@/lib/api";
 import {
   LEAD_CATEGORIES,
   LEAD_SOURCES,
-  RESEARCHERS,
   fmt,
 } from "@/lib/leadgen/data";
 import {
   isValidEmail,
   phoneDigits,
+  sanitizePersonName,
   validateMemberPhone,
   validateMemberEmail,
+  validatePersonName,
 } from "@/lib/leadgen/validation";
 import { cn } from "@/lib/utils";
 
@@ -189,8 +190,15 @@ function Field({ label, htmlFor, children }) {
 }
 
 export function UploadLeadsDialog({ open, onOpenChange }) {
-  const { dispatch } = useLeadGen();
-  const [ra, setRa] = useState(RESEARCHERS[0] ?? "");
+  const { state, dispatch } = useLeadGen();
+  const researchers = useMemo(
+    () =>
+      (state.team || [])
+        .filter((m) => m?.role === "Research Analyst" && m?.name?.trim())
+        .map((m) => m.name.trim()),
+    [state.team],
+  );
+  const [ra, setRa] = useState(researchers[0] ?? "");
   const [source, setSource] = useState("Web");
   const [category, setCategory] = useState(LEAD_CATEGORIES[0]);
   const [file, setFile] = useState(null);
@@ -200,8 +208,11 @@ export function UploadLeadsDialog({ open, onOpenChange }) {
     if (open) {
       setFile(null);
       setCount("25");
+      setRa((prev) =>
+        prev && researchers.includes(prev) ? prev : (researchers[0] ?? ""),
+      );
     }
-  }, [open]);
+  }, [open, researchers]);
 
   return (
     <FormDialog
@@ -212,6 +223,8 @@ export function UploadLeadsDialog({ open, onOpenChange }) {
       submitLabel="Upload to review"
       onSubmit={() => {
         const n = Number(count);
+        if (!ra)
+          return void toast.error("Add a Research Analyst first");
         if (!file)
           return void toast.error("Choose a CSV or Excel file to upload");
         if (!Number.isInteger(n) || n <= 0 || n > 500)
@@ -256,10 +269,10 @@ export function UploadLeadsDialog({ open, onOpenChange }) {
         <Field label="Research Analyst">
           <Select value={ra} onValueChange={setRa}>
             <SelectTrigger>
-              <SelectValue />
+              <SelectValue placeholder="No Research Analyst added yet" />
             </SelectTrigger>
             <SelectContent>
-              {RESEARCHERS.map((r) => (
+              {researchers.map((r) => (
                 <SelectItem key={r} value={r}>
                   {r}
                 </SelectItem>
@@ -458,13 +471,20 @@ export function AddMemberDialog({
   }, [open, defaultRole]);
 
   const handleNameChange = (setter, field, label) => (e) => {
-    const raw = e.target.value.replace(/^\s+/, "");
-    const val = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "";
+    const rawInput = String(e.target.value ?? "");
+    const hadDisallowedChars = /[^a-zA-Z\s]/.test(rawInput);
+    const val = sanitizePersonName(rawInput);
     setter(val);
-    if (val.trim() && !/^[A-Z]/.test(val.trim())) {
+    if (hadDisallowedChars) {
       setFieldErrors((prev) => ({
         ...prev,
-        [field]: `${label} must start with a capital letter`,
+        [field]: `${label} must contain letters only (no numbers or special characters)`,
+      }));
+    } else if (val.trim()) {
+      const check = validatePersonName(val, label);
+      setFieldErrors((prev) => ({
+        ...prev,
+        [field]: check.valid ? undefined : check.error,
       }));
     } else {
       setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
@@ -472,22 +492,16 @@ export function AddMemberDialog({
   };
 
   const handleSubmit = () => {
-    // 1. First Name & Last Name: Mandatory and both must start with a capital letter (all roles)
+    // 1. First Name & Last Name: Mandatory, letters only, and must start with a capital letter (all roles)
     const nameFields = [
       ["firstName", "First Name", firstName],
       ["lastName", "Last Name", lastName],
     ];
     for (const [field, label, value] of nameFields) {
-      if (!value.trim()) {
-        setFieldErrors((prev) => ({ ...prev, [field]: `${label} is mandatory` }));
-        return void toast.error(`${label} is mandatory`);
-      }
-      if (!/^[A-Z]/.test(value.trim())) {
-        setFieldErrors((prev) => ({
-          ...prev,
-          [field]: `${label} must start with a capital letter`,
-        }));
-        return void toast.error(`${label} must start with a capital letter`);
+      const check = validatePersonName(value, label);
+      if (!check.valid) {
+        setFieldErrors((prev) => ({ ...prev, [field]: check.error }));
+        return void toast.error(check.error);
       }
     }
     const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
@@ -715,19 +729,61 @@ export function AddMemberDialog({
                   }));
                   return;
                 }
-                const selectionLen =
-                  (e.currentTarget.selectionEnd ?? 0) -
-                  (e.currentTarget.selectionStart ?? 0);
+                const selStart = e.currentTarget.selectionStart ?? 0;
+                const selEnd = e.currentTarget.selectionEnd ?? 0;
+                const selectionLen = selEnd - selStart;
                 if (phone.length - selectionLen >= 10) {
                   e.preventDefault();
                   setFieldErrors((prev) => ({
                     ...prev,
                     phone: "Mobile number must consist of exactly 10 digits",
                   }));
+                  return;
+                }
+                const nextVal =
+                  phone.slice(0, selStart) + e.key + phone.slice(selEnd);
+                if (nextVal.length > 0 && !/^[6-9]/.test(nextVal)) {
+                  e.preventDefault();
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone: "Mobile number must start with 6, 7, 8, or 9",
+                  }));
+                }
+              }}
+              onPaste={(e) => {
+                const pasted = e.clipboardData?.getData("text") ?? "";
+                const selStart = e.currentTarget.selectionStart ?? 0;
+                const selEnd = e.currentTarget.selectionEnd ?? 0;
+                const nextVal =
+                  phone.slice(0, selStart) + pasted + phone.slice(selEnd);
+                const digitsOnly = nextVal.replace(/\D/g, "");
+                if (
+                  /[^0-9]/.test(pasted) ||
+                  (digitsOnly.length > 0 && !/^[6-9]/.test(digitsOnly))
+                ) {
+                  e.preventDefault();
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone:
+                      digitsOnly.length > 0 && !/^[6-9]/.test(digitsOnly)
+                        ? "Mobile number must start with 6, 7, 8, or 9"
+                        : "Mobile number must contain digits only",
+                  }));
                 }
               }}
               onChange={(e) => {
-                const val = e.target.value;
+                const rawVal = String(e.target.value ?? "");
+                const digitsOnly = rawVal.replace(/\D/g, "");
+                if (digitsOnly.length > 0 && !/^[6-9]/.test(digitsOnly)) {
+                  const stripped = digitsOnly.replace(/^[0-5]+/, "").slice(0, 10);
+                  setPhone(stripped);
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    phone: "Mobile number must start with 6, 7, 8, or 9",
+                  }));
+                  return;
+                }
+                const val = digitsOnly.slice(0, 10);
                 setPhone(val);
                 if (!val) {
                   setFieldErrors((prev) => ({ ...prev, phone: undefined }));

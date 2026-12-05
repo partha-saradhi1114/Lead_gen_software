@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import { Panel, PanelHeader } from "@/components/common/Panel";
+import { CompanyName } from "@/components/common/CompanyName";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { DataTable } from "@/components/common/DataTable";
@@ -178,7 +179,7 @@ export default function RaDashboard() {
                   className="rounded-md bg-tint-red/60 px-2.5 py-1.5"
                 >
                   <div className="truncate text-[13px] font-medium">
-                    {l.company}
+                    <CompanyName lead={l} />
                   </div>
                   <div className="truncate text-[11px] text-tint-red-foreground">
                     {l.rejectionReason}
