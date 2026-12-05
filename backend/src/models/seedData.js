@@ -341,74 +341,8 @@ export function buildSeedBatches(leads) {
   );
 }
 
-export const SEED_BDES = [
-  { name: "Ravi Kumar", allocated: 500, used: 420, connected: 152, interested: 98 },
-  { name: "Anitha Reddy", allocated: 400, used: 280, connected: 102, interested: 66 },
-  { name: "Kiran Varma", allocated: 300, used: 210, connected: 68, interested: 45 },
-  { name: "Megha S", allocated: 300, used: 200, connected: 60, interested: 40 },
-];
+export const SEED_BDES = [];
 
-export const SEED_CREDITS = { allocated: 2000, used: 1320 };
+export const SEED_CREDITS = { allocated: 0, used: 0 };
 
-export const SEED_TEAM = [
-  {
-    name: "Priya M",
-    email: "priya.m@leadgen.pro",
-    phone: "+91 90000 11111",
-    role: "Research Analyst",
-    department: "Market Research",
-    status: "Active",
-  },
-  {
-    name: "Arjun K",
-    email: "arjun.k@leadgen.pro",
-    phone: "+91 90000 22222",
-    role: "Research Analyst",
-    department: "Lead Generation",
-    status: "Active",
-  },
-  {
-    name: "Neha R",
-    email: "neha.r@leadgen.pro",
-    phone: "+91 90000 33333",
-    role: "Research Analyst",
-    department: "Market Research",
-    status: "Active",
-  },
-  {
-    name: "Ravi Kumar",
-    email: "ravi.kumar@leadgen.pro",
-    phone: "+91 90000 44444",
-    role: "BDE",
-    category: "Student/Corporate training",
-    department: "Student/Corporate training",
-    status: "Active",
-  },
-  {
-    name: "Anitha Reddy",
-    email: "anitha.reddy@leadgen.pro",
-    phone: "+91 90000 55555",
-    role: "BDE",
-    category: "Health/Insurance",
-    department: "Health/Insurance",
-    status: "Active",
-  },
-  {
-    name: "Kiran Varma",
-    email: "kiran.varma@leadgen.pro",
-    phone: "+91 90000 66666",
-    role: "BDE",
-    category: "Corporate firm",
-    department: "Corporate firm",
-    status: "Active",
-  },
-  {
-    name: "Megha S",
-    email: "megha.s@arahinfotech.com",
-    phone: "+91 90000 77777",
-    role: "BDE",
-    category: "Health/Insurance",
-    department: "Health/Insurance",
-    status: "Active",
-  },
-];
+export const SEED_TEAM = [];

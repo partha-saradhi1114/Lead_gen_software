@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   CalendarClock,
   PhoneCall,
@@ -27,15 +28,32 @@ import { formatDate } from "@/lib/leadgen/data";
 
 export default function OperationsPage() {
   const { state, dispatch } = useLeadGen();
+  const [searchParams] = useSearchParams();
+  const urlStage = searchParams.get("stage");
+  const boardRef = useRef(null);
   const [bdeFilter, setBdeFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeTab, setActiveTab] = useState("all");
+  const [activeTab, setActiveTab] = useState(() =>
+    ["all", "connected", "interested", "follow-up"].includes(urlStage)
+      ? urlStage
+      : "all",
+  );
+
+  useEffect(() => {
+    if (["all", "connected", "interested", "follow-up"].includes(urlStage)) {
+      setActiveTab(urlStage);
+    }
+  }, [urlStage]);
 
   const leads = state.leads || [];
   const bdes = state.bdes || [];
 
-  // Filter leads that have follow-ups or are assigned to BDEs
-  const followUpLeads = useMemo(() => {
+  const selectOperationsStage = (stage) => {
+    setActiveTab(stage);
+    boardRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
+
+  const pipelineLeads = useMemo(() => {
     return (state.leads || [])
       .filter((l) => {
         const isAssigned = Boolean(l.assignedName || l.assignedTo);
@@ -54,6 +72,22 @@ export default function OperationsPage() {
       });
   }, [state.leads, bdeFilter, searchTerm]);
 
+  // Filter leads that have follow-ups or are assigned to BDEs
+  const followUpLeads = useMemo(() => {
+    return pipelineLeads.filter((l) => {
+      const stageLower = String(l.stage || "").toLowerCase();
+      if (activeTab === "all") return true;
+      if (activeTab === "connected") return stageLower === "connected";
+      if (activeTab === "interested") {
+        return ["interested", "converted"].includes(stageLower);
+      }
+      return (
+        ["follow-up", "follow_up", "followup"].includes(stageLower) ||
+        Boolean(l.followUpDate)
+      );
+    });
+  }, [pipelineLeads, activeTab]);
+
   // Operational metrics
   const connectedCount = leads.filter(
     (l) => String(l.stage || "").toLowerCase() === "connected",
@@ -68,20 +102,50 @@ export default function OperationsPage() {
       ) || Boolean(l.followUpDate),
   ).length;
 
+  const activePipelineCount = pipelineLeads.length;
+
   return (
     <div className="space-y-4">
       {/* Top Operations KPI summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => selectOperationsStage("all")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectOperationsStage("all");
+            }
+          }}
+          className={`rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            activeTab === "all" ? "border-primary/50 ring-2 ring-primary/15" : ""
+          }`}
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <CalendarClock className="size-4 text-primary" /> Active Pipeline
           </div>
           <div className="mt-2 text-2xl font-bold text-foreground">
-            {followUpLeads.length}
+            {activePipelineCount}
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => selectOperationsStage("connected")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectOperationsStage("connected");
+            }
+          }}
+          className={`rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            activeTab === "connected"
+              ? "border-emerald-400 ring-2 ring-emerald-400/30"
+              : ""
+          }`}
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <PhoneCall className="size-4 text-emerald-500" /> Connected Leads
           </div>
@@ -90,7 +154,22 @@ export default function OperationsPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => selectOperationsStage("interested")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectOperationsStage("interested");
+            }
+          }}
+          className={`rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            activeTab === "interested"
+              ? "border-blue-400 ring-2 ring-blue-400/30"
+              : ""
+          }`}
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <CheckCircle2 className="size-4 text-blue-500" /> Interested
             Prospects
@@ -100,7 +179,22 @@ export default function OperationsPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => selectOperationsStage("follow-up")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectOperationsStage("follow-up");
+            }
+          }}
+          className={`rounded-xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            activeTab === "follow-up"
+              ? "border-amber-400 ring-2 ring-amber-400/30"
+              : ""
+          }`}
+        >
           <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <Clock className="size-4 text-amber-500" /> Scheduled Follow-ups
           </div>
@@ -111,7 +205,7 @@ export default function OperationsPage() {
       </div>
 
       {/* Main Operations Follow-up Board */}
-      <Panel>
+      <Panel id="operations-board" ref={boardRef}>
         <PanelHeader
           title="Daily Call Operations & Follow-ups"
           subtitle="Manage active BDE outreach schedules, call logs, and client conversions"
@@ -153,7 +247,17 @@ export default function OperationsPage() {
             />
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {activeTab !== "all" && (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setActiveTab("all")}
+                className="h-7 text-[11px]"
+              >
+                Show All
+              </Button>
+            )}
             <span className="text-muted-foreground">Showing:</span>
             <Badge variant="outline" className="font-semibold">
               {followUpLeads.length} active leads

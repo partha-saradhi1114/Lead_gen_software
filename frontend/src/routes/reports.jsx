@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Area,
   AreaChart,
@@ -242,6 +243,7 @@ export default function ReportsPage() {
               icon={Layers}
               hint="+12.4% vs prev period"
               tone="blue"
+              to="/leads-review"
             />
             <KpiCard
               label="Approval Quality Rate"
@@ -249,6 +251,7 @@ export default function ReportsPage() {
               icon={CheckCircle2}
               hint={`${approved} approved leads`}
               tone="green"
+              to="/leads-review?tab=approved"
             />
             <KpiCard
               label="Rejection / Defect Rate"
@@ -256,6 +259,7 @@ export default function ReportsPage() {
               icon={XCircle}
               hint={`${rejected} defective records`}
               tone="red"
+              to="/leads-review?tab=rejected"
             />
             <KpiCard
               label="Credit Utilization"
@@ -263,6 +267,7 @@ export default function ReportsPage() {
               icon={Coins}
               hint={`${creditsUsed} / ${creditsAllocated} used`}
               tone="purple"
+              to="/credits"
             />
           </div>
         );

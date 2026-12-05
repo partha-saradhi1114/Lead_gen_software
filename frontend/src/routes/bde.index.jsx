@@ -73,6 +73,15 @@ export default function BdeDashboard() {
     Boolean(r.lead?.followUpDone) ||
     lockedLeadIds.has(String(r.leadId));
 
+  const completedCount = rows.filter(isCompletedRow).length;
+  const totalFollowUpsCount = rows.filter(
+    (r) => isCompletedRow(r) || Boolean(r.followUp) || Boolean(r.adminReminded),
+  ).length;
+  const completedPercent = pct(
+    completedCount,
+    totalFollowUpsCount || kpis.assigned,
+  );
+
   const isRemindedRow = (r) =>
     Boolean(r.adminReminded) &&
     !isCompletedRow(r) &&
@@ -170,14 +179,19 @@ export default function BdeDashboard() {
           tone="blue"
           hint="Later follow-ups"
         />
-        <KpiCard
-          label="Converted"
-          value={fmt(kpis.converted)}
-          icon={Trophy}
-          tone="green"
-          hint={`${pct(kpis.converted, kpis.assigned).toFixed(1)}% conversion`}
-          hintTone="up"
-        />
+        <Link
+          to="/bde/follow-ups?tab=done"
+          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <KpiCard
+            label="Completed"
+            value={fmt(completedCount)}
+            icon={Trophy}
+            tone="green"
+            hint={`${completedPercent.toFixed(1)}% completed`}
+            hintTone="up"
+          />
+        </Link>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-12">

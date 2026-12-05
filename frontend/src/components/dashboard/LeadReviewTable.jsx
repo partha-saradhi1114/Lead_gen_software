@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Check,
   ChevronDown,
@@ -358,7 +359,16 @@ function UploadedViewCell({ lead }) {
 
 export function LeadReviewTable({ pageSize = 6, className }) {
   const { state, dispatch, kpis } = useLeadGen();
-  const [tab, setTab] = useState("pending");
+  const [searchParams] = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const [tab, setTab] = useState(() =>
+    urlTab && TABS.some((t) => t.key === urlTab) ? urlTab : "pending",
+  );
+  useEffect(() => {
+    if (urlTab && TABS.some((t) => t.key === urlTab)) {
+      setTab(urlTab);
+    }
+  }, [urlTab]);
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("all");
   const [category, setCategory] = useState("all");
@@ -368,6 +378,7 @@ export function LeadReviewTable({ pageSize = 6, className }) {
   const [expanded, setExpanded] = useState(new Set());
   const [rejectTarget, setRejectTarget] = useState(null);
   const [bulkApprove, setBulkApprove] = useState(false);
+  const [statusConfirm, setStatusConfirm] = useState(null);
   const [detail, setDetail] = useState(null);
 
   const counts = {
@@ -875,9 +886,18 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                           <PendingActionMenu
                             lead={l}
                             hasAdditional={hasAdditional}
-                            onApprove={() => approve(l.allLeadIds)}
+                            onApprove={() =>
+                              setStatusConfirm({
+                                action: "approved",
+                                ids: l.allLeadIds,
+                                fromPending: true,
+                              })
+                            }
                             onReject={() =>
-                              setRejectTarget([l, ...(l.additionalLeads || [])])
+                              setStatusConfirm({
+                                action: "rejected",
+                                leads: [l, ...(l.additionalLeads || [])],
+                              })
                             }
                           />
                         </div>
@@ -888,13 +908,23 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                             <StatusEditMenu
                               status={l.status}
                               onApprove={() =>
-                                changeStatus(l.allLeadIds, "approved")
+                                setStatusConfirm({
+                                  action: "approved",
+                                  ids: l.allLeadIds,
+                                  fromPending: false,
+                                })
                               }
                               onReject={() =>
-                                setRejectTarget([l, ...(l.additionalLeads || [])])
+                                setStatusConfirm({
+                                  action: "rejected",
+                                  leads: [l, ...(l.additionalLeads || [])],
+                                })
                               }
                               onMoveToPending={() =>
-                                changeStatus(l.allLeadIds, "pending")
+                                setStatusConfirm({
+                                  action: "pending",
+                                  ids: l.allLeadIds,
+                                })
                               }
                             />
                           </div>
@@ -1010,8 +1040,19 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                                         <div className="flex justify-end">
                                           <PendingActionMenu
                                             lead={extra}
-                                            onApprove={() => approve([extra.id])}
-                                            onReject={() => setRejectTarget([extra])}
+                                            onApprove={() =>
+                                              setStatusConfirm({
+                                                action: "approved",
+                                                ids: [extra.id],
+                                                fromPending: true,
+                                              })
+                                            }
+                                            onReject={() =>
+                                              setStatusConfirm({
+                                                action: "rejected",
+                                                leads: [extra],
+                                              })
+                                            }
                                             triggerClassName="h-6 gap-1 px-2 text-[10px]"
                                           />
                                         </div>
@@ -1021,13 +1062,23 @@ export function LeadReviewTable({ pageSize = 6, className }) {
                                           <StatusEditMenu
                                             status={extra.status}
                                             onApprove={() =>
-                                              changeStatus([extra.id], "approved")
+                                              setStatusConfirm({
+                                                action: "approved",
+                                                ids: [extra.id],
+                                                fromPending: false,
+                                              })
                                             }
                                             onReject={() =>
-                                              setRejectTarget([extra])
+                                              setStatusConfirm({
+                                                action: "rejected",
+                                                leads: [extra],
+                                              })
                                             }
                                             onMoveToPending={() =>
-                                              changeStatus([extra.id], "pending")
+                                              setStatusConfirm({
+                                                action: "pending",
+                                                ids: [extra.id],
+                                              })
                                             }
                                           />
                                         </div>
@@ -1082,6 +1133,47 @@ export function LeadReviewTable({ pageSize = 6, className }) {
         tone="success"
         onConfirm={() => approve([...selected])}
       />
+      <ConfirmDialog
+        open={!!statusConfirm}
+        onOpenChange={(o) => !o && setStatusConfirm(null)}
+        title={
+          statusConfirm?.action === "approved"
+            ? "Are you sure you want to approve this lead?"
+            : statusConfirm?.action === "rejected"
+              ? "Are you sure you want to reject this lead?"
+              : "Are you sure you want to move this lead to Pending status?"
+        }
+        description={
+          statusConfirm?.action === "approved"
+            ? "Approved leads become available for allocation to BDEs."
+            : statusConfirm?.action === "rejected"
+              ? "Confirming will let you submit the rejection for this lead."
+              : "This lead will be moved back to the Pending review queue."
+        }
+        confirmLabel="Confirm"
+        tone={
+          statusConfirm?.action === "approved"
+            ? "success"
+            : statusConfirm?.action === "rejected"
+              ? "destructive"
+              : "default"
+        }
+        onConfirm={() => {
+          if (!statusConfirm) return;
+          if (statusConfirm.action === "approved") {
+            if (statusConfirm.fromPending) {
+              approve(statusConfirm.ids);
+            } else {
+              changeStatus(statusConfirm.ids, "approved");
+            }
+          } else if (statusConfirm.action === "rejected") {
+            setRejectTarget(statusConfirm.leads);
+          } else if (statusConfirm.action === "pending") {
+            changeStatus(statusConfirm.ids, "pending");
+          }
+          setStatusConfirm(null);
+        }}
+      />
       <RejectLeadDialog
         open={!!rejectTarget}
         onOpenChange={(o) => !o && setRejectTarget(null)}
@@ -1109,8 +1201,19 @@ export function LeadReviewTable({ pageSize = 6, className }) {
             : []
         }
         onClose={() => setDetail(null)}
-        onApprove={(l) => approve([l.id])}
-        onReject={(l) => setRejectTarget([l])}
+        onApprove={(l) =>
+          setStatusConfirm({
+            action: "approved",
+            ids: [l.id],
+            fromPending: l.status === "pending",
+          })
+        }
+        onReject={(l) =>
+          setStatusConfirm({
+            action: "rejected",
+            leads: [l],
+          })
+        }
       />
     </Panel>
   );

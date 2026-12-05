@@ -1,16 +1,76 @@
-import { describe, it, after } from "node:test";
+import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import { leadService } from "../src/services/leadService.js";
 import { leadStore } from "../src/models/store.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TEST_DB_FILE = path.resolve(__dirname, "../data/leadgen_test_db.json");
+
 describe("Backend Lead Service & Store Integration", () => {
+  before(async () => {
+    await leadService.addTeamMember({
+      name: "Priya M",
+      email: "priya.m@leadgen.pro",
+      role: "Research Analyst",
+      phone: "9000011111",
+      department: "Healthcare & Pharma",
+    });
+    await leadService.addTeamMember({
+      name: "Ravi Kumar",
+      email: "ravi.kumar@leadgen.pro",
+      role: "BDE",
+      phone: "9000044444",
+      category: "Student/Corporate training",
+      department: "Student/Corporate training",
+    });
+    await leadService.uploadBatch(
+      {
+        id: "TEST-BT-1",
+        fileName: "test_leads.xlsx",
+        category: "Healthcare & Pharma",
+        uploadedBy: "Priya M",
+        uploadedOn: "2026-12-04",
+      },
+      [
+        {
+          company: "Apollo Diagnostics",
+          contact: "Dr. Ramesh",
+          email: "ramesh@apollodiag.com",
+          phone: "9876543210",
+          country: "India",
+          category: "Healthcare & Pharma",
+        },
+        {
+          company: "Care Hospitals",
+          contact: "Ms. Kavitha",
+          email: "kavitha@carehospitals.in",
+          phone: "9876543211",
+          country: "India",
+          category: "Healthcare & Pharma",
+        },
+        {
+          company: "Apex Pharma",
+          contact: "Mr. Suresh",
+          email: "suresh@apexpharma.in",
+          phone: "9876543212",
+          country: "India",
+          category: "Healthcare & Pharma",
+        },
+      ],
+    );
+    await leadService.allocateCredits("Ravi Kumar", 200);
+  });
+
   it("fetches full initial state with all expected fields", async () => {
     const state = await leadService.getFullState();
     assert.ok(Array.isArray(state.leads));
-    assert.ok(state.leads.length >= 4000);
+    assert.ok(state.leads.length >= 3);
     assert.ok(Array.isArray(state.bdes));
-    assert.ok(state.bdes.length >= 4);
+    assert.ok(state.bdes.length >= 1);
     assert.ok(Array.isArray(state.batches));
     assert.ok(Array.isArray(state.team));
     assert.ok(state.credits && typeof state.credits.allocated === "number");
@@ -19,9 +79,9 @@ describe("Backend Lead Service & Store Integration", () => {
 
   it("calculates accurate KPIs from lead state", async () => {
     const kpis = await leadService.getKpis();
-    assert.ok(kpis.total >= 4000);
+    assert.ok(kpis.total >= 3);
     assert.equal(kpis.total, kpis.pending + kpis.approved + kpis.rejected);
-    assert.ok(kpis.creditsAllocated >= 2000);
+    assert.ok(kpis.creditsAllocated >= 200);
     assert.ok(kpis.creditsUsed >= 0);
   });
 
@@ -119,5 +179,8 @@ describe("Backend Lead Service & Store Integration", () => {
     if (mongoose.connection && mongoose.connection.readyState !== 0) {
       await mongoose.disconnect();
     }
+    try {
+      if (fs.existsSync(TEST_DB_FILE)) fs.unlinkSync(TEST_DB_FILE);
+    } catch {}
   });
 });

@@ -1,6 +1,12 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { app } from "../src/server.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TEST_DB_FILE = path.resolve(__dirname, "../data/leadgen_test_db.json");
 
 let server;
 let BASE_URL = "";
@@ -20,6 +26,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     if (server && server.close) {
       await new Promise((resolve) => server.close(resolve));
     }
+    try {
+      if (fs.existsSync(TEST_DB_FILE)) fs.unlinkSync(TEST_DB_FILE);
+    } catch {}
   });
 
   // 1. Healthcheck
@@ -49,8 +58,21 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     adminToken = data.token;
   });
 
-  // 3. Authentication: Research Analyst Login
-  it("POST /api/auth/login (Research Analyst) -> returns 200 with RA token", async () => {
+  // 3. Team Member Creation + Research Analyst Login
+  it("POST /api/auth/login (Research Analyst) -> returns 200 with RA token after creation", async () => {
+    const createRes = await fetch(`${BASE_URL}/team`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Priya M",
+        email: "priya.m@leadgen.pro",
+        role: "Research Analyst",
+        phone: "+91 90000 11111",
+        department: "Market Research",
+      }),
+    });
+    assert.equal(createRes.status, 201);
+
     const res = await fetch(`${BASE_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -67,8 +89,22 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     raToken = data.token;
   });
 
-  // 4. Authentication: Admissions BDE Login
-  it("POST /api/auth/login (BDE) -> returns 200 with BDE token", async () => {
+  // 4. Team Member Creation + Admissions BDE Login
+  it("POST /api/auth/login (BDE) -> returns 200 with BDE token after creation", async () => {
+    const createRes = await fetch(`${BASE_URL}/team`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Ravi Kumar",
+        email: "ravi.kumar@leadgen.pro",
+        role: "BDE",
+        phone: "+91 90000 44444",
+        category: "Student/Corporate training",
+        department: "Student/Corporate training",
+      }),
+    });
+    assert.equal(createRes.status, 201);
+
     const res = await fetch(`${BASE_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -85,7 +121,7 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     bdeToken = data.token;
   });
 
-  // 5. Authentication: Invalid Login
+  // 5. Authentication: Invalid Login & Non-existent Account
   it("POST /api/auth/login (Invalid password) -> returns 401", async () => {
     const res = await fetch(`${BASE_URL}/auth/login`, {
       method: "POST",
@@ -98,6 +134,21 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     assert.equal(res.status, 401);
     const data = await res.json();
     assert.equal(data.success, false);
+  });
+
+  it("POST /api/auth/login (Non-existent account) -> returns 404 with Account not exist", async () => {
+    const res = await fetch(`${BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "nonexistent@gmail.com",
+        password: "Password@123",
+      }),
+    });
+    assert.equal(res.status, 404);
+    const data = await res.json();
+    assert.equal(data.success, false);
+    assert.equal(data.message, "Account not exist");
   });
 
   // 6. Current User Profile: GET /api/auth/me
@@ -135,18 +186,60 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   });
 
   // 9. Full Initial State (Hydration endpoint for frontend)
-  it("GET /api/leads/full-state -> returns 200 with full ecosystem state", async () => {
+  it("GET /api/leads/full-state -> returns 200 with clean ecosystem state and ingests initial test batch", async () => {
     const res = await fetch(`${BASE_URL}/leads/full-state`);
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data.leads));
-    assert.ok(data.leads.length > 0);
     assert.ok(Array.isArray(data.batches));
     assert.ok(Array.isArray(data.bdes));
     assert.ok(Array.isArray(data.team));
     assert.ok(data.credits);
     assert.ok(data.settings);
-    sampleLeadId = data.leads[0].id;
+
+    const uploadRes = await fetch(`${BASE_URL}/leads/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        batch: {
+          id: "TEST-INIT-BT-1",
+          fileName: "Initial_Test_Batch.xlsx",
+          uploadedBy: "Priya M",
+          category: "Students / Education",
+        },
+        rows: [
+          {
+            company: "Osmania University CSE",
+            contact: "Rahul Sharma",
+            email: "rahul@osmania.edu.in",
+            phone: "9848012345",
+            country: "India",
+            category: "Students / Education",
+          },
+          {
+            company: "JNTU Hyderabad",
+            contact: "Pooja Reddy",
+            email: "pooja@jntuh.ac.in",
+            phone: "9440156789",
+            country: "India",
+            category: "Students / Education",
+          },
+          {
+            company: "Apollo Diagnostics",
+            contact: "Vikram Rao",
+            email: "vikram@apollodiag.com",
+            phone: "9885543210",
+            country: "India",
+            category: "Healthcare & Pharma",
+          },
+        ],
+      }),
+    });
+    assert.equal(uploadRes.status, 201);
+    const afterRes = await fetch(`${BASE_URL}/leads/full-state`);
+    const afterData = await afterRes.json();
+    assert.ok(afterData.leads.length >= 3);
+    sampleLeadId = afterData.leads[0].id;
   });
 
   // 10. Filtered Leads Query: All leads
@@ -156,7 +249,7 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     const data = await res.json();
     assert.ok(typeof data.total === "number");
     assert.ok(Array.isArray(data.leads));
-    assert.equal(data.leads.length, 10);
+    assert.ok(data.leads.length >= 3);
   });
 
   // 11. Filtered Leads Query: Status Filter

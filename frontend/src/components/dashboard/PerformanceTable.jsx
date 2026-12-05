@@ -37,24 +37,35 @@ export function PerformanceTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr
-              key={rowKey(r)}
-              className="border-b border-border/70 transition-colors hover:bg-muted/40"
-            >
-              {columns.map((c) => (
-                <td
-                  key={c.key}
-                  className={cn(
-                    "num whitespace-nowrap px-2 py-2.5 first:pl-4 last:pr-4",
-                    c.align === "right" && "text-right",
-                  )}
-                >
-                  {c.render(r)}
-                </td>
-              ))}
+          {rows.length === 0 ? (
+            <tr className="border-b border-border/70">
+              <td
+                colSpan={columns.length}
+                className="px-4 py-6 text-center text-xs text-muted-foreground"
+              >
+                No members added yet.
+              </td>
             </tr>
-          ))}
+          ) : (
+            rows.map((r) => (
+              <tr
+                key={rowKey(r)}
+                className="border-b border-border/70 transition-colors hover:bg-muted/40"
+              >
+                {columns.map((c) => (
+                  <td
+                    key={c.key}
+                    className={cn(
+                      "num whitespace-nowrap px-2 py-2.5 first:pl-4 last:pr-4",
+                      c.align === "right" && "text-right",
+                    )}
+                  >
+                    {c.render(r)}
+                  </td>
+                ))}
+              </tr>
+            ))
+          )}
         </tbody>
         {showTotal && (
           <tfoot className={isScrollable ? "sticky bottom-0 z-10" : undefined}>

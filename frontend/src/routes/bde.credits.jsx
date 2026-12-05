@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Coins, Gauge, PlusCircle, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { KpiCard } from "@/components/dashboard/KpiCard";
@@ -36,35 +37,55 @@ export default function BdeCredits() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard
-          label="Credits Allocated"
-          value={fmt(kpis.allocated)}
-          icon={Wallet}
-          tone="blue"
-          hint="Set by the Master Admin"
-        />
-        <KpiCard
-          label="Credits Used"
-          value={fmt(kpis.used)}
-          icon={Coins}
-          tone="violet"
-          hint={`${UNLOCK_COST} per unlocked contact`}
-        />
-        <KpiCard
-          label="Credits Available"
-          value={fmt(kpis.available)}
-          icon={PlusCircle}
-          tone="green"
-          hint={kpis.available < 20 ? "Running low" : "Ready to use"}
-          hintTone={kpis.available < 20 ? "down" : "up"}
-        />
-        <KpiCard
-          label="Utilization"
-          value={`${utilization}%`}
-          icon={Gauge}
-          tone="amber"
-          hint="Used / allocated"
-        />
+        <Link
+          to="/bde"
+          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <KpiCard
+            label="Credits Allocated"
+            value={fmt(kpis.allocated)}
+            icon={Wallet}
+            tone="blue"
+            hint="Set by the Master Admin"
+          />
+        </Link>
+        <Link
+          to="/bde/leads"
+          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <KpiCard
+            label="Credits Used"
+            value={fmt(kpis.used)}
+            icon={Coins}
+            tone="violet"
+            hint={`${UNLOCK_COST} per unlocked contact`}
+          />
+        </Link>
+        <Link
+          to="/bde/leads"
+          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <KpiCard
+            label="Credits Available"
+            value={fmt(kpis.available)}
+            icon={PlusCircle}
+            tone="green"
+            hint={kpis.available < 20 ? "Running low" : "Ready to use"}
+            hintTone={kpis.available < 20 ? "down" : "up"}
+          />
+        </Link>
+        <Link
+          to="/bde/leads"
+          className="block rounded-xl transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <KpiCard
+            label="Utilization"
+            value={`${utilization}%`}
+            icon={Gauge}
+            tone="amber"
+            hint="Used / allocated"
+          />
+        </Link>
       </div>
       <div className="grid gap-4 xl:grid-cols-12">
         <Panel className="min-w-0 xl:col-span-8">

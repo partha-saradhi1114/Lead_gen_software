@@ -21,8 +21,21 @@ export function KpiCard({
   delta,
   subtext,
   to,
+  onClick,
+  active = false,
+  className,
 }) {
   const displayHint = hint || delta || subtext;
+  const interactive = Boolean(to || onClick);
+
+  const cardClass = cn(
+    "panel min-w-0 px-3.5 py-3",
+    interactive &&
+    "block transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+    active && "border-primary/60 ring-2 ring-primary/20",
+    className,
+  );
+
   const content = (
     <>
       <div className="flex items-start justify-between gap-2">
@@ -62,14 +75,30 @@ export function KpiCard({
 
   if (to) {
     return (
-      <Link
-        to={to}
-        className="panel block min-w-0 px-3.5 py-3 transition-all hover:border-primary/40 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-      >
+      <Link to={to} onClick={onClick} className={cardClass}>
         {content}
       </Link>
     );
   }
 
-  return <div className="panel min-w-0 px-3.5 py-3">{content}</div>;
+  if (onClick) {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onClick(e);
+          }
+        }}
+        className={cardClass}
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return <div className={cardClass}>{content}</div>;
 }
