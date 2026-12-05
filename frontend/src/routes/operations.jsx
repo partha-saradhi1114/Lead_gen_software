@@ -108,9 +108,6 @@ export default function OperationsPage() {
     <div className="space-y-4">
       {/* Top Operations KPI summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Link
-          to="/lead-allocation"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
         <div
           role="button"
           tabIndex={0}
@@ -131,11 +128,8 @@ export default function OperationsPage() {
           <div className="mt-2 text-2xl font-bold text-foreground">
             {activePipelineCount}
           </div>
-        </Link>
+        </div>
 
-        <Link
-          to="/reports"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
         <div
           role="button"
           tabIndex={0}
@@ -158,11 +152,8 @@ export default function OperationsPage() {
           <div className="mt-2 text-2xl font-bold text-emerald-600">
             {connectedCount}
           </div>
-        </Link>
+        </div>
 
-        <Link
-          to="/reports"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
         <div
           role="button"
           tabIndex={0}
@@ -186,11 +177,8 @@ export default function OperationsPage() {
           <div className="mt-2 text-2xl font-bold text-blue-600">
             {interestedCount}
           </div>
-        </Link>
+        </div>
 
-        <Link
-          to="/notifications"
-          className="block rounded-xl border bg-card p-4 shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-ring"
         <div
           role="button"
           tabIndex={0}
@@ -213,7 +201,7 @@ export default function OperationsPage() {
           <div className="mt-2 text-2xl font-bold text-amber-600">
             {followUpCount}
           </div>
-        </Link>
+        </div>
       </div>
 
       {/* Main Operations Follow-up Board */}

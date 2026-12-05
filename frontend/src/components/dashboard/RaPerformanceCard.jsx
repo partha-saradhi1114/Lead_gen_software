@@ -12,13 +12,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { fmt, formatDate, pct } from "@/lib/leadgen/data";
+import { RA_EXTENDED, fmt, formatDate, pct } from "@/lib/leadgen/data";
 import { selectRaPerformance } from "@/lib/leadgen/reducer";
 import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
 
 export function RaPerformanceCard() {
   const { state } = useLeadGen();
   const [selected, setSelected] = useState(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const { pathname } = useLocation();
   const canRedirect = pathname !== "/research-analysts";
   const raRows = selectRaPerformance(state, RA_EXTENDED);
@@ -63,7 +64,10 @@ export function RaPerformanceCard() {
           variant="ghost"
           size="icon-xs"
           aria-label={`View ${r.name}`}
-          onClick={() => setSelected(r)}
+          onClick={() => {
+            setSelected(r);
+            setDialogOpen(true);
+          }}
         >
           <Eye className="text-muted-foreground" />
         </Button>
@@ -88,7 +92,10 @@ export function RaPerformanceCard() {
             <Button
               variant="soft"
               size="xs"
-              onClick={() => setSelected(raRows[0] ?? null)}
+              onClick={() => {
+                setSelected(raRows[0] ?? null);
+                setDialogOpen(true);
+              }}
             >
               View Details
             </Button>
@@ -102,16 +109,20 @@ export function RaPerformanceCard() {
         />
       </Panel>
       <RaDetailsDialog
+        open={dialogOpen}
         ra={selected}
         raRows={raRows}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setDialogOpen(false);
+          setSelected(null);
+        }}
         onSelect={setSelected}
       />
     </>
   );
 }
 
-function RaDetailsDialog({ ra, raRows, onClose, onSelect }) {
+function RaDetailsDialog({ open, ra, raRows, onClose, onSelect }) {
   const { state } = useLeadGen();
   const recent = ra
     ? state.leads
@@ -124,9 +135,16 @@ function RaDetailsDialog({ ra, raRows, onClose, onSelect }) {
         .slice(0, 5)
     : [];
   return (
-    <Dialog open={!!ra} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-xl">
-        {ra && (
+        {!ra ? (
+          <DialogHeader>
+            <DialogTitle>Research Analyst Performance</DialogTitle>
+            <DialogDescription>
+              No research analyst upload metrics available yet.
+            </DialogDescription>
+          </DialogHeader>
+        ) : (
           <>
             <DialogHeader>
               <DialogTitle>{ra.name} · Research Analyst</DialogTitle>
