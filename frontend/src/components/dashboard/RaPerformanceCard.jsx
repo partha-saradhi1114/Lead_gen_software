@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { fmt, formatDate, pct } from "@/lib/leadgen/data";
+import { RA_EXTENDED, fmt, formatDate, pct } from "@/lib/leadgen/data";
 import { selectRaPerformance } from "@/lib/leadgen/reducer";
 import { PerformanceTable, PersonCell, RatePill } from "./PerformanceTable";
 

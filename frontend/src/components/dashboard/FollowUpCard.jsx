@@ -48,7 +48,32 @@ export function FollowUpCard() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const canRedirect = pathname !== "/operations";
-  const total = FOLLOW_UPS.overdue + FOLLOW_UPS.today + FOLLOW_UPS.soon;
+
+  const { counts, items } = useMemo(() => {
+    const byId = new Map((state?.leads || []).map((l) => [String(l.id), l]));
+    const c = { overdue: 0, today: 0, soon: 0 };
+    const list = [];
+
+    for (const a of state?.assignments || []) {
+      if (!a?.followUp || a.followUp.done || !a.followUp.on) continue;
+      const bucket = followUpBucket(a.followUp.on);
+      if (!bucket) continue;
+      c[bucket] = (c[bucket] || 0) + 1;
+      const lead = byId.get(String(a.leadId));
+      list.push({
+        id: `${a.leadId}-${a.bde}`,
+        company: lead?.company || `Lead #${a.leadId}`,
+        contact: lead?.contact || "—",
+        bde: a.bde,
+        due: a.followUp.on,
+        bucket,
+      });
+    }
+    list.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+    return { counts: c, items: list };
+  }, [state?.assignments, state?.leads]);
+
+  const total = counts.overdue + counts.today + counts.soon;
   return (
     <>
       <Panel className="h-full" to={canRedirect ? "/operations" : undefined}>
