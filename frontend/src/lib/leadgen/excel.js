@@ -78,7 +78,18 @@ export async function downloadTemplate(assignedCategories = null) {
 
 export async function exportRows(fileName, sheetName, rows) {
   const XLSX = await loadXlsx();
-  const ws = XLSX.utils.json_to_sheet(rows);
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const ws = XLSX.utils.json_to_sheet(safeRows);
+  if (safeRows.length > 0) {
+    const headers = Object.keys(safeRows[0]);
+    ws["!cols"] = headers.map((h) => {
+      const maxCellLen = safeRows.reduce(
+        (max, r) => Math.max(max, String(r?.[h] ?? "").length),
+        h.length,
+      );
+      return { wch: Math.min(Math.max(maxCellLen + 3, 10), 40) };
+    });
+  }
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
   XLSX.writeFile(wb, fileName);

@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { CompanyName } from "@/components/common/CompanyName";
+import { AssignedBdesCell } from "@/components/common/AssignedBdesCell";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import { LeadFlowCard } from "@/components/dashboard/LeadFlowCard";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,8 @@ import {
 import { ClientOnly } from "@/components/common/ClientOnly";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { exportRows } from "@/lib/leadgen/excel";
-import { LEAD_CATEGORIES, fmt, pct, formatDate } from "@/lib/leadgen/data";
+import { LEAD_CATEGORIES, fmt, pct, formatDate, getAssignedBdeList } from "@/lib/leadgen/data";
+import { isCompanyCountryDisabledCategory } from "@/lib/leadgen/validation";
 import {
   ExportApprovalDialog,
   useExportPermission,
@@ -87,8 +89,8 @@ export default function ReportsPage() {
           (l.company || "").toLowerCase().includes(q) ||
           (l.contact || "").toLowerCase().includes(q) ||
           (l.email || "").toLowerCase().includes(q) ||
-          (l.city || "").toLowerCase().includes(q) ||
-          (l.assignedName || "").toLowerCase().includes(q),
+          (l.stateCity || l.location || l.city || "").toLowerCase().includes(q) ||
+          getAssignedBdeList(l).some((b) => b.toLowerCase().includes(q)),
       );
     }
     return list;
@@ -152,25 +154,30 @@ export default function ReportsPage() {
       onApprovedExport: async () => {
         try {
           setExporting(true);
-          const rows = filteredLeads.map((l) => ({
-            "Lead ID": l.id,
-            Company: l.company || "N/A",
-            "Contact Person": l.contact || "N/A",
-            Designation: l.designation || "N/A",
-            Email: l.email || "N/A",
-            Phone: l.phone || "N/A",
-            Category: l.category || "Students / Education",
-            City: l.city || "N/A",
-            Industry: l.industry || "N/A",
-            Source: l.source || "Web",
-            Status: (l.status || "").toUpperCase(),
-            "Rejection Reason": l.rejectionReason || "None",
-            "Assigned BDE": l.assignedName || "Unassigned",
-            Stage: l.stage || "uploaded",
-            "Uploaded By":
-              l.uploaderName || l.uploadedBy || l.researcher || "Research Team",
-            "Uploaded On": l.uploadedOn || "—",
-          }));
+          const rows = filteredLeads.map((l, idx) => {
+            const companyDisabled = isCompanyCountryDisabledCategory(l.category);
+            return {
+              "S.No": idx + 1,
+              Company: companyDisabled ? "N/A" : l.company || "N/A",
+              "Contact Person": l.contact || "N/A",
+              Phone: l.phone || "N/A",
+              Email: l.email || "N/A",
+              Category: l.category || "Students / Education",
+              Country: companyDisabled ? "N/A" : l.country || "India",
+              "State / City": companyDisabled
+                ? "N/A"
+                : l.stateCity || l.location || l.city || "N/A",
+              Source: l.source || "Web",
+              Status: (l.status || "").toUpperCase(),
+              "Rejection Reason": l.rejectionReason || "None",
+              "Assigned BDE":
+                getAssignedBdeList(l).join(", ") || "Unassigned",
+              Stage: l.stage || "New",
+              "Uploaded By":
+                l.uploaderName || l.uploadedBy || l.researcher || "Research Team",
+              "Uploaded On": l.uploadedOn || "—",
+            };
+          });
 
           await exportRows("LeadGenPro_Analytics_Report.xlsx", "Leads", rows);
           toast.success("Excel report exported successfully", {
@@ -519,7 +526,7 @@ export default function ReportsPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <div>{l.city || "—"}</div>
+                    <div>{l.stateCity || l.location || l.city || "—"}</div>
                     <div className="text-[10px] text-muted-foreground">
                       {l.source || "Web"}
                     </div>
@@ -540,13 +547,10 @@ export default function ReportsPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 font-medium">
-                    {l.assignedName ? (
-                      <span className="text-primary">{l.assignedName}</span>
-                    ) : (
-                      <span className="text-muted-foreground italic">
-                        Unassigned
-                      </span>
-                    )}
+                    <AssignedBdesCell
+                      assignees={getAssignedBdeList(l)}
+                      showIcon={false}
+                    />
                   </td>
                   <td className="px-4 py-3">
                     <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">

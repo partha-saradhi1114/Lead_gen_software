@@ -401,18 +401,25 @@ class LeadGenStore {
     this.state.leads = this.state.leads.map((l) => {
       if (idSet.has(l.id) || idSet.has(String(l.id))) {
         count++;
-        const bdeList = Array.isArray(l.assignedBdes)
-          ? [...l.assignedBdes]
-          : l.assignedName
-            ? [l.assignedName]
-            : [];
-        if (!bdeList.map((x) => x.toLowerCase()).includes(bdeLower)) {
-          bdeList.push(bde);
+        const bdeList = [];
+        const seen = new Set();
+        for (const name of [
+          l.assignedName,
+          ...(Array.isArray(l.assignedBdes) ? l.assignedBdes : []),
+          bde,
+        ]) {
+          const clean = typeof name === "string" ? name.trim() : "";
+          if (!clean) continue;
+          const key = clean.toLowerCase();
+          if (!seen.has(key)) {
+            seen.add(key);
+            bdeList.push(clean);
+          }
         }
         return {
           ...l,
-          assignedTo: bde,
-          assignedName: bde,
+          assignedTo: l.assignedTo || bde,
+          assignedName: l.assignedName || bde,
           assignedBdes: bdeList,
           assignedOn: todayIso,
         };

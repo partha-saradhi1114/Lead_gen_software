@@ -152,11 +152,23 @@ function mapLead(l) {
           return String(u);
         })
       : [],
-    assignedBdes: Array.isArray(obj.assignedBdes)
-      ? obj.assignedBdes
-      : obj.assignedName
-        ? [obj.assignedName]
-        : [],
+    assignedBdes: (() => {
+      const seen = new Set();
+      const out = [];
+      for (const name of [
+        obj.assignedName,
+        ...(Array.isArray(obj.assignedBdes) ? obj.assignedBdes : []),
+      ]) {
+        const clean = typeof name === "string" ? name.trim() : "";
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(clean);
+        }
+      }
+      return out;
+    })(),
 
   };
 }
@@ -493,6 +505,21 @@ export const leadService = {
         const user = await User.findOne({ name: bdeName, role: "bde" });
         const objectIds = leadIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
         if (objectIds.length > 0) {
+          // Ensure existing assignedName is preserved in assignedBdes before adding the new BDE
+          const existingDocs = await Lead.find({ _id: { $in: objectIds } })
+            .select("_id assignedName")
+            .lean();
+          const backfillOps = existingDocs
+            .filter((d) => d.assignedName && String(d.assignedName).trim())
+            .map((d) => ({
+              updateOne: {
+                filter: { _id: d._id },
+                update: { $addToSet: { assignedBdes: String(d.assignedName).trim() } },
+              },
+            }));
+          if (backfillOps.length > 0) {
+            await Lead.bulkWrite(backfillOps);
+          }
           // Add BDE to assignedBdes for all matching leads, update assignedOn & assignedBy
           await Lead.updateMany(
             { _id: { $in: objectIds } },

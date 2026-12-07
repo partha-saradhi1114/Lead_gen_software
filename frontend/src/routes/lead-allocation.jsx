@@ -7,15 +7,14 @@ import {
   AlertCircle,
   Building2,
   MapPin,
-  Briefcase,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { Pager } from "@/components/common/Pager";
 import { CompanyName } from "@/components/common/CompanyName";
+import { AssignedBdesCell } from "@/components/common/AssignedBdesCell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -26,7 +25,7 @@ import {
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { getStoredUser, isSupportAdmin } from "@/lib/leadgen/roles";
-import { BDE_CATEGORIES } from "@/lib/leadgen/data";
+import { BDE_CATEGORIES, getAssignedBdeList } from "@/lib/leadgen/data";
 
 const ALLOCATION_CATEGORIES = [
   "Student/Corporate training",
@@ -36,26 +35,8 @@ const ALLOCATION_CATEGORIES = [
   "Others",
 ];
 
-function getAssigneeLabel(lead) {
-  if (!lead) return "";
-  if (lead.assignedName && String(lead.assignedName).trim()) {
-    return String(lead.assignedName).trim();
-  }
-  if (Array.isArray(lead.assignedBdes) && lead.assignedBdes.length > 0) {
-    return String(lead.assignedBdes[0] || "").trim();
-  }
-  if (
-    lead.assignedTo &&
-    typeof lead.assignedTo === "string" &&
-    !/^[0-9a-fA-F]{24}$/.test(lead.assignedTo.trim())
-  ) {
-    return lead.assignedTo.trim();
-  }
-  return "";
-}
-
 function isLeadAssigned(lead) {
-  return Boolean(getAssigneeLabel(lead) || lead?.assignedTo);
+  return Boolean(getAssignedBdeList(lead).length > 0 || lead?.assignedTo);
 }
 
 export default function LeadAllocationPage() {
@@ -389,6 +370,7 @@ export default function LeadAllocationPage() {
               ) : (
                 paginatedLeads.map((lead) => {
                   const isSelected = selectedIds.includes(lead.id);
+                  const assignees = getAssignedBdeList(lead);
                   return (
                     <tr
                       key={lead.id}
@@ -423,19 +405,10 @@ export default function LeadAllocationPage() {
                         </div>
                       </td>
                       <td className="px-3 py-3">
-                        {isLeadAssigned(lead) ? (
-                          <Badge
-                            variant="outline"
-                            className="gap-1 border-blue-200 bg-blue-50 text-blue-700"
-                          >
-                            <Briefcase className="size-3" />{" "}
-                            {getAssigneeLabel(lead) || "Assigned"}
-                          </Badge>
-                        ) : (
-                          <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                            Unassigned
-                          </span>
-                        )}
+                        <AssignedBdesCell
+                          assignees={assignees}
+                          hasFallbackAssigned={Boolean(lead.assignedTo)}
+                        />
                       </td>
                     </tr>
                   );

@@ -156,6 +156,7 @@ function FormDialog({
       <DialogContent className="sm:max-w-md">
         <form
           className="space-y-4"
+          autoComplete="off"
           onSubmit={(e) => {
             e.preventDefault();
             onSubmit();
@@ -637,6 +638,8 @@ export function AddMemberDialog({
         <Field label="First Name" htmlFor="m-first-name">
           <Input
             id="m-first-name"
+            name="new_member_first_name"
+            autoComplete="off"
             value={firstName}
             onChange={handleNameChange(setFirstName, "firstName", "First Name")}
             placeholder="e.g. Sandeep"
@@ -652,6 +655,8 @@ export function AddMemberDialog({
         <Field label="Last Name" htmlFor="m-last-name">
           <Input
             id="m-last-name"
+            name="new_member_last_name"
+            autoComplete="off"
             value={lastName}
             onChange={handleNameChange(setLastName, "lastName", "Last Name")}
             placeholder="e.g. Rao"
@@ -669,7 +674,9 @@ export function AddMemberDialog({
         <Field label="Email / Gmail" htmlFor="m-email">
           <Input
             id="m-email"
+            name="new_member_email"
             type="email"
+            autoComplete="off"
             value={email}
             onChange={(e) => {
               const val = e.target.value;
@@ -707,7 +714,9 @@ export function AddMemberDialog({
             </span>
             <Input
               id="m-phone"
+              name="new_member_phone"
               type="tel"
+              autoComplete="off"
               inputMode="numeric"
               value={phone}
               maxLength={10}
@@ -908,7 +917,9 @@ export function AddMemberDialog({
         <div className="relative">
           <Input
             id="m-password"
+            name="new_member_password"
             type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Secure initial password"

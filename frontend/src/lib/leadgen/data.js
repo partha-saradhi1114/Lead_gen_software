@@ -939,6 +939,37 @@ export function dedupeNotifications(list = []) {
   return out.slice(0, 200);
 }
 
+export function getAssignedBdeList(lead) {
+  if (!lead) return [];
+  const raw = [];
+  if (lead.assignedName && String(lead.assignedName).trim()) {
+    raw.push(String(lead.assignedName).trim());
+  }
+  if (Array.isArray(lead.assignedBdes)) {
+    for (const b of lead.assignedBdes) {
+      if (b && String(b).trim()) raw.push(String(b).trim());
+    }
+  }
+  if (
+    raw.length === 0 &&
+    lead.assignedTo &&
+    typeof lead.assignedTo === "string" &&
+    !/^[0-9a-fA-F]{24}$/.test(lead.assignedTo.trim())
+  ) {
+    raw.push(lead.assignedTo.trim());
+  }
+  const seen = new Set();
+  const out = [];
+  for (const name of raw) {
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(name);
+    }
+  }
+  return out;
+}
+
 export function mergeNotificationLists(incoming = [], existing = []) {
   return dedupeNotifications([...(incoming || []), ...(existing || [])]);
 }

@@ -36,6 +36,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PersonCell } from "@/components/dashboard/PerformanceTable";
+import { BatchStatusBadge } from "@/components/ra/badges";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { batchCounts, batchStatus, selectRaPerformance } from "@/lib/leadgen/reducer";
 import { fmt, formatDate, pct } from "@/lib/leadgen/data";
@@ -354,12 +355,7 @@ export default function ResearchAnalystsPage() {
                     {b.date}
                   </td>
                   <td className="px-4 py-3">
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
-                    >
-                      {b.status}
-                    </Badge>
+                    <BatchStatusBadge status={b.status} />
                   </td>
                 </tr>
                 ))

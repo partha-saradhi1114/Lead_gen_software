@@ -130,6 +130,12 @@ describe("Backend Lead Service & Store Integration", () => {
 
     const checkLead = await leadService.getLeadById(ids[0]);
     assert.equal(checkLead.assignedName, "Ravi Kumar");
+
+    // Re-allocating the same lead to a second BDE preserves both assignees
+    await leadService.assignLeads([ids[0]], "Pallavi K");
+    const multiLead = await leadService.getLeadById(ids[0]);
+    assert.equal(multiLead.assignedName, "Ravi Kumar");
+    assert.deepEqual(multiLead.assignedBdes, ["Ravi Kumar", "Pallavi K"]);
   });
 
   it("unlocks lead contact details and deducts credit", async () => {

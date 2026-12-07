@@ -443,13 +443,20 @@ export function leadGenReducer(state, action) {
         ...state,
         leads: (state.leads || []).map((l) => {
           if (ids.has(l.id) || ids.has(String(l.id))) {
-            const bdeList = Array.isArray(l.assignedBdes)
-              ? [...l.assignedBdes]
-              : l.assignedName
-                ? [l.assignedName]
-                : [];
-            if (!bdeList.map((x) => x.toLowerCase()).includes(bdeLower)) {
-              bdeList.push(action.bde);
+            const bdeList = [];
+            const seen = new Set();
+            for (const name of [
+              l.assignedName,
+              ...(Array.isArray(l.assignedBdes) ? l.assignedBdes : []),
+              action.bde,
+            ]) {
+              const clean = typeof name === "string" ? name.trim() : "";
+              if (!clean) continue;
+              const key = clean.toLowerCase();
+              if (!seen.has(key)) {
+                seen.add(key);
+                bdeList.push(clean);
+              }
             }
             return {
               ...l,

@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { CompanyName } from "@/components/common/CompanyName";
+import { AssignedBdesCell } from "@/components/common/AssignedBdesCell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { isConnected, isInterested } from "@/lib/leadgen/bde";
-import { formatDate } from "@/lib/leadgen/data";
+import { formatDate, getAssignedBdeList } from "@/lib/leadgen/data";
 
 export default function OperationsPage() {
   const { state, dispatch } = useLeadGen();
@@ -89,15 +90,11 @@ export default function OperationsPage() {
   const pipelineLeads = useMemo(() => {
     return (state.leads || [])
       .filter((l) => {
-        const isAssigned = Boolean(
-          l.assignedName ||
-            l.assignedTo ||
-            (Array.isArray(l.assignedBdes) && l.assignedBdes.length > 0),
-        );
+        const assignees = getAssignedBdeList(l);
+        const isAssigned = Boolean(assignees.length > 0 || l.assignedTo);
         const matchesBde =
           bdeFilter === "all" ||
-          l.assignedName === bdeFilter ||
-          (Array.isArray(l.assignedBdes) && l.assignedBdes.includes(bdeFilter));
+          assignees.some((b) => b.toLowerCase() === bdeFilter.toLowerCase());
         const matchesSearch =
           !searchTerm ||
           (l.company || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -329,6 +326,7 @@ export default function OperationsPage() {
               ) : (
                 followUpLeads.map((lead) => {
                   const isReminded = remindedLeadIds.has(String(lead.id));
+                  const assignees = getAssignedBdeList(lead);
                   return (
                   <tr
                     key={lead.id}
@@ -343,9 +341,11 @@ export default function OperationsPage() {
                       </div>
                     </td>
                     <td className="px-3 py-3 font-medium text-foreground">
-                      <Badge variant="secondary" className="text-[10px]">
-                        {lead.assignedName || "Unassigned"}
-                      </Badge>
+                      <AssignedBdesCell
+                        assignees={assignees}
+                        tone="secondary"
+                        showIcon={false}
+                      />
                     </td>
                     <td className="px-3 py-3">
                       <span
@@ -383,17 +383,35 @@ export default function OperationsPage() {
                         className="gap-1 text-[11px]"
                         onClick={() => {
                           if (isReminded) return;
-                          dispatch({
-                            type: "bdeRemindCall",
-                            leadId: lead.id,
-                            bde: lead.assignedName,
-                            company: lead.company,
-                            contact: lead.contact,
-                            notes: lead.notes,
-                            followUpDate: lead.followUpDate,
-                          });
+                          const targets =
+                            assignees.length > 0
+                              ? assignees
+                              : [lead.assignedName].filter(Boolean);
+                          if (targets.length === 0) {
+                            dispatch({
+                              type: "bdeRemindCall",
+                              leadId: lead.id,
+                              bde: lead.assignedName,
+                              company: lead.company,
+                              contact: lead.contact,
+                              notes: lead.notes,
+                              followUpDate: lead.followUpDate,
+                            });
+                          } else {
+                            for (const bdeName of targets) {
+                              dispatch({
+                                type: "bdeRemindCall",
+                                leadId: lead.id,
+                                bde: bdeName,
+                                company: lead.company,
+                                contact: lead.contact,
+                                notes: lead.notes,
+                                followUpDate: lead.followUpDate,
+                              });
+                            }
+                          }
                           toast.success(
-                            `Follow-up reminder sent to ${lead.assignedName || "team"}`,
+                            `Follow-up reminder sent to ${targets.join(", ") || "team"}`,
                           );
                         }}
                       >

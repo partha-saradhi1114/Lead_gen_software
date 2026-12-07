@@ -1,9 +1,10 @@
 import React from "react";
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppRoutes } from "@/App";
 import { api } from "@/lib/api";
+import * as excelLib from "@/lib/leadgen/excel";
 import { LEAD_CATEGORIES } from "@/lib/leadgen/data";
 import { LeadGenProvider } from "@/lib/leadgen/store";
 import { leadGenReducer } from "@/lib/leadgen/reducer";
@@ -176,6 +177,12 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       const emailInput = screen.getByLabelText(/Email \/ Gmail/i);
       const phoneInput = screen.getByLabelText(/Mobile Number/i);
+      const passwordInput = screen.getByLabelText(/Login Password/i);
+
+      expect(emailInput).toHaveValue("");
+      expect(emailInput).toHaveAttribute("autocomplete", "off");
+      expect(passwordInput).toHaveValue("");
+      expect(passwordInput).toHaveAttribute("autocomplete", "new-password");
 
       fireEvent.change(emailInput, { target: { value: "sandeep@company.com" } });
       expect(screen.getByText(/Only @gmail\.com email addresses are allowed/i)).toBeInTheDocument();
@@ -2316,6 +2323,344 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       getFullStateSpy.mockRestore();
       createNotifSpy.mockRestore();
       updateLeadSpy.mockRestore();
+    });
+
+    it("exports Reports & Analytics Excel without removed Lead ID, Designation, or Industry columns", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "admin",
+          name: "Sriram",
+          email: "sriram@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "6b13f9a169a490dfe28d1026",
+            company: null,
+            contact: "Naveen Gangula",
+            designation: "Decision Maker",
+            industry: "Information Technology",
+            email: "naveen@gmail.com",
+            phone: "7899809098",
+            category: "Health insurance",
+            country: "India",
+            location: "India",
+            source: "Manual Entry",
+            status: "approved",
+            assignedName: "A Vishwa",
+            stage: "Already Using Competitor",
+            uploaderName: "Madhuri Netha",
+            uploadedOn: "2026-12-05",
+          },
+          {
+            id: "6b12b34ed9a38aec4a0dc96d",
+            company: "Amazon",
+            contact: "Ramesh Koti",
+            designation: "Decision Maker",
+            industry: "Information Technology",
+            email: "ramesh@gmail.com",
+            phone: "9994281406",
+            category: "Corporate firm",
+            country: "India",
+            stateCity: "Hyderabad",
+            source: "Manual Entry",
+            status: "approved",
+            assignedName: "Nikitha Reddy",
+            stage: "Connected - Interested",
+            uploaderName: "Madhuri Netha",
+            uploadedOn: "2026-12-04",
+          },
+        ],
+        bdes: [],
+        team: [],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+      const exportSpy = vi.spyOn(excelLib, "exportRows").mockResolvedValue();
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/reports"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Amazon")).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /Export to Excel/i }));
+
+      await waitFor(() => {
+        expect(exportSpy).toHaveBeenCalledTimes(1);
+      });
+      const [fileName, sheetName, exportedRows] = exportSpy.mock.calls[0];
+      expect(fileName).toBe("LeadGenPro_Analytics_Report.xlsx");
+      expect(sheetName).toBe("Leads");
+      expect(exportedRows).toHaveLength(2);
+
+      const firstKeys = Object.keys(exportedRows[0]);
+      expect(firstKeys).not.toContain("Lead ID");
+      expect(firstKeys).not.toContain("Designation");
+      expect(firstKeys).not.toContain("Industry");
+      expect(firstKeys).not.toContain("City");
+      expect(firstKeys).toContain("S.No");
+      expect(firstKeys).toContain("Country");
+      expect(firstKeys).toContain("State / City");
+
+      expect(exportedRows[0]["S.No"]).toBe(1);
+      expect(exportedRows[0].Company).toBe("N/A");
+      expect(exportedRows[0].Country).toBe("N/A");
+      expect(exportedRows[0]["State / City"]).toBe("N/A");
+
+      expect(exportedRows[1]["S.No"]).toBe(2);
+      expect(exportedRows[1].Company).toBe("Amazon");
+      expect(exportedRows[1].Country).toBe("India");
+      expect(exportedRows[1]["State / City"]).toBe("Hyderabad");
+
+      getFullStateSpy.mockRestore();
+      exportSpy.mockRestore();
+    });
+
+    it("displays both assigned BDEs when the same lead is allocated to two people", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "admin",
+          name: "Sriram",
+          email: "sriram@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "6751b9a1f1c2e30012340888",
+            company: "Capgemini",
+            contact: "Vishnu Katari",
+            category: "Corporate firm",
+            location: "Hyderabad",
+            status: "approved",
+            assignedName: "A Vishwa",
+            assignedBdes: ["A Vishwa"],
+          },
+        ],
+        bdes: [
+          { name: "A Vishwa", category: "Health insurance", allocated: 500, used: 0 },
+          { name: "Pallavi K", category: "Corporate firm", allocated: 500, used: 0 },
+        ],
+        team: [],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+      const assignSpy = vi
+        .spyOn(api, "assignLeads")
+        .mockResolvedValue({ modifiedCount: 1 });
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/lead-allocation"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Capgemini")).toBeInTheDocument();
+      });
+
+      const table = screen.getByRole("table");
+      expect(table).toHaveTextContent("A Vishwa");
+
+      // Select Capgemini and allocate to second BDE (Pallavi K)
+      const rowCheckbox = screen.getAllByRole("checkbox")[1];
+      fireEvent.click(rowCheckbox);
+      fireEvent.click(screen.getAllByRole("combobox")[0]);
+      const pallaviOption = await screen.findByText(/Pallavi K/i);
+      fireEvent.click(pallaviOption);
+      fireEvent.click(screen.getByRole("button", { name: /Allocate \(1\)/i }));
+
+      await waitFor(() => {
+        expect(assignSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(table).toHaveTextContent("A Vishwa");
+      expect(table).toHaveTextContent("Pallavi K");
+
+      getFullStateSpy.mockRestore();
+      assignSpy.mockRestore();
+    });
+
+    it("renders distinct semantic badge colors for Under Review, Approved, and Rejected batches in /research-analysts", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "admin",
+          name: "Sriram",
+          email: "sriram@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "l-pen-1",
+            batchId: "BT-PEN",
+            company: "Pending Co",
+            contact: "Harshini Boga",
+            status: "pending",
+            uploaderName: "Deekshith",
+          },
+          {
+            id: "l-app-1",
+            batchId: "BT-APP",
+            company: "Capgemini",
+            contact: "Vishnu Katari",
+            status: "approved",
+            uploaderName: "Madhuri Netha",
+          },
+          {
+            id: "l-rej-1",
+            batchId: "BT-REJ",
+            company: "Amazon",
+            contact: "Ramesh Koti",
+            status: "rejected",
+            uploaderName: "Madhuri Netha",
+          },
+        ],
+        batches: [
+          {
+            id: "BT-PEN",
+            researcher: "Deekshith",
+            fileName: "Harshini Boga",
+            uploadedOn: "2026-12-01",
+            totalRecords: 1,
+          },
+          {
+            id: "BT-APP",
+            researcher: "Madhuri Netha",
+            fileName: "Capgemini",
+            uploadedOn: "2026-12-01",
+            totalRecords: 1,
+          },
+          {
+            id: "BT-REJ",
+            researcher: "Madhuri Netha",
+            fileName: "Amazon",
+            uploadedOn: "2026-12-01",
+            totalRecords: 1,
+          },
+        ],
+        team: [
+          { name: "Deekshith", email: "deekshith@gmail.com", role: "Research Analyst" },
+          { name: "Madhuri Netha", email: "madhuri@gmail.com", role: "Research Analyst" },
+        ],
+        bdes: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/research-analysts"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      const underReview = await screen.findByText("Under Review");
+      const tbody = underReview.closest("tbody");
+      const approved = within(tbody).getByText("Approved");
+      const rejected = within(tbody).getByText("Rejected");
+
+      expect(underReview.className).toContain("bg-tint-amber");
+      expect(approved.className).toContain("bg-tint-green");
+      expect(rejected.className).toContain("bg-tint-red");
+
+      getFullStateSpy.mockRestore();
+    });
+
+    it("collapses 4+ assigned BDEs into a +N more popover in /lead-allocation so rows stay clean", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "admin",
+          name: "Sriram",
+          email: "sriram@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "l-crowded-1",
+            company: "Mega Corp",
+            contact: "Harsha",
+            category: "Corporate firm",
+            location: "Hyderabad",
+            status: "approved",
+            assignedName: "A Vishwa",
+            assignedBdes: [
+              "A Vishwa",
+              "Pallavi K",
+              "Nikitha Reddy",
+              "Mahesh Ch",
+              "Sandeep Reddy",
+            ],
+          },
+        ],
+        bdes: [],
+        team: [],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/lead-allocation"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Mega Corp")).toBeInTheDocument();
+      });
+
+      // Shows first 2 inline + "+3 more" trigger rather than crowding all 5
+      expect(screen.getByText("A Vishwa")).toBeInTheDocument();
+      expect(screen.getByText("Pallavi K")).toBeInTheDocument();
+      expect(screen.queryByText("Sandeep Reddy")).not.toBeInTheDocument();
+
+      const moreBtn = screen.getByRole("button", {
+        name: /View all 5 assigned BDEs/i,
+      });
+      expect(moreBtn).toHaveTextContent("+3 more");
+
+      fireEvent.click(moreBtn);
+      expect(await screen.findByText(/Assigned BDEs \(5\)/i)).toBeInTheDocument();
+      expect(screen.getByText("Sandeep Reddy")).toBeInTheDocument();
+      expect(screen.getByText("Mahesh Ch")).toBeInTheDocument();
+
+      getFullStateSpy.mockRestore();
     });
   });
 });
