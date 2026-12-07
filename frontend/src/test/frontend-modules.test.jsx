@@ -3032,5 +3032,64 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         screen.getByText(/Outbound hospital campaign · awaiting Master Admin/i),
       ).toBeInTheDocument();
     });
+
+    it("preserves full researcher names longer than 20 characters (e.g. Deekshith Gattamaneni) in Leads Review Uploaded By instead of falling back to Research Analyst", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "admin",
+          name: "Sriram",
+          email: "sriram@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "6751b9a1f1c2e30012340777",
+            company: null,
+            contact: "Harshini Boga",
+            phone: "8889997766",
+            email: "harshini@gmail.com",
+            category: "Student/Corporate training",
+            source: "Manual Entry",
+            status: "pending",
+            uploaderName: "Deekshith Gattamaneni",
+            uploadedBy: "Deekshith Gattamaneni",
+          },
+        ],
+        bdes: [],
+        team: [
+          {
+            name: "Deekshith Gattamaneni",
+            email: "deekshith@gmail.com",
+            role: "Research Analyst",
+          },
+        ],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/leads-review"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Harshini Boga")).toBeInTheDocument();
+      });
+      const table = screen.getByRole("table");
+      expect(table).toHaveTextContent("Deekshith Gattamaneni");
+      expect(table).not.toHaveTextContent("Research Analyst");
+
+      getFullStateSpy.mockRestore();
+    });
   });
 });
