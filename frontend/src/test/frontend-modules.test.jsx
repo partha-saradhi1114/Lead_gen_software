@@ -2995,6 +2995,16 @@ describe("Frontend Modules, Components & Actions Audit", () => {
               note: "Unlocked Apex Biotech Labs",
             },
             {
+              id: "tx-unlock-dup",
+              on: "2026-12-07",
+              bde: "A Vishwa",
+              kind: "Used",
+              amount: 1,
+              leadId: "orphaned-dup-id",
+              leadCompany: "Apex Biotech Labs",
+              note: "Unlocked Apex Biotech Labs",
+            },
+            {
               id: "tx-alloc-1",
               on: "2026-12-07",
               timestamp: "2026-12-07T09:00:00.000Z",

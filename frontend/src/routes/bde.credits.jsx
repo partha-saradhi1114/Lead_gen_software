@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Coins, Gauge, PlusCircle, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +42,57 @@ export default function BdeCredits() {
   const [amount, setAmount] = useState("50");
   const [reason, setReason] = useState("");
   const utilization = Math.round(pct(kpis.used, kpis.allocated));
-  const byId = new Map((state.leads || []).map((l) => [String(l.id), l]));
+  const byId = useMemo(
+    () => new Map((state.leads || []).map((l) => [String(l.id), l])),
+    [state.leads],
+  );
+
+  const resolveUsedDetails = (c) => {
+    const matched = byId.get(String(c.leadId ?? ""));
+    const fromLead = matched?.company || matched?.contact || "";
+    const fromTx =
+      c.leadCompany && !/^(null|undefined)$/i.test(String(c.leadCompany).trim())
+        ? String(c.leadCompany).trim()
+        : "";
+    const parsedNote = c.note
+      ? String(c.note)
+          .replace(/^Unlocked\s+lead\s+/i, "")
+          .replace(/^Unlocked\s+/i, "")
+          .replace(/\s*\(-?\d+\s*credits?\)$/i, "")
+          .trim()
+      : "";
+    const cleanNote =
+      parsedNote && !/^(null|undefined|lead null)$/i.test(parsedNote)
+        ? parsedNote
+        : "";
+    return fromLead || fromTx || cleanNote || "Individual Lead";
+  };
+
+  const displayLog = useMemo(() => {
+    const seenLeadIds = new Set();
+    const dedupedByLead = [];
+    for (const entry of log || []) {
+      if (entry?.kind === "Used" && entry?.leadId) {
+        const key = String(entry.leadId);
+        if (seenLeadIds.has(key)) continue;
+        seenLeadIds.add(key);
+      }
+      dedupedByLead.push(entry);
+    }
+    const usedRows = dedupedByLead.filter((e) => e?.kind === "Used");
+    if (usedRows.length <= (kpis.used || 0)) {
+      return dedupedByLead;
+    }
+    const seenSameDay = new Set();
+    return dedupedByLead.filter((entry) => {
+      if (entry?.kind !== "Used") return true;
+      const label = resolveUsedDetails(entry).toLowerCase();
+      const dayKey = `${entry.on || ""}::${label}`;
+      if (seenSameDay.has(dayKey)) return false;
+      seenSameDay.add(dayKey);
+      return true;
+    });
+  }, [log, kpis.used, byId]);
 
   const request = (e) => {
     e.preventDefault();
@@ -121,9 +171,9 @@ export default function BdeCredits() {
             </span>
           </div>
           <DataTable
-            rows={log}
+            rows={displayLog}
             rowKey={(c) =>
-              c.id || `${c.timestamp || c.on}-${c.kind}-${c.leadId ?? c.note}-${log.indexOf(c)}`
+              c.id || `${c.timestamp || c.on}-${c.kind}-${c.leadId ?? c.note}-${displayLog.indexOf(c)}`
             }
             empty={
               <EmptyState
@@ -172,24 +222,7 @@ export default function BdeCredits() {
                 className: "max-w-64 truncate",
                 render: (c) => {
                   if (c.kind === "Used") {
-                    const matched = byId.get(String(c.leadId ?? ""));
-                    const fromLead = matched?.company || matched?.contact || "";
-                    const fromTx =
-                      c.leadCompany && !/^(null|undefined)$/i.test(String(c.leadCompany).trim())
-                        ? String(c.leadCompany).trim()
-                        : "";
-                    const parsedNote = c.note
-                      ? String(c.note)
-                          .replace(/^Unlocked\s+lead\s+/i, "")
-                          .replace(/^Unlocked\s+/i, "")
-                          .replace(/\s*\(-?\d+\s*credits?\)$/i, "")
-                          .trim()
-                      : "";
-                    const cleanNote =
-                      parsedNote && !/^(null|undefined|lead null)$/i.test(parsedNote)
-                        ? parsedNote
-                        : "";
-                    return fromLead || fromTx || cleanNote || "Individual Lead";
+                    return resolveUsedDetails(c);
                   }
                   if (c.kind === "Allocated") {
                     return `${c.note || "Credit top-up request"} · approved by Master Admin`;
