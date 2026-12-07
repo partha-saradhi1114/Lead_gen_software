@@ -2662,5 +2662,107 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       getFullStateSpy.mockRestore();
     });
+
+    it("computes TeamPerformanceCard Conversion from Interested / Connected (capped at 100%) even when Interested > Credits Used", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "admin",
+          name: "Sriram",
+          email: "sriram@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "conv-1",
+            company: "Amazon",
+            contact: "Ramesh",
+            category: "Corporate firm",
+            status: "approved",
+            assignedName: "A Vishwa",
+            assignedBdes: ["A Vishwa"],
+            stage: "Connected – Interested",
+          },
+          {
+            id: "conv-2",
+            company: "",
+            contact: "Ramakrishna",
+            category: "Student/Corporate training",
+            status: "approved",
+            assignedName: "A Vishwa",
+            assignedBdes: ["A Vishwa"],
+            stage: "Connected – Interested",
+          },
+          {
+            id: "conv-3",
+            company: "Capgemini",
+            contact: "Vishnu",
+            category: "Corporate firm",
+            status: "approved",
+            assignedName: "Sandeep Reddy",
+            assignedBdes: ["Sandeep Reddy"],
+            stage: "Connected – Interested",
+          },
+          {
+            id: "conv-4",
+            company: "Infosys",
+            contact: "Kiran",
+            category: "Corporate firm",
+            status: "approved",
+            assignedName: "Sandeep Reddy",
+            assignedBdes: ["Sandeep Reddy"],
+            stage: "Connected – Not Interested",
+          },
+        ],
+        bdes: [
+          { name: "A Vishwa", category: "Corporate firm", allocated: 500, used: 1 },
+          { name: "Sandeep Reddy", category: "Corporate firm", allocated: 500, used: 0 },
+        ],
+        team: [],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/credits"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      await waitFor(() => {
+        const rows = screen
+          .getAllByText("A Vishwa")
+          .map((el) => el.closest("tr"))
+          .filter(Boolean);
+        expect(rows.length).toBeGreaterThan(0);
+      });
+
+      const vishwaRow = screen
+        .getAllByText("A Vishwa")
+        .map((el) => el.closest("tr"))
+        .find(Boolean);
+      expect(vishwaRow).toHaveTextContent("100.0%");
+      expect(vishwaRow).not.toHaveTextContent("200.0%");
+
+      const sandeepRow = screen
+        .getAllByText("Sandeep Reddy")
+        .map((el) => el.closest("tr"))
+        .find(Boolean);
+      expect(sandeepRow).toHaveTextContent("50.0%");
+
+      const totalRow = screen.getByText("Total").closest("tr");
+      expect(totalRow).toHaveTextContent("75.0%");
+      expect(totalRow).not.toHaveTextContent("300.0%");
+
+      getFullStateSpy.mockRestore();
+    });
   });
 });

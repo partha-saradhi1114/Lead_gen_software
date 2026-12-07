@@ -91,8 +91,12 @@ export function TeamPerformanceCard() {
       key: "conv",
       header: "Conversion",
       align: "right",
-      render: (r) => <RatePill value={pct(r.interested, r.used)} />,
-      total: <RatePill value={pct(t.interested, t.used)} />,
+      render: (r) => (
+        <RatePill value={Math.min(100, pct(r.interested, r.connected))} />
+      ),
+      total: (
+        <RatePill value={Math.min(100, pct(t.interested, t.connected))} />
+      ),
     },
   ];
 
