@@ -705,6 +705,23 @@ class LeadGenStore {
           if (Array.isArray(l.assignedBdes)) {
             l.assignedBdes = l.assignedBdes.map((n) => (n === prevName ? member.name : n));
           }
+          if (Array.isArray(l.unlockedBy)) {
+            l.unlockedBy = l.unlockedBy.map((n) => (n === prevName ? member.name : n));
+          }
+          if (Array.isArray(l.unlockHistory)) {
+            l.unlockHistory = l.unlockHistory.map((h) =>
+              h?.bdeName === prevName ? { ...h, bdeName: member.name } : h,
+            );
+          }
+        }
+        for (const c of this.state.creditLog || []) {
+          if (c?.bde === prevName) c.bde = member.name;
+        }
+        for (const r of this.state.creditRequests || []) {
+          if (r?.bde === prevName) r.bde = member.name;
+        }
+        for (const a of this.state.assignments || []) {
+          if (a?.bde === prevName) a.bde = member.name;
         }
       }
     }

@@ -66,6 +66,43 @@ export function setAuthSession(token, user, { remember = false } = {}) {
   }
 }
 
+export function syncStoredUserProfile(team = []) {
+  if (typeof window === "undefined" || !Array.isArray(team) || team.length === 0) return false;
+  const current = getStoredUser();
+  if (!current || (!current.email && !current.id)) return false;
+  const matched = team.find(
+    (m) =>
+      (current.email && m?.email?.toLowerCase() === String(current.email).toLowerCase()) ||
+      (current.id && m?.id && String(m.id) === String(current.id)),
+  );
+  if (!matched) return false;
+  const nextName = matched.name || current.name;
+  const nextAllowDownload =
+    matched.allowDownload !== undefined ? Boolean(matched.allowDownload) : current.allowDownload;
+  if (nextName === current.name && nextAllowDownload === current.allowDownload) {
+    return false;
+  }
+  const updated = {
+    ...current,
+    name: nextName,
+    allowDownload: nextAllowDownload,
+  };
+  let updatedAny = false;
+  try {
+    if (window.sessionStorage?.getItem("user")) {
+      window.sessionStorage.setItem("user", JSON.stringify(updated));
+      updatedAny = true;
+    }
+  } catch {}
+  try {
+    if (window.localStorage?.getItem("user")) {
+      window.localStorage.setItem("user", JSON.stringify(updated));
+      updatedAny = true;
+    }
+  } catch {}
+  return updatedAny;
+}
+
 export function normalizeUserRole(user) {
   if (!user) return null;
   const raw = String(user.role || "").toLowerCase().trim();

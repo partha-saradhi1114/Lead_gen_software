@@ -994,8 +994,20 @@ export const leadService = {
         ) {
           await Promise.all([
             Lead.updateMany({ assignedName: prevName }, { $set: { assignedName: nextName } }),
-            Lead.updateMany({ assignedTo: prevName }, { $set: { assignedTo: nextName } }),
             Lead.updateMany({ assignedBdes: prevName }, { $set: { "assignedBdes.$": nextName } }),
+            Lead.updateMany(
+              { "unlockHistory.bdeName": prevName },
+              { $set: { "unlockHistory.$[elem].bdeName": nextName } },
+              { arrayFilters: [{ "elem.bdeName": prevName }] },
+            ),
+            CreditTransaction.updateMany(
+              { $or: [{ bdeId: user._id }, { bdeName: prevName }] },
+              { $set: { bdeName: nextName } },
+            ),
+            DownloadRequest.updateMany(
+              { requestedBy: prevName },
+              { $set: { requestedBy: nextName } },
+            ),
           ]);
         }
 
@@ -1593,15 +1605,21 @@ export const leadService = {
         const labelByLeadId = new Map(
           mappedLeads.map((l) => [String(l.id), l.company || l.contact || ""]),
         );
+        const bdeNameById = new Map(
+          bdeUsers.map((b) => [b._id.toString(), b.name]),
+        );
+        const resolveTxBdeName = (tx) =>
+          (tx.bdeId && bdeNameById.get(tx.bdeId.toString())) || tx.bdeName;
 
         const seenUnlockKeys = new Set();
         const dedupedTxDocs = Array.isArray(creditTxDocs)
           ? creditTxDocs.filter((tx) => {
               if (tx.type !== "unlock") return true;
+              const resolvedBde = resolveTxBdeName(tx);
               const leadKey = tx.leadId
                 ? tx.leadId.toString()
                 : `legacy:${toIstDateIso(tx.createdAt || new Date())}:${String(tx.leadCompany || tx.description || "").trim()}`;
-              const unlockKey = `${String(tx.bdeName || "").toLowerCase().trim()}::${leadKey}`;
+              const unlockKey = `${String(resolvedBde || "").toLowerCase().trim()}::${leadKey}`;
               if (seenUnlockKeys.has(unlockKey)) return false;
               seenUnlockKeys.add(unlockKey);
               return true;
@@ -1614,12 +1632,13 @@ export const leadService = {
                 const txDate = tx.createdAt ? new Date(tx.createdAt) : new Date();
                 const on = toIstDateIso(txDate);
                 const timestamp = !isNaN(txDate.getTime()) ? txDate.toISOString() : undefined;
+                const bdeName = resolveTxBdeName(tx);
                 if (tx.type === "request") {
                   return {
                     id: tx._id?.toString(),
                     on,
                     timestamp,
-                    bde: tx.bdeName,
+                    bde: bdeName,
                     kind: tx.status === "approved" ? "Allocated" : "Requested",
                     amount: Math.abs(Number(tx.amount) || 0),
                     note: tx.description || "Credit top-up request",
@@ -1652,7 +1671,7 @@ export const leadService = {
                     id: tx._id?.toString(),
                     on,
                     timestamp,
-                    bde: tx.bdeName,
+                    bde: bdeName,
                     kind: "Used",
                     amount: Math.abs(Number(tx.amount) || 1),
                     leadId: leadIdStr,
@@ -1664,7 +1683,7 @@ export const leadService = {
                   id: tx._id?.toString(),
                   on,
                   timestamp,
-                  bde: tx.bdeName,
+                  bde: bdeName,
                   kind: "Allocation",
                   amount: Math.abs(Number(tx.amount) || 0),
                   note: tx.description || "Credits allocated by Master Admin",

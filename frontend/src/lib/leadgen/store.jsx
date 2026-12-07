@@ -21,6 +21,7 @@ import {
   getAuthToken,
   isAnyAdmin,
   isMasterAdmin,
+  syncStoredUserProfile,
 } from "./roles";
 import { leadGenReducer, selectKpis } from "./reducer";
 
@@ -365,9 +366,16 @@ export function LeadGenProvider({ children }) {
           ) {
             return;
           }
+          const sanitized = sanitizeServerState(
+            serverState,
+            stateRef.current?.team || [],
+          );
+          if (Array.isArray(sanitized.team) && sanitized.team.length > 0) {
+            syncStoredUserProfile(sanitized.team);
+          }
           localDispatch({
             type: "hydrate",
-            state: sanitizeServerState(serverState, stateRef.current?.team || []),
+            state: sanitized,
           });
         })
         .catch((err) => {

@@ -626,6 +626,9 @@ export function leadGenReducer(state, action) {
       const wasBde = resolveMemberRoleSlug(prevRole) === "bde";
       const isNowBde = resolveMemberRoleSlug(updatedMember.role) === "bde";
 
+      let nextCreditLog = state.creditLog || [];
+      let nextAssignments = state.assignments || [];
+
       if (wasBde || isNowBde) {
         const bdeIdx = nextBdes.findIndex(
           (b) => String(b.name || "").toLowerCase() === String(prevName || "").toLowerCase(),
@@ -663,7 +666,10 @@ export function leadGenReducer(state, action) {
             const matchesAny =
               l.assignedName === prevName ||
               l.assignedTo === prevName ||
-              (Array.isArray(l.assignedBdes) && l.assignedBdes.includes(prevName));
+              (Array.isArray(l.assignedBdes) && l.assignedBdes.includes(prevName)) ||
+              (Array.isArray(l.unlockedBy) && l.unlockedBy.includes(prevName)) ||
+              (Array.isArray(l.unlockHistory) &&
+                l.unlockHistory.some((h) => h?.bdeName === prevName));
             if (!matchesAny) return l;
             return {
               ...l,
@@ -676,8 +682,28 @@ export function leadGenReducer(state, action) {
                     ),
                   }
                 : {}),
+              ...(Array.isArray(l.unlockedBy)
+                ? {
+                    unlockedBy: l.unlockedBy.map((n) =>
+                      n === prevName ? updatedMember.name : n,
+                    ),
+                  }
+                : {}),
+              ...(Array.isArray(l.unlockHistory)
+                ? {
+                    unlockHistory: l.unlockHistory.map((h) =>
+                      h?.bdeName === prevName ? { ...h, bdeName: updatedMember.name } : h,
+                    ),
+                  }
+                : {}),
             };
           });
+          nextCreditLog = nextCreditLog.map((c) =>
+            c?.bde === prevName ? { ...c, bde: updatedMember.name } : c,
+          );
+          nextAssignments = nextAssignments.map((a) =>
+            a?.bde === prevName ? { ...a, bde: updatedMember.name } : a,
+          );
         }
       }
 
@@ -687,6 +713,8 @@ export function leadGenReducer(state, action) {
         bdes: nextBdes,
         credits: nextCredits,
         leads: nextLeads,
+        creditLog: nextCreditLog,
+        assignments: nextAssignments,
       };
     }
     case "updateMemberDownloadPermission": {

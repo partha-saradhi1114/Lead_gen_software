@@ -181,6 +181,24 @@ describe("Backend Lead Service & Store Integration", () => {
     assert.equal(bde.allocated, 500);
   });
 
+  it("renaming a BDE syncs their leads, unlockHistory, assignments, and creditLog", async () => {
+    await leadService.updateTeamMember("ravi.kumar@leadgen.pro", {
+      name: "Ravi Goud",
+    });
+    const state = await leadService.getFullState();
+    assert.ok(state.creditLog.some((c) => c.bde === "Ravi Goud"));
+    assert.equal(state.creditLog.some((c) => c.bde === "Ravi Kumar"), false);
+    assert.ok(
+      state.leads.some(
+        (l) =>
+          Array.isArray(l.unlockedBy) &&
+          l.unlockedBy.includes("Ravi Goud") &&
+          Array.isArray(l.unlockHistory) &&
+          l.unlockHistory.some((h) => h.bdeName === "Ravi Goud"),
+      ),
+    );
+  });
+
   after(async () => {
     if (mongoose.connection && mongoose.connection.readyState !== 0) {
       await mongoose.disconnect();
