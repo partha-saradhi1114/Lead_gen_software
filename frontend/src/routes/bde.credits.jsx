@@ -15,13 +15,34 @@ import { UNLOCK_COST } from "@/lib/leadgen/bde";
 import { fmt, formatDate, pct } from "@/lib/leadgen/data";
 import { useLeadGen } from "@/lib/leadgen/store";
 
+function formatCreditDate(entry) {
+  if (entry?.timestamp) {
+    const parsed = new Date(entry.timestamp);
+    if (!isNaN(parsed.getTime())) {
+      const localIso = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
+      const timeStr = parsed.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+      return (
+        <div className="flex flex-col leading-tight">
+          <span>{formatDate(localIso)}</span>
+          <span className="text-[11px] text-muted-foreground/75">{timeStr}</span>
+        </div>
+      );
+    }
+  }
+  return formatDate(entry?.on);
+}
+
 export default function BdeCredits() {
   const { kpis, log, dispatch, bde } = useBdeData();
   const { state } = useLeadGen();
   const [amount, setAmount] = useState("50");
   const [reason, setReason] = useState("");
   const utilization = Math.round(pct(kpis.used, kpis.allocated));
-  const byId = new Map(state.leads.map((l) => [l.id, l]));
+  const byId = new Map((state.leads || []).map((l) => [String(l.id), l]));
 
   const request = (e) => {
     e.preventDefault();
@@ -91,7 +112,7 @@ export default function BdeCredits() {
         <Panel className="min-w-0 xl:col-span-8">
           <PanelHeader
             title="Credit activity"
-            subtitle="Unlocks and requests made in this session"
+            subtitle="Live log of unlocked contacts, allocations, and top-up requests"
           />
           <div className="flex items-center gap-3 px-4 pb-3">
             <Progress value={utilization} className="h-2" />
@@ -102,7 +123,7 @@ export default function BdeCredits() {
           <DataTable
             rows={log}
             rowKey={(c) =>
-              `${c.on}-${c.kind}-${c.leadId ?? c.note}-${log.indexOf(c)}`
+              c.id || `${c.timestamp || c.on}-${c.kind}-${c.leadId ?? c.note}-${log.indexOf(c)}`
             }
             empty={
               <EmptyState
@@ -115,33 +136,58 @@ export default function BdeCredits() {
                 key: "d",
                 header: "Date",
                 className: "whitespace-nowrap text-muted-foreground",
-                render: (c) => formatDate(c.on),
+                render: (c) => formatCreditDate(c),
               },
               {
                 key: "k",
                 header: "Type",
-                render: (c) => (
-                  <span
-                    className={
-                      c.kind === "Used"
-                        ? "font-semibold text-tint-violet-foreground"
-                        : "font-semibold text-primary"
-                    }
-                  >
-                    {c.kind === "Used"
-                      ? "Contact unlocked"
-                      : "Top-up requested"}
-                  </span>
-                ),
+                render: (c) => {
+                  const isUsed = c.kind === "Used";
+                  const isAllocated =
+                    c.kind === "Allocated" || c.kind === "Allocation";
+                  return (
+                    <span
+                      className={
+                        isUsed
+                          ? "font-semibold text-tint-violet-foreground"
+                          : isAllocated
+                            ? "font-semibold text-emerald-700"
+                            : "font-semibold text-primary"
+                      }
+                    >
+                      {isUsed
+                        ? "Contact unlocked"
+                        : c.kind === "Allocated"
+                          ? "Top-up approved"
+                          : c.kind === "Allocation"
+                            ? "Credits allocated"
+                            : "Top-up requested"}
+                    </span>
+                  );
+                },
               },
               {
                 key: "x",
                 header: "Details",
                 className: "max-w-64 truncate",
-                render: (c) =>
-                  c.kind === "Used"
-                    ? byId.get(c.leadId)?.company
-                    : `${c.note} · awaiting Master Admin`,
+                render: (c) => {
+                  if (c.kind === "Used") {
+                    const company =
+                      byId.get(String(c.leadId ?? ""))?.company ||
+                      c.leadCompany ||
+                      (c.note
+                        ? String(c.note).replace(/^Unlocked\s+/i, "").trim()
+                        : "");
+                    return company || "Unlocked contact";
+                  }
+                  if (c.kind === "Allocated") {
+                    return `${c.note || "Credit top-up request"} · approved by Master Admin`;
+                  }
+                  if (c.kind === "Allocation") {
+                    return c.note || "Credits allocated by Master Admin";
+                  }
+                  return `${c.note || "Credit top-up request"} · awaiting Master Admin`;
+                },
               },
               {
                 key: "a",

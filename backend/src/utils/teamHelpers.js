@@ -1,3 +1,18 @@
+export function toIstDateIso(value = new Date()) {
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d.getTime())) return new Date().toISOString().slice(0, 10);
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: process.env.APP_TIMEZONE || "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
 export function normalizeRoleSlug(role = "") {
   const lower = String(role || "").toLowerCase().trim();
   if (lower === "support_admin" || lower.includes("support")) {

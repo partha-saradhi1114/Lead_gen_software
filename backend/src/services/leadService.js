@@ -15,6 +15,7 @@ import {
   formatIndianPhone,
   normalizeRoleSlug,
   roleDisplayLabel,
+  toIstDateIso,
 } from "../utils/teamHelpers.js";
 
 function buildReviewNotifications(leads = [], outcome, reviewedBy = "Master Admin", reason = "") {
@@ -463,7 +464,8 @@ export const leadService = {
         if (mongoose.Types.ObjectId.isValid(bdeIdentifier)) {
           user = await User.findById(bdeIdentifier);
         } else {
-          user = await User.findOne({ name: bdeIdentifier, role: "bde" });
+          const escapedBde = String(bdeIdentifier || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          user = await User.findOne({ name: new RegExp(`^${escapedBde}$`, "i"), role: "bde" });
         }
 
         if (user) {
@@ -1255,7 +1257,11 @@ export const leadService = {
     const req = leadStore.requestCredits(bdeName, amount, reason);
     if (getDbStatus()) {
       try {
-        const user = await User.findOne({ name: bdeName, role: "bde" }).lean();
+        const escapedBde = String(bdeName || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const user = await User.findOne({
+          name: new RegExp(`^${escapedBde}$`, "i"),
+          role: "bde",
+        }).lean();
         if (user) {
           await CreditTransaction.create({
             bdeId: user._id,
@@ -1583,16 +1589,21 @@ export const leadService = {
           leads.map(mapLead),
         );
 
+        const companyByLeadId = new Map(
+          mappedLeads.map((l) => [String(l.id), l.company || ""]),
+        );
+
         const mongoCreditLog =
           Array.isArray(creditTxDocs) && creditTxDocs.length > 0
             ? creditTxDocs.map((tx) => {
-                const on = tx.createdAt
-                  ? new Date(tx.createdAt).toISOString().slice(0, 10)
-                  : new Date().toISOString().slice(0, 10);
+                const txDate = tx.createdAt ? new Date(tx.createdAt) : new Date();
+                const on = toIstDateIso(txDate);
+                const timestamp = !isNaN(txDate.getTime()) ? txDate.toISOString() : undefined;
                 if (tx.type === "request") {
                   return {
                     id: tx._id?.toString(),
                     on,
+                    timestamp,
                     bde: tx.bdeName,
                     kind: tx.status === "approved" ? "Allocated" : "Requested",
                     amount: Math.abs(Number(tx.amount) || 0),
@@ -1601,21 +1612,30 @@ export const leadService = {
                   };
                 }
                 if (tx.type === "unlock") {
+                  const leadIdStr = tx.leadId ? tx.leadId.toString() : undefined;
+                  const resolvedCompany =
+                    tx.leadCompany ||
+                    (leadIdStr ? companyByLeadId.get(leadIdStr) : "") ||
+                    (tx.description ? String(tx.description).replace(/^Unlocked\s+lead\s+/i, "").replace(/\s*\(-1 credit\)$/i, "").trim() : "") ||
+                    "";
                   return {
                     id: tx._id?.toString(),
                     on,
+                    timestamp,
                     bde: tx.bdeName,
                     kind: "Used",
                     amount: Math.abs(Number(tx.amount) || 1),
-                    leadId: tx.leadId ? tx.leadId.toString() : undefined,
-                    note: tx.leadCompany
-                      ? `Unlocked ${tx.leadCompany}`
+                    leadId: leadIdStr,
+                    leadCompany: resolvedCompany || undefined,
+                    note: resolvedCompany
+                      ? `Unlocked ${resolvedCompany}`
                       : tx.description || "Unlocked lead contact",
                   };
                 }
                 return {
                   id: tx._id?.toString(),
                   on,
+                  timestamp,
                   bde: tx.bdeName,
                   kind: "Allocation",
                   amount: Math.abs(Number(tx.amount) || 0),

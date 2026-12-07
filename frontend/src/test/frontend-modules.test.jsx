@@ -2963,5 +2963,74 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       getFullStateSpy.mockRestore();
       loginSpy.mockRestore();
     });
+
+    it("renders /bde/credits with local timestamp dates, leadCompany fallback details, allocation labels, and live request updates", () => {
+      localStorage.setItem("token", "bde-test-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "bde",
+          name: "A Vishwa",
+          email: "vishwa@gmail.com",
+        }),
+      );
+      localStorage.setItem(
+        "leadgen_workspace_state",
+        JSON.stringify({
+          leads: [],
+          bdes: [{ name: "A Vishwa", allocated: 500, used: 1 }],
+          credits: { allocated: 500, used: 1 },
+          batches: [],
+          assignments: [],
+          creditLog: [
+            {
+              id: "tx-unlock-1",
+              on: "2026-12-07",
+              timestamp: "2026-12-07T08:30:00.000Z",
+              bde: "A Vishwa",
+              kind: "Used",
+              amount: 1,
+              leadId: "missing-lead-id",
+              leadCompany: "Apex Biotech Labs",
+              note: "Unlocked Apex Biotech Labs",
+            },
+            {
+              id: "tx-alloc-1",
+              on: "2026-12-07",
+              timestamp: "2026-12-07T09:00:00.000Z",
+              bde: "A Vishwa",
+              kind: "Allocation",
+              amount: 100,
+              note: "Manual allocation of 100 credits by Admin",
+            },
+          ],
+        }),
+      );
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/bde/credits"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      // LeadCompany fallback shows cleanly instead of blank Details
+      expect(screen.getByText("Apex Biotech Labs")).toBeInTheDocument();
+      expect(screen.getByText("Contact unlocked")).toBeInTheDocument();
+      expect(screen.getByText("Credits allocated")).toBeInTheDocument();
+      expect(screen.getByText("Manual allocation of 100 credits by Admin")).toBeInTheDocument();
+      expect(screen.getAllByText(/07-Dec-2026/i).length).toBeGreaterThanOrEqual(2);
+
+      // Submitting a top-up request updates Credit activity dynamically
+      fireEvent.change(screen.getByPlaceholderText(/New campaign leads assigned this week/i), {
+        target: { value: "Outbound hospital campaign" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /Send request/i }));
+      expect(screen.getByText("Top-up requested")).toBeInTheDocument();
+      expect(
+        screen.getByText(/Outbound hospital campaign · awaiting Master Admin/i),
+      ).toBeInTheDocument();
+    });
   });
 });

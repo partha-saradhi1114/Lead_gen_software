@@ -27,6 +27,7 @@ import {
   formatIndianPhone,
   normalizeRoleSlug,
   roleDisplayLabel,
+  toIstDateIso,
 } from "../utils/teamHelpers.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -243,7 +244,7 @@ class LeadGenStore {
     let count = 0;
     const now = new Date();
     const nowIso = now.toISOString();
-    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const todayLocal = toIstDateIso(now);
     const byUploader = new Map();
 
     this.state.leads = this.state.leads.map((l) => {
@@ -304,7 +305,7 @@ class LeadGenStore {
     let count = 0;
     const now = new Date();
     const nowIso = now.toISOString();
-    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const todayLocal = toIstDateIso(now);
     const byUploader = new Map();
 
     this.state.leads = this.state.leads.map((l) => {
@@ -375,13 +376,14 @@ class LeadGenStore {
     targetBde.allocated += numAmount;
     this.state.credits.allocated += numAmount;
 
-    const d = new Date();
-    const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayLocal = toIstDateIso(now);
 
     // If there was a pending credit request for this BDE, mark it approved
     if (Array.isArray(this.state.creditRequests)) {
       const pendingReq = this.state.creditRequests.find(
-        (r) => r.bde === bde && r.status === "pending"
+        (r) => String(r.bde || "").toLowerCase() === String(bde || "").toLowerCase() && r.status === "pending"
       );
       if (pendingReq) {
         pendingReq.status = "approved";
@@ -392,7 +394,8 @@ class LeadGenStore {
     this.state.creditLog = this.state.creditLog || [];
     this.state.creditLog.unshift({
       on: todayLocal,
-      bde,
+      timestamp: nowIso,
+      bde: targetBde.name,
       kind: "Allocation",
       amount: numAmount,
       note: `Master Admin allocated ${numAmount} credits`,
@@ -842,7 +845,7 @@ class LeadGenStore {
 
     const now = new Date();
     const nowIso = now.toISOString();
-    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const todayLocal = toIstDateIso(now);
 
     lead.unlockedBy = lead.unlockedBy || [];
     if (!lead.unlockedBy.includes(bde)) lead.unlockedBy.push(bde);
@@ -876,10 +879,12 @@ class LeadGenStore {
     this.state.creditLog = this.state.creditLog || [];
     this.state.creditLog.unshift({
       on: todayLocal,
+      timestamp: nowIso,
       bde,
       kind: "Used",
       amount: UNLOCK_COST,
       leadId: lead.id,
+      leadCompany: lead.company || "",
       note: `Unlocked ${lead.company}`,
     });
 
@@ -977,8 +982,9 @@ class LeadGenStore {
   }
 
   requestCredits(bde, amount, reason) {
-    const d = new Date();
-    const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayLocal = toIstDateIso(now);
     this.state.creditRequests = this.state.creditRequests || [];
     const req = {
       id: Date.now(),
@@ -993,6 +999,7 @@ class LeadGenStore {
     this.state.creditLog = this.state.creditLog || [];
     this.state.creditLog.unshift({
       on: todayLocal,
+      timestamp: nowIso,
       bde,
       kind: "Requested",
       amount: Number(amount),
