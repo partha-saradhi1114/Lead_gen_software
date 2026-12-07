@@ -1126,6 +1126,7 @@ export const leadService = {
             });
             await lead.save();
 
+            const leadLabel = lead.company || lead.contact || "Individual Lead";
             await CreditTransaction.create({
               bdeId: user._id,
               bdeName: user.name,
@@ -1133,8 +1134,8 @@ export const leadService = {
               type: "unlock",
               balanceAfter: debitedUser.credits,
               leadId: lead._id,
-              leadCompany: lead.company,
-              description: `Unlocked lead ${lead.company} (-1 credit)`,
+              leadCompany: leadLabel,
+              description: `Unlocked ${leadLabel} (-1 credit)`,
             });
           }
         }
@@ -1589,13 +1590,27 @@ export const leadService = {
           leads.map(mapLead),
         );
 
-        const companyByLeadId = new Map(
-          mappedLeads.map((l) => [String(l.id), l.company || ""]),
+        const labelByLeadId = new Map(
+          mappedLeads.map((l) => [String(l.id), l.company || l.contact || ""]),
         );
 
+        const seenUnlockKeys = new Set();
+        const dedupedTxDocs = Array.isArray(creditTxDocs)
+          ? creditTxDocs.filter((tx) => {
+              if (tx.type !== "unlock") return true;
+              const leadKey = tx.leadId
+                ? tx.leadId.toString()
+                : `legacy:${toIstDateIso(tx.createdAt || new Date())}:${String(tx.leadCompany || tx.description || "").trim()}`;
+              const unlockKey = `${String(tx.bdeName || "").toLowerCase().trim()}::${leadKey}`;
+              if (seenUnlockKeys.has(unlockKey)) return false;
+              seenUnlockKeys.add(unlockKey);
+              return true;
+            })
+          : [];
+
         const mongoCreditLog =
-          Array.isArray(creditTxDocs) && creditTxDocs.length > 0
-            ? creditTxDocs.map((tx) => {
+          dedupedTxDocs.length > 0
+            ? dedupedTxDocs.map((tx) => {
                 const txDate = tx.createdAt ? new Date(tx.createdAt) : new Date();
                 const on = toIstDateIso(txDate);
                 const timestamp = !isNaN(txDate.getTime()) ? txDate.toISOString() : undefined;
@@ -1613,11 +1628,26 @@ export const leadService = {
                 }
                 if (tx.type === "unlock") {
                   const leadIdStr = tx.leadId ? tx.leadId.toString() : undefined;
+                  const parsedDesc = tx.description
+                    ? String(tx.description)
+                        .replace(/^Unlocked\s+lead\s+/i, "")
+                        .replace(/^Unlocked\s+/i, "")
+                        .replace(/\s*\(-?\d+\s*credits?\)$/i, "")
+                        .trim()
+                    : "";
+                  const cleanDesc =
+                    parsedDesc && !/^(null|undefined|lead null)$/i.test(parsedDesc)
+                      ? parsedDesc
+                      : "";
+                  const rawTxCompany =
+                    tx.leadCompany && !/^(null|undefined)$/i.test(String(tx.leadCompany).trim())
+                      ? String(tx.leadCompany).trim()
+                      : "";
                   const resolvedCompany =
-                    tx.leadCompany ||
-                    (leadIdStr ? companyByLeadId.get(leadIdStr) : "") ||
-                    (tx.description ? String(tx.description).replace(/^Unlocked\s+lead\s+/i, "").replace(/\s*\(-1 credit\)$/i, "").trim() : "") ||
-                    "";
+                    rawTxCompany ||
+                    (leadIdStr ? labelByLeadId.get(leadIdStr) : "") ||
+                    cleanDesc ||
+                    "Individual Lead";
                   return {
                     id: tx._id?.toString(),
                     on,
@@ -1626,10 +1656,8 @@ export const leadService = {
                     kind: "Used",
                     amount: Math.abs(Number(tx.amount) || 1),
                     leadId: leadIdStr,
-                    leadCompany: resolvedCompany || undefined,
-                    note: resolvedCompany
-                      ? `Unlocked ${resolvedCompany}`
-                      : tx.description || "Unlocked lead contact",
+                    leadCompany: resolvedCompany,
+                    note: `Unlocked ${resolvedCompany}`,
                   };
                 }
                 return {

@@ -80,7 +80,7 @@ export function getResearcherDisplayName(lead) {
     if (!raw || typeof raw !== "string") continue;
     const trimmed = raw.trim();
     if (!trimmed) continue;
-    if (/^[0-9a-fA-F]{24}$/.test(trimmed) || trimmed.length > 20) continue;
+    if (/^[0-9a-fA-F]{24}$/.test(trimmed)) continue;
     if (GENERIC_UPLOADER_LABELS.has(trimmed.toLowerCase())) continue;
     return trimmed;
   }

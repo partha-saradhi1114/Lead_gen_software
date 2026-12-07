@@ -876,6 +876,7 @@ class LeadGenStore {
       });
     }
 
+    const leadLabel = lead.company || lead.contact || "Individual Lead";
     this.state.creditLog = this.state.creditLog || [];
     this.state.creditLog.unshift({
       on: todayLocal,
@@ -884,8 +885,8 @@ class LeadGenStore {
       kind: "Used",
       amount: UNLOCK_COST,
       leadId: lead.id,
-      leadCompany: lead.company || "",
-      note: `Unlocked ${lead.company}`,
+      leadCompany: leadLabel,
+      note: `Unlocked ${leadLabel}`,
     });
 
     this.persistState();

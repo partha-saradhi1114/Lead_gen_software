@@ -172,13 +172,24 @@ export default function BdeCredits() {
                 className: "max-w-64 truncate",
                 render: (c) => {
                   if (c.kind === "Used") {
-                    const company =
-                      byId.get(String(c.leadId ?? ""))?.company ||
-                      c.leadCompany ||
-                      (c.note
-                        ? String(c.note).replace(/^Unlocked\s+/i, "").trim()
-                        : "");
-                    return company || "Unlocked contact";
+                    const matched = byId.get(String(c.leadId ?? ""));
+                    const fromLead = matched?.company || matched?.contact || "";
+                    const fromTx =
+                      c.leadCompany && !/^(null|undefined)$/i.test(String(c.leadCompany).trim())
+                        ? String(c.leadCompany).trim()
+                        : "";
+                    const parsedNote = c.note
+                      ? String(c.note)
+                          .replace(/^Unlocked\s+lead\s+/i, "")
+                          .replace(/^Unlocked\s+/i, "")
+                          .replace(/\s*\(-?\d+\s*credits?\)$/i, "")
+                          .trim()
+                      : "";
+                    const cleanNote =
+                      parsedNote && !/^(null|undefined|lead null)$/i.test(parsedNote)
+                        ? parsedNote
+                        : "";
+                    return fromLead || fromTx || cleanNote || "Individual Lead";
                   }
                   if (c.kind === "Allocated") {
                     return `${c.note || "Credit top-up request"} · approved by Master Admin`;

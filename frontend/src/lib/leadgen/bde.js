@@ -333,6 +333,8 @@ export function bdeReducer(state, action) {
       const unlockedLead = (state.leads || []).find(
         (l) => String(l.id) === String(action.leadId),
       );
+      const unlockedLabel =
+        unlockedLead?.company || unlockedLead?.contact || "Individual Lead";
 
       return {
         ...s,
@@ -363,10 +365,8 @@ export function bdeReducer(state, action) {
             kind: "Used",
             amount: UNLOCK_COST,
             leadId: a.leadId,
-            leadCompany: unlockedLead?.company || "",
-            note: unlockedLead?.company
-              ? `Unlocked ${unlockedLead.company}`
-              : "Unlocked lead contact",
+            leadCompany: unlockedLabel,
+            note: `Unlocked ${unlockedLabel}`,
           },
           ...(state.creditLog ?? []),
         ],
