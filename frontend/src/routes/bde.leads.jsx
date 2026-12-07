@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, LockOpen, Pencil, X } from "lucide-react";
+import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
 import { CompanyName } from "@/components/common/CompanyName";
+import {
+  DownloadLeadsButton,
+  ExportApprovalDialog,
+  useExportPermission,
+} from "@/components/common/ExportApprovalDialog";
 import { SearchBox, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +31,7 @@ import {
   normalizeStage,
 } from "@/lib/leadgen/bde";
 import { fmt, formatDate, markBdeLeadsSeen } from "@/lib/leadgen/data";
+import { exportRows } from "@/lib/leadgen/excel";
 
 const BDE_CATEGORY_OPTIONS = [
   "Student/Corporate training",
@@ -60,6 +67,14 @@ export default function BdeLeads() {
   const data = useBdeData();
   const { rows, kpis, dispatch, bde } = data;
   const unlock = useUnlock(data);
+  const [exporting, setExporting] = useState(false);
+  const {
+    requiresApproval,
+    approvedRequest,
+    pendingRequest,
+    guardExport,
+    dialogProps,
+  } = useExportPermission("BDE My Leads", { forceBdeGate: true });
 
   useEffect(() => {
     if (bde) {
@@ -219,11 +234,66 @@ export default function BdeLeads() {
     );
   }, [rows, q, stage, filterParam, category, data.category]);
 
+  const handleExportLeads = async () => {
+    const filterSummary = [
+      stage !== "all" ? `Stage: ${stage}` : "All stages",
+      category ? `Category: ${category}` : "All categories",
+      q ? `Search: ${q}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    await guardExport({
+      recordCount: list.length,
+      filterSummary,
+      onApprovedExport: async () => {
+        try {
+          setExporting(true);
+          const exportData = list.map((r, idx) => {
+            const revealed = shouldShowContactDetails(r);
+            return {
+              "S.No": idx + 1,
+              Company: r.lead?.company || "Individual · N/A",
+              Contact: r.lead?.contact || "—",
+              Category: r.lead?.category || data.category || "—",
+              Phone: revealed ? r.lead?.phone || "—" : mask(r.lead?.phone || ""),
+              Email: revealed ? r.lead?.email || "—" : mask(r.lead?.email || ""),
+              Assigned: formatDate(r.assignedOn),
+              Stage: r.stage || "New",
+              "Next Follow-up":
+                r.followUp && !r.followUp.done
+                  ? formatDate(r.followUp.on)
+                  : r.lead?.followUpDate
+                    ? formatDate(r.lead.followUpDate)
+                    : "—",
+            };
+          });
+          await exportRows("BDE_My_Leads.xlsx", "Leads", exportData);
+          toast.success(`Exported ${exportData.length} assigned leads`);
+        } catch (err) {
+          toast.error(err?.message || "Failed to export leads");
+        } finally {
+          setExporting(false);
+        }
+      },
+    });
+  };
+
   return (
     <Panel>
       <PanelHeader
         title={`My Assigned Leads (${fmt(list.length)}${list.length !== rows.length ? ` of ${fmt(rows.length)}` : ""})`}
         subtitle={`${(data.categories?.length || 0) > 1 ? "Verticals" : "Vertical"}: ${data.category || "Students / Education"} · Unlocking a contact uses ${UNLOCK_COST} credit · ${fmt(kpis.available)} credits available`}
+        actions={
+          <DownloadLeadsButton
+            requiresApproval={requiresApproval}
+            approvedRequest={approvedRequest}
+            pendingRequest={pendingRequest}
+            exporting={exporting}
+            disabled={list.length === 0}
+            onClick={handleExportLeads}
+          />
+        }
       />
       <Toolbar>
         <SearchBox
@@ -446,6 +516,7 @@ export default function BdeLeads() {
         dispatch={dispatch}
         bde={bde}
       />
+      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

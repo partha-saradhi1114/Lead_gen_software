@@ -81,8 +81,21 @@ export default function LeadAllocationPage() {
       });
   }, [state.leads]);
 
-  // Available BDEs
-  const bdes = state.bdes || [];
+  // Available active BDEs
+  const bdes = useMemo(() => {
+    const inactiveNames = new Set(
+      (state.team || [])
+        .filter(
+          (m) =>
+            String(m?.status || "Active").toLowerCase() === "inactive" ||
+            m?.active === false,
+        )
+        .map((m) => String(m?.name || "").toLowerCase()),
+    );
+    return (state.bdes || []).filter(
+      (b) => !inactiveNames.has(String(b?.name || "").toLowerCase()),
+    );
+  }, [state.bdes, state.team]);
 
   const filteredLeads = useMemo(() => {
     return approvedLeads.filter((l) => {

@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 import { api } from "../api";
+import { toast } from "sonner";
 import {
   LEAD_CATEGORIES,
   SEED_BDES,
@@ -15,7 +16,12 @@ import {
   SEED_TEAM,
   getMemberCategory,
 } from "./data";
-import { isMasterAdmin } from "./roles";
+import {
+  clearAuthSession,
+  getAuthToken,
+  isAnyAdmin,
+  isMasterAdmin,
+} from "./roles";
 import { leadGenReducer, selectKpis } from "./reducer";
 
 export const DEFAULT_SETTINGS = {
@@ -290,6 +296,10 @@ export function LeadGenProvider({ children }) {
             ...m,
             category,
             department: category,
+            status: m.status || (m.active === false ? "Inactive" : "Active"),
+            active:
+              m.active !== false &&
+              String(m.status || "Active").toLowerCase() !== "inactive",
             ...(localMember?.password && !m.password
               ? { password: localMember.password }
               : {}),
@@ -338,6 +348,9 @@ export function LeadGenProvider({ children }) {
 
   const syncFullStateFromServer = useCallback(
     ({ force = false } = {}) => {
+      const isTestEnv =
+        typeof import.meta !== "undefined" && import.meta.env?.MODE === "test";
+      if (!getAuthToken() && !isTestEnv) return;
       if (syncInFlightRef.current && !force) return;
       const startEpoch = mutationEpochRef.current;
       syncInFlightRef.current = true;
@@ -357,8 +370,18 @@ export function LeadGenProvider({ children }) {
             state: sanitizeServerState(serverState, stateRef.current?.team || []),
           });
         })
-        .catch(() => {
-          // Fall back gracefully to local in-memory seed data
+        .catch((err) => {
+          const msg = String(err?.message || "");
+          if (
+            msg.includes("This account is deactivated") ||
+            msg.includes("Session is no longer valid") ||
+            msg.includes("Invalid or expired authorization token")
+          ) {
+            clearAuthSession();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new Event("leadgen_auth_change"));
+            }
+          }
         })
         .finally(() => {
           syncInFlightRef.current = false;
@@ -368,43 +391,56 @@ export function LeadGenProvider({ children }) {
   );
 
   useEffect(() => {
-    syncFullStateFromServer({ force: true });
+    const isTestEnv =
+      typeof import.meta !== "undefined" && import.meta.env?.MODE === "test";
 
-    api
-      .getSettings?.()
-      .then((serverSettings) => {
-        if (
-          serverSettings &&
-          typeof serverSettings === "object" &&
-          Object.keys(serverSettings).length > 0
-        ) {
-          const currentStored = loadStoredSettings();
-          for (const [section, values] of Object.entries(serverSettings)) {
-            if (values && typeof values === "object") {
-              const cleanValues = { ...values };
-              if (
-                section === "general" &&
-                currentStored.general?.workspaceName &&
-                currentStored.general.workspaceName !== "Lead Generation Software" &&
-                cleanValues.workspaceName === "Lead Generation Software"
-              ) {
-                cleanValues.workspaceName = currentStored.general.workspaceName;
-                if (isMasterAdmin()) {
-                  api.updateSettings?.("general", {
-                    workspaceName: cleanValues.workspaceName,
-                  }).catch(() => {});
+    const syncWorkspace = () => {
+      if (!getAuthToken() && !isTestEnv) return;
+      syncFullStateFromServer({ force: true });
+
+      api
+        .getSettings?.()
+        .then((serverSettings) => {
+          if (
+            serverSettings &&
+            typeof serverSettings === "object" &&
+            Object.keys(serverSettings).length > 0
+          ) {
+            const currentStored = loadStoredSettings();
+            for (const [section, values] of Object.entries(serverSettings)) {
+              if (values && typeof values === "object") {
+                const cleanValues = { ...values };
+                if (
+                  section === "general" &&
+                  currentStored.general?.workspaceName &&
+                  currentStored.general.workspaceName !== "Lead Generation Software" &&
+                  cleanValues.workspaceName === "Lead Generation Software"
+                ) {
+                  cleanValues.workspaceName = currentStored.general.workspaceName;
+                  if (isMasterAdmin()) {
+                    api.updateSettings?.("general", {
+                      workspaceName: cleanValues.workspaceName,
+                    }).catch(() => {});
+                  }
                 }
+                localDispatch({
+                  type: "updateSettings",
+                  section,
+                  values: cleanValues,
+                });
               }
-              localDispatch({
-                type: "updateSettings",
-                section,
-                values: cleanValues,
-              });
             }
           }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    };
+
+    syncWorkspace();
+
+    if (!isTestEnv && typeof window !== "undefined") {
+      window.addEventListener("leadgen_auth_change", syncWorkspace);
+      return () => window.removeEventListener("leadgen_auth_change", syncWorkspace);
+    }
   }, [syncFullStateFromServer]);
 
   // Synchronize settings changes to localStorage and dynamic document tab title
@@ -568,10 +604,14 @@ export function LeadGenProvider({ children }) {
     };
   }, [isTestEnv, syncFullStateFromServer]);
 
-  const runTrackedMutation = (promise) => {
+  const runTrackedMutation = (promise, { onError } = {}) => {
     pendingMutationsRef.current += 1;
     Promise.resolve(promise)
-      .catch(() => {})
+      .catch((err) => {
+        if (!isTestEnv && typeof onError === "function") {
+          onError(err);
+        }
+      })
       .finally(() => {
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
         if (!isTestEnv && pendingMutationsRef.current === 0) {
@@ -659,7 +699,35 @@ export function LeadGenProvider({ children }) {
         );
         break;
       case "addMember":
-        runTrackedMutation(api.addTeamMember(action.member));
+        runTrackedMutation(api.addTeamMember(action.member), {
+          onError: (err) => {
+            const msg = err?.message || "Failed to save team member on server";
+            toast.error(msg);
+          },
+        });
+        break;
+      case "updateMember":
+        if (isAnyAdmin()) {
+          runTrackedMutation(
+            api.updateTeamMember?.(
+              action.id || action.originalEmail || action.member?.email,
+              {
+                ...(action.member || {}),
+                ...(action.originalEmail ? { originalEmail: action.originalEmail } : {}),
+              },
+            ),
+            {
+              onError: (err) => {
+                const msg = err?.message || "Failed to update team member on server";
+                toast.error(
+                  msg.includes("404")
+                    ? "Backend server route missing (HTTP 404). Please restart the backend server."
+                    : msg,
+                );
+              },
+            },
+          );
+        }
         break;
       case "updateMemberDownloadPermission":
         if (isMasterAdmin()) {

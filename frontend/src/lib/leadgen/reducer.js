@@ -10,6 +10,36 @@ import {
 } from "./data";
 import { bdeReducer } from "./bde";
 
+function resolveMemberRoleSlug(role = "") {
+  const lower = String(role || "").toLowerCase().trim();
+  if (lower === "support_admin" || lower.includes("support")) return "support_admin";
+  if (lower === "admin" || lower.includes("admin")) return "admin";
+  if (lower === "ra" || lower.includes("research") || lower.includes("analyst")) {
+    return "ra";
+  }
+  return "bde";
+}
+
+function resolveDownloadTarget(sourcePage = "", roleSlug = "support_admin") {
+  const src = String(sourcePage || "").toLowerCase();
+  if (src.includes("bde") && src.includes("follow")) {
+    return { actionUrl: "/bde/follow-ups", actionLabel: "Open Follow-ups" };
+  }
+  if (src.includes("bde") || roleSlug === "bde") {
+    return { actionUrl: "/bde/leads", actionLabel: "Open My Leads" };
+  }
+  if (src.includes("ra approval") || src.includes("status")) {
+    return { actionUrl: "/ra/status", actionLabel: "Open Approval Status" };
+  }
+  if (src.includes("ra my uploads") || src.includes("upload")) {
+    return { actionUrl: "/ra/uploads", actionLabel: "Open My Uploads" };
+  }
+  if (src.includes("ra report") || roleSlug === "ra") {
+    return { actionUrl: "/ra/reports", actionLabel: "Open Reports" };
+  }
+  return { actionUrl: "/reports", actionLabel: "Open Reports" };
+}
+
 export function leadGenReducer(state, action) {
   if (action.type === "hydrate") {
     const existingSettings = state?.settings || {};
@@ -481,6 +511,7 @@ export function leadGenReducer(state, action) {
         m.category?.trim() ||
         m.department?.trim() ||
         (isSupportAdminRole ? "Operations Administration" : "Student/Corporate training");
+      const nextStatus = m.status || "Active";
       const cleanMember = {
         name: m.name.trim(),
         email: m.email.trim(),
@@ -488,8 +519,9 @@ export function leadGenReducer(state, action) {
         role: m.role || "BDE",
         category: finalCat,
         department: finalCat,
-        allowDownload: isSupportAdminRole ? Boolean(m.allowDownload) : false,
-        status: m.status || "Active",
+        allowDownload: Boolean(m.allowDownload),
+        status: nextStatus,
+        active: nextStatus.toLowerCase() === "active",
         ...(m.password ? { password: m.password } : {}),
       };
       const existingIdx = state.team.findIndex(
@@ -509,6 +541,7 @@ export function leadGenReducer(state, action) {
             ...state.bdes,
             {
               name: cleanMember.name,
+              category: cleanMember.category,
               allocated: 500,
               used: 0,
               connected: 0,
@@ -526,10 +559,140 @@ export function leadGenReducer(state, action) {
             : state.credits,
       };
     }
+    case "updateMember": {
+      const updates = action.member || {};
+      const targetId = String(action.id ?? updates.id ?? "").toLowerCase();
+      const targetEmail = String(
+        action.originalEmail ?? action.email ?? updates.email ?? "",
+      ).toLowerCase();
+
+      let prevName = "";
+      let prevRole = "";
+      let updatedMember = null;
+
+      const nextTeam = (state.team || []).map((tm) => {
+        const idMatch =
+          targetId && String(tm.id ?? "").toLowerCase() === targetId;
+        const emailMatch =
+          targetEmail && String(tm.email ?? "").toLowerCase() === targetEmail;
+        if (!idMatch && !emailMatch) return tm;
+
+        prevName = tm.name;
+        prevRole = tm.role;
+        const nextStatus =
+          updates.status !== undefined
+            ? updates.status
+            : updates.active !== undefined
+              ? updates.active
+                ? "Active"
+                : "Inactive"
+              : tm.status || (tm.active === false ? "Inactive" : "Active");
+        const nextCategory =
+          updates.category !== undefined || updates.department !== undefined
+            ? (updates.category ?? updates.department)
+            : tm.category || tm.department || "Student/Corporate training";
+        const nextRole = updates.role !== undefined ? updates.role : tm.role;
+
+        updatedMember = {
+          ...tm,
+          ...(updates.name !== undefined ? { name: String(updates.name).trim() } : {}),
+          ...(updates.firstName !== undefined ? { firstName: updates.firstName } : {}),
+          ...(updates.lastName !== undefined ? { lastName: updates.lastName } : {}),
+          ...(updates.email !== undefined
+            ? { email: String(updates.email).trim().toLowerCase() }
+            : {}),
+          ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+          role: nextRole,
+          category: nextCategory,
+          department: nextCategory,
+          status: nextStatus,
+          active: String(nextStatus).toLowerCase() === "active",
+          allowDownload:
+            updates.allowDownload !== undefined
+              ? Boolean(updates.allowDownload)
+              : Boolean(tm.allowDownload),
+          ...(updates.password && String(updates.password).trim()
+            ? { password: String(updates.password).trim() }
+            : {}),
+        };
+        return updatedMember;
+      });
+
+      if (!updatedMember) return state;
+
+      let nextBdes = state.bdes || [];
+      let nextCredits = state.credits;
+      let nextLeads = state.leads || [];
+      const wasBde = resolveMemberRoleSlug(prevRole) === "bde";
+      const isNowBde = resolveMemberRoleSlug(updatedMember.role) === "bde";
+
+      if (wasBde || isNowBde) {
+        const bdeIdx = nextBdes.findIndex(
+          (b) => String(b.name || "").toLowerCase() === String(prevName || "").toLowerCase(),
+        );
+        if (bdeIdx >= 0) {
+          nextBdes = nextBdes.map((b, idx) =>
+            idx === bdeIdx
+              ? {
+                  ...b,
+                  name: updatedMember.name,
+                  category: updatedMember.category || b.category,
+                }
+              : b,
+          );
+        } else if (isNowBde) {
+          nextBdes = [
+            ...nextBdes,
+            {
+              name: updatedMember.name,
+              category: updatedMember.category || "Student/Corporate training",
+              allocated: 500,
+              used: 0,
+              connected: 0,
+              interested: 0,
+            },
+          ];
+          nextCredits = {
+            ...nextCredits,
+            allocated: (nextCredits?.allocated || 0) + 500,
+          };
+        }
+
+        if (prevName && updatedMember.name && prevName !== updatedMember.name) {
+          nextLeads = nextLeads.map((l) => {
+            const matchesAny =
+              l.assignedName === prevName ||
+              l.assignedTo === prevName ||
+              (Array.isArray(l.assignedBdes) && l.assignedBdes.includes(prevName));
+            if (!matchesAny) return l;
+            return {
+              ...l,
+              ...(l.assignedName === prevName ? { assignedName: updatedMember.name } : {}),
+              ...(l.assignedTo === prevName ? { assignedTo: updatedMember.name } : {}),
+              ...(Array.isArray(l.assignedBdes)
+                ? {
+                    assignedBdes: l.assignedBdes.map((n) =>
+                      n === prevName ? updatedMember.name : n,
+                    ),
+                  }
+                : {}),
+            };
+          });
+        }
+      }
+
+      return {
+        ...state,
+        team: nextTeam,
+        bdes: nextBdes,
+        credits: nextCredits,
+        leads: nextLeads,
+      };
+    }
     case "updateMemberDownloadPermission": {
       const targetId = String(action.id ?? "").toLowerCase();
       const targetEmail = String(action.email ?? "").toLowerCase();
-      let matchedSupport = null;
+      let matchedMember = null;
       const nextTeam = (state.team || []).map((tm) => {
         const idMatch =
           targetId && String(tm.id ?? "").toLowerCase() === targetId;
@@ -537,32 +700,36 @@ export function leadGenReducer(state, action) {
           targetEmail && String(tm.email ?? "").toLowerCase() === targetEmail;
         if (!idMatch && !emailMatch) return tm;
         const updated = { ...tm, allowDownload: Boolean(action.allowDownload) };
-        if ((tm.role || "").toLowerCase().includes("support")) {
-          matchedSupport = updated;
-        }
+        matchedMember = updated;
         return updated;
       });
-      const permNotifs = matchedSupport
-        ? pushCustomNotifications([
-            {
-              id: `dl_perm_${Date.now()}_${String(matchedSupport.email || matchedSupport.name).toLowerCase()}`,
-              type: "download_permission_updated",
-              role: "admin",
-              targetRole: "support_admin",
-              targetUser: matchedSupport.name,
-              targetEmail: matchedSupport.email,
-              title: matchedSupport.allowDownload
-                ? "Direct lead download permission enabled"
-                : "Direct lead download permission disabled",
-              message: matchedSupport.allowDownload
-                ? "Master Admin granted direct report export permission without approval requests."
-                : "Master Admin updated your export permission to require Master approval.",
-              tone: matchedSupport.allowDownload ? "green" : "amber",
-              actionUrl: "/reports",
-              actionLabel: "Open Reports",
-            },
-          ])
-        : [];
+      const roleSlug = matchedMember
+        ? resolveMemberRoleSlug(matchedMember.role)
+        : "support_admin";
+      const notifRole = roleSlug === "support_admin" ? "admin" : roleSlug;
+      const { actionUrl, actionLabel } = resolveDownloadTarget("", roleSlug);
+      const permNotifs =
+        matchedMember && roleSlug !== "admin"
+          ? pushCustomNotifications([
+              {
+                id: `dl_perm_${Date.now()}_${String(matchedMember.email || matchedMember.name).toLowerCase()}`,
+                type: "download_permission_updated",
+                role: notifRole,
+                targetRole: roleSlug,
+                targetUser: matchedMember.name,
+                targetEmail: matchedMember.email,
+                title: matchedMember.allowDownload
+                  ? "Direct lead download permission enabled"
+                  : "Direct lead download permission disabled",
+                message: matchedMember.allowDownload
+                  ? "Master Admin granted direct lead download permission without approval requests."
+                  : "Master Admin updated your download permission to require Master approval.",
+                tone: matchedMember.allowDownload ? "green" : "amber",
+                actionUrl,
+                actionLabel,
+              },
+            ])
+          : [];
       return {
         ...state,
         team: nextTeam,
@@ -803,21 +970,28 @@ export function leadGenReducer(state, action) {
         }
         return r;
       });
+      const targetRole = targetReq
+        ? resolveMemberRoleSlug(targetReq.requestedByRole)
+        : "support_admin";
+      const notifRole = targetRole === "support_admin" ? "admin" : targetRole;
+      const { actionUrl, actionLabel } = targetReq
+        ? resolveDownloadTarget(targetReq.sourcePage, targetRole)
+        : { actionUrl: "/reports", actionLabel: "Open Reports" };
       const appNotifs = targetReq
         ? pushCustomNotifications([
             {
               id: `dl_approved_${targetReq.id}`,
               type: "download_approved",
-              role: "admin",
-              targetRole: "support_admin",
+              role: notifRole,
+              targetRole,
               targetUser: targetReq.requestedBy,
               targetEmail: targetReq.requestedByEmail || "",
               requestId: targetReq.id,
               title: `Download request approved for ${targetReq.sourcePage}`,
               message: `${targetReq.reviewedBy} approved your 1-time export from ${targetReq.sourcePage}.`,
               tone: "green",
-              actionUrl: "/reports",
-              actionLabel: "Open Reports",
+              actionUrl,
+              actionLabel,
             },
           ])
         : [];
@@ -843,21 +1017,28 @@ export function leadGenReducer(state, action) {
         }
         return r;
       });
+      const targetRole = targetReq
+        ? resolveMemberRoleSlug(targetReq.requestedByRole)
+        : "support_admin";
+      const notifRole = targetRole === "support_admin" ? "admin" : targetRole;
+      const { actionUrl, actionLabel } = targetReq
+        ? resolveDownloadTarget(targetReq.sourcePage, targetRole)
+        : { actionUrl: "/reports", actionLabel: "View Reports" };
       const rejNotifs = targetReq
         ? pushCustomNotifications([
             {
               id: `dl_rejected_${targetReq.id}`,
               type: "download_rejected",
-              role: "admin",
-              targetRole: "support_admin",
+              role: notifRole,
+              targetRole,
               targetUser: targetReq.requestedBy,
               targetEmail: targetReq.requestedByEmail || "",
               requestId: targetReq.id,
               title: `Download request declined for ${targetReq.sourcePage}`,
               message: `${targetReq.reviewedBy} declined export from ${targetReq.sourcePage}: ${targetReq.rejectionReason}`,
               tone: "red",
-              actionUrl: "/reports",
-              actionLabel: "View Reports",
+              actionUrl,
+              actionLabel,
             },
           ])
         : [];

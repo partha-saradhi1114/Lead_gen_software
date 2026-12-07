@@ -13,7 +13,12 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useLeadGen } from "@/lib/leadgen/store";
-import { getStoredUser, isMasterAdmin, isSupportAdmin } from "@/lib/leadgen/roles";
+import {
+  getStoredUser,
+  isMasterAdmin,
+  isSupportAdmin,
+  normalizeUserRole,
+} from "@/lib/leadgen/roles";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -91,7 +96,7 @@ export function DownloadRequestsList({ memberFilter = null }) {
         <ShieldCheck className="mx-auto size-8 text-muted-foreground/50 mb-2" />
         {memberFilter
           ? `No download permission requests from ${memberFilter.name} yet.`
-          : supportAdmin
+          : !masterAdmin
             ? "You haven't requested any lead downloads yet."
             : "No download permission requests yet."}
       </div>
@@ -216,11 +221,13 @@ export function DownloadRequestsBanner() {
   const storedUser = getStoredUser();
   const masterAdmin = isMasterAdmin(storedUser);
   const supportAdmin = isSupportAdmin(storedUser);
+  const normRole = normalizeUserRole(storedUser);
+  const isRequesterRole = supportAdmin || normRole === "bde" || normRole === "ra";
   const requests = state?.downloadRequests || [];
   const [approvedBannerIds, setApprovedBannerIds] = useState(() => new Set());
 
   useEffect(() => {
-    if (!masterAdmin && !supportAdmin) return;
+    if (!masterAdmin && !isRequesterRole) return;
     api
       .getDownloadRequests()
       .then((list) => {
@@ -229,7 +236,7 @@ export function DownloadRequestsBanner() {
         }
       })
       .catch(() => {});
-  }, [masterAdmin, supportAdmin, dispatch]);
+  }, [masterAdmin, isRequesterRole, dispatch]);
 
   if (masterAdmin) {
     const pending = requests.filter((r) => r.status === "pending");
@@ -243,7 +250,7 @@ export function DownloadRequestsBanner() {
           </div>
           <div>
             <div className="font-bold text-amber-950">
-              {pending.length} Support Admin Download Request
+              {pending.length} Lead Download Request
               {pending.length > 1 ? "s" : ""} Pending Approval
             </div>
             <div className="text-amber-800">
@@ -285,7 +292,7 @@ export function DownloadRequestsBanner() {
     );
   }
 
-  if (supportAdmin) {
+  if (isRequesterRole) {
     const approved = requests.filter(
       (r) =>
         r.status === "approved" &&
@@ -300,11 +307,15 @@ export function DownloadRequestsBanner() {
     const targetUrl =
       ready.sourcePage === "RA My Uploads"
         ? "/ra/uploads"
-        : ready.sourcePage === "RA Reports"
-          ? "/ra/reports"
-          : ready.sourcePage === "BDE Follow-ups"
-            ? "/bde/follow-ups"
-            : "/reports";
+        : ready.sourcePage === "RA Approval Status"
+          ? "/ra/status"
+          : ready.sourcePage === "RA Reports"
+            ? "/ra/reports"
+            : ready.sourcePage === "BDE My Leads"
+              ? "/bde/leads"
+              : ready.sourcePage === "BDE Follow-ups"
+                ? "/bde/follow-ups"
+                : "/reports";
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/80 px-4 py-3 text-xs">
         <div className="flex items-center gap-2.5">

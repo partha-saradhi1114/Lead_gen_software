@@ -9,12 +9,18 @@ import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
 import { CompanyName } from "@/components/common/CompanyName";
+import {
+  DownloadLeadsButton,
+  ExportApprovalDialog,
+  useExportPermission,
+} from "@/components/common/ExportApprovalDialog";
 import { TabPills, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
-import { StageBadge } from "@/components/bde/StageBadge";
+import { StageBadge, mask } from "@/components/bde/StageBadge";
 import { UpdateLeadDialog } from "@/components/bde/UpdateLeadDialog";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { currentDate, fmt, formatDate } from "@/lib/leadgen/data";
+import { exportRows } from "@/lib/leadgen/excel";
 
 const LABEL = {
   overdue: "Overdue",
@@ -28,6 +34,14 @@ export default function BdeFollowUps() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const targetLeadId = searchParams.get("leadId");
+  const [exporting, setExporting] = useState(false);
+  const {
+    requiresApproval,
+    approvedRequest,
+    pendingRequest,
+    guardExport,
+    dialogProps,
+  } = useExportPermission("BDE Follow-ups", { forceBdeGate: true });
 
   // Keep track of follow-ups locked after pressing Done once
   const [lockedLeadIds, setLockedLeadIds] = useState(() => {
@@ -214,11 +228,54 @@ export default function BdeFollowUps() {
     (Boolean(activeFollowUp.followUp?.done) ||
       lockedLeadIds.has(String(activeFollowUp?.leadId)));
 
+  const handleExportFollowUps = async () => {
+    await guardExport({
+      recordCount: list.length,
+      filterSummary: `Tab: ${LABEL[tab] || tab}`,
+      onApprovedExport: async () => {
+        try {
+          setExporting(true);
+          const exportData = list.map((r, idx) => ({
+            "S.No": idx + 1,
+            Company: r.lead?.company || "Individual · N/A",
+            Contact: r.lead?.contact || "—",
+            Phone: r.unlocked ? r.lead?.phone || "—" : mask(r.lead?.phone || ""),
+            Note: r.followUp?.note || "—",
+            Stage: r.stage || "New",
+            Date: formatDate(
+              tab === "done"
+                ? (r.followUp?.doneOn ?? r.followUp?.on)
+                : r.followUp?.on,
+            ),
+          }));
+          await exportRows("BDE_Follow_Ups.xlsx", "FollowUps", exportData);
+          toast.success(`Exported ${exportData.length} follow-ups`);
+        } catch (err) {
+          toast.error(err?.message || "Failed to export follow-ups");
+        } finally {
+          setExporting(false);
+        }
+      },
+    });
+  };
+
   return (
     <Panel>
       <PanelHeader
         title="My Follow-ups"
         subtitle="Complete a call, or update the lead to reschedule"
+        actions={
+          <DownloadLeadsButton
+            requiresApproval={requiresApproval}
+            approvedRequest={approvedRequest}
+            pendingRequest={pendingRequest}
+            exporting={exporting}
+            disabled={list.length === 0}
+            onClick={handleExportFollowUps}
+            directLabel="Download Follow-ups"
+            requestLabel="Request Follow-up Download"
+          />
+        }
       />
 
       {/* If directed to a specific follow-up from notifications, show its full details card */}
@@ -430,6 +487,7 @@ export default function BdeFollowUps() {
         dispatch={dispatch}
         bde={bde}
       />
+      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Eye, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,6 +14,11 @@ import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
 import { CompanyName } from "@/components/common/CompanyName";
 import {
+  DownloadLeadsButton,
+  ExportApprovalDialog,
+  useExportPermission,
+} from "@/components/common/ExportApprovalDialog";
+import {
   FilterSelect,
   SearchBox,
   TabPills,
@@ -21,6 +27,7 @@ import {
 import { StatusBadge } from "@/components/dashboard/RaPerformanceCard";
 import { useRaData } from "@/components/ra/useRaData";
 import { formatDate } from "@/lib/leadgen/data";
+import { exportRows } from "@/lib/leadgen/excel";
 import { isCompanyCountryDisabledCategory } from "@/lib/leadgen/validation";
 
 function Remarks({ l }) {
@@ -60,6 +67,14 @@ export default function ApprovalStatus() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("all");
   const [open, setOpen] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const {
+    requiresApproval,
+    approvedRequest,
+    pendingRequest,
+    guardExport,
+    dialogProps,
+  } = useExportPermission("RA Approval Status", { forceRaGate: true });
   const counts = { all: leads.length, pending: 0, approved: 0, rejected: 0 };
   for (const l of leads) counts[l.status]++;
 
@@ -95,11 +110,59 @@ const CATEGORY_OPTIONS = [
     );
   }, [leads, tab, q, category]);
 
+  const handleExportStatus = async () => {
+    const filterSummary = [
+      tab !== "all" ? `Status: ${tab}` : "All statuses",
+      category !== "all" ? `Category: ${category}` : "All categories",
+      q ? `Search: ${q}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    await guardExport({
+      recordCount: rows.length,
+      filterSummary,
+      onApprovedExport: async () => {
+        try {
+          setExporting(true);
+          const data = rows.map((l, idx) => ({
+            "S.No": idx + 1,
+            "Company / Entity": l.company || "Individual · N/A",
+            "Contact Person": l.contact || "—",
+            Phone: l.phone || "—",
+            Email: l.email || "—",
+            Category: l.category || l.industry || "—",
+            Location: l.location || "—",
+            Source: l.source || "—",
+            Status: (l.status || "pending").toUpperCase(),
+            Submitted: formatDate(l.resubmittedOn ?? l.uploadedOn),
+          }));
+          await exportRows("RA_Approval_Status_Leads.xlsx", "Leads", data);
+          toast.success(`Exported ${data.length} leads`);
+        } catch (err) {
+          toast.error(err?.message || "Failed to export leads");
+        } finally {
+          setExporting(false);
+        }
+      },
+    });
+  };
+
   return (
     <Panel>
       <PanelHeader
         title="Approval Status"
         subtitle="Review decisions on the leads you've submitted"
+        actions={
+          <DownloadLeadsButton
+            requiresApproval={requiresApproval}
+            approvedRequest={approvedRequest}
+            pendingRequest={pendingRequest}
+            exporting={exporting}
+            disabled={rows.length === 0}
+            onClick={handleExportStatus}
+          />
+        }
       />
       <div className="mx-4 mb-2.5 flex items-center gap-2 rounded-md bg-tint-blue px-3 py-2 text-xs text-tint-blue-foreground">
         <ShieldCheck className="size-4 shrink-0" /> Only the Master Admin can
@@ -273,6 +336,7 @@ const CATEGORY_OPTIONS = [
           )}
         </DialogContent>
       </Dialog>
+      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

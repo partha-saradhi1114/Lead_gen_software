@@ -364,19 +364,32 @@ export function UploadLeadsDialog({ open, onOpenChange }) {
 
 export function AllocateCreditsDialog({ open, onOpenChange }) {
   const { state, dispatch } = useLeadGen();
-  const [bde, setBde] = useState(state.bdes[0]?.name ?? "");
+  const inactiveNames = new Set(
+    (state.team || [])
+      .filter(
+        (m) =>
+          String(m?.status || "Active").toLowerCase() === "inactive" ||
+          m?.active === false,
+      )
+      .map((m) => String(m?.name || "").toLowerCase()),
+  );
+  const activeBdes = (state.bdes || []).filter(
+    (b) => !inactiveNames.has(String(b?.name || "").toLowerCase()),
+  );
+  const selectableBdes = activeBdes.length > 0 ? activeBdes : state.bdes;
+  const [bde, setBde] = useState(selectableBdes[0]?.name ?? "");
   const [amount, setAmount] = useState("100");
   const row = state.bdes.find((b) => b.name === bde);
 
   useEffect(() => {
     if (open) {
       setBde((prev) =>
-        prev && state.bdes.some((b) => b.name === prev)
+        prev && selectableBdes.some((b) => b.name === prev)
           ? prev
-          : (state.bdes[0]?.name ?? ""),
+          : (selectableBdes[0]?.name ?? ""),
       );
     }
-  }, [open, state.bdes]);
+  }, [open, selectableBdes]);
 
   return (
     <FormDialog
@@ -400,7 +413,7 @@ export function AllocateCreditsDialog({ open, onOpenChange }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {state.bdes.map((b) => (
+            {selectableBdes.map((b) => (
               <SelectItem key={b.name} value={b.name}>
                 {b.name}
               </SelectItem>
@@ -569,7 +582,7 @@ export function AddMemberDialog({
         phone: phoneResult.formatted,
         role,
         ...(role === "BDE" && { category: resolvedCategory, department: resolvedCategory }),
-        ...(role === "Support Admin" && { allowDownload }),
+        allowDownload: canCreateSupportAdmin ? allowDownload : false,
         status,
         password: password.trim(),
       },
@@ -577,13 +590,14 @@ export function AddMemberDialog({
 
     onOpenChange(false);
     onMemberAdded?.(role);
+    const dlSummary = allowDownload
+      ? "Direct lead downloads pre-enabled"
+      : "Download requires Master approval";
     toast.success(`${fullName} added as ${role}`, {
       description:
         role === "BDE"
-          ? `Category: ${resolvedCategory} · Mobile: ${phoneResult.formatted}`
-          : role === "Support Admin"
-            ? `${allowDownload ? "Direct lead downloads pre-enabled" : "Download requires Master approval"} · Mobile: ${phoneResult.formatted}`
-            : `Mobile: ${phoneResult.formatted}`,
+          ? `Category: ${resolvedCategory} · ${dlSummary} · Mobile: ${phoneResult.formatted}`
+          : `${dlSummary} · Mobile: ${phoneResult.formatted}`,
     });
   };
 
@@ -964,7 +978,7 @@ export function AddMemberDialog({
         </p>
       </Field>
 
-      {role === "Support Admin" && canCreateSupportAdmin && (
+      {canCreateSupportAdmin && (
         <label
           htmlFor="m-allow-download"
           className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-3 transition-colors hover:bg-muted/70"
@@ -980,8 +994,8 @@ export function AddMemberDialog({
               Enable Lead Download Permission
             </div>
             <p className="text-[11px] text-muted-foreground leading-snug">
-              Pre-approve direct lead downloads so this Support Admin does not
-              need to request Master Admin approval each time.
+              Pre-approve direct lead downloads so this {role} does not need to
+              request Master Admin approval each time.
             </p>
           </div>
         </label>

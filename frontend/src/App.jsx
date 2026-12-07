@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import { LeadGenProvider, useLeadGen } from "@/lib/leadgen/store";
 import {
+  clearAuthSession,
   getAuthToken,
   getStoredUser,
   normalizeUserRole,
@@ -113,10 +114,39 @@ export function NotFound() {
 }
 
 export function ProtectedRoute({ children }) {
-  const token = getAuthToken();
-  const location = useLocation();
+  const [, setAuthVersion] = useState(0);
+  useEffect(() => {
+    const onAuthChange = () => setAuthVersion((v) => v + 1);
+    window.addEventListener("leadgen_auth_change", onAuthChange);
+    return () => window.removeEventListener("leadgen_auth_change", onAuthChange);
+  }, []);
 
-  if (!token) {
+  const token = getAuthToken();
+  const user = getStoredUser();
+  const location = useLocation();
+  const { state } = useLeadGen();
+
+  const matchedMember = (state?.team || []).find(
+    (m) =>
+      (user?.email && m?.email?.toLowerCase() === user.email.toLowerCase()) ||
+      (user?.id && m?.id && String(m.id) === String(user.id)),
+  );
+  const isDeactivated =
+    user?.active === false ||
+    String(user?.status || "Active").toLowerCase() === "inactive" ||
+    Boolean(
+      matchedMember &&
+        (matchedMember.active === false ||
+          String(matchedMember.status || "Active").toLowerCase() === "inactive"),
+    );
+
+  useEffect(() => {
+    if (token && isDeactivated) {
+      clearAuthSession();
+    }
+  }, [token, isDeactivated]);
+
+  if (!token || isDeactivated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 

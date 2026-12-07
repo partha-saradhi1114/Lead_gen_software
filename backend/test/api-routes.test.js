@@ -62,7 +62,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   it("POST /api/auth/login (Research Analyst) -> returns 200 with RA token after creation", async () => {
     const createRes = await fetch(`${BASE_URL}/team`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         name: "Priya M",
         email: "priya.m@leadgen.pro",
@@ -93,7 +96,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   it("POST /api/auth/login (BDE) -> returns 200 with BDE token after creation", async () => {
     const createRes = await fetch(`${BASE_URL}/team`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         name: "Ravi Kumar",
         email: "ravi.kumar@leadgen.pro",
@@ -187,7 +193,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 9. Full Initial State (Hydration endpoint for frontend)
   it("GET /api/leads/full-state -> returns 200 with clean ecosystem state and ingests initial test batch", async () => {
-    const res = await fetch(`${BASE_URL}/leads/full-state`);
+    const res = await fetch(`${BASE_URL}/leads/full-state`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data.leads));
@@ -199,7 +207,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
     const uploadRes = await fetch(`${BASE_URL}/leads/upload`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${raToken}`,
+      },
       body: JSON.stringify({
         batch: {
           id: "TEST-INIT-BT-1",
@@ -236,7 +247,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
       }),
     });
     assert.equal(uploadRes.status, 201);
-    const afterRes = await fetch(`${BASE_URL}/leads/full-state`);
+    const afterRes = await fetch(`${BASE_URL}/leads/full-state`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     const afterData = await afterRes.json();
     assert.ok(afterData.leads.length >= 3);
     sampleLeadId = afterData.leads[0].id;
@@ -244,7 +257,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 10. Filtered Leads Query: All leads
   it("GET /api/leads -> returns 200 with paginated leads and total count", async () => {
-    const res = await fetch(`${BASE_URL}/leads?limit=10&offset=0`);
+    const res = await fetch(`${BASE_URL}/leads?limit=10&offset=0`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(typeof data.total === "number");
@@ -254,7 +269,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 11. Filtered Leads Query: Status Filter
   it("GET /api/leads?status=approved -> returns 200 with approved leads only", async () => {
-    const res = await fetch(`${BASE_URL}/leads?status=approved&limit=5`);
+    const res = await fetch(`${BASE_URL}/leads?status=approved&limit=5`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data.leads));
@@ -266,7 +283,8 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   // 12. Filtered Leads Query: Category Filter
   it("GET /api/leads?category=Students / Education -> returns 200 with matching category", async () => {
     const res = await fetch(
-      `${BASE_URL}/leads?category=${encodeURIComponent("Students / Education")}&limit=5`
+      `${BASE_URL}/leads?category=${encodeURIComponent("Students / Education")}&limit=5`,
+      { headers: { Authorization: `Bearer ${adminToken}` } },
     );
     assert.equal(res.status, 200);
     const data = await res.json();
@@ -278,7 +296,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 13. Batches History
   it("GET /api/leads/batches -> returns 200 with batch upload list", async () => {
-    const res = await fetch(`${BASE_URL}/leads/batches`);
+    const res = await fetch(`${BASE_URL}/leads/batches`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data));
@@ -286,7 +306,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 14. BDE Credits Overview
   it("GET /api/leads/credits -> returns 200 with BDE credit allocations", async () => {
-    const res = await fetch(`${BASE_URL}/leads/credits`);
+    const res = await fetch(`${BASE_URL}/leads/credits`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(data && typeof data.allocated === "number");
@@ -297,7 +319,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   // 15. Single Lead Detail: Existing ID
   it("GET /api/leads/:id -> returns 200 with lead details", async () => {
     assert.ok(sampleLeadId, "Sample lead id must be available");
-    const res = await fetch(`${BASE_URL}/leads/${sampleLeadId}`);
+    const res = await fetch(`${BASE_URL}/leads/${sampleLeadId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.id, sampleLeadId);
@@ -306,20 +330,27 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 16. Single Lead Detail: Not Found
   it("GET /api/leads/non-existent-id -> returns 404", async () => {
-    const res = await fetch(`${BASE_URL}/leads/non-existent-lead-xyz-99999`);
+    const res = await fetch(`${BASE_URL}/leads/non-existent-lead-xyz-99999`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 404);
   });
 
   // 17. Approve Leads
   it("POST /api/leads/approve -> returns 200 and marks leads approved", async () => {
-    const fetchRes = await fetch(`${BASE_URL}/leads?status=pending&limit=2`);
+    const fetchRes = await fetch(`${BASE_URL}/leads?status=pending&limit=2`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     const { leads } = await fetchRes.json();
     assert.ok(leads.length > 0, "Need pending lead to test approve");
 
     const ids = leads.map((l) => l.id);
     const res = await fetch(`${BASE_URL}/leads/approve`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({ ids, reviewedBy: "Sriram" }),
     });
     assert.equal(res.status, 200);
@@ -331,14 +362,19 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 18. Reject Leads
   it("POST /api/leads/reject -> returns 200 and records rejection reason", async () => {
-    const fetchRes = await fetch(`${BASE_URL}/leads?status=pending&limit=1`);
+    const fetchRes = await fetch(`${BASE_URL}/leads?status=pending&limit=1`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     const { leads } = await fetchRes.json();
     assert.ok(leads.length > 0, "Need pending lead to test reject");
 
     const id = leads[0].id;
     const res = await fetch(`${BASE_URL}/leads/reject`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         ids: [id],
         reason: "Contact phone unverified during audit",
@@ -356,7 +392,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   it("POST /api/leads/allocate -> returns 200 and allocates credits to BDE", async () => {
     const res = await fetch(`${BASE_URL}/leads/allocate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         bde: "Ravi Kumar",
         amount: 50,
@@ -369,14 +408,19 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 20. Assign Leads
   it("POST /api/leads/assign -> returns 200 and assigns leads to BDE", async () => {
-    const fetchRes = await fetch(`${BASE_URL}/leads?status=approved&limit=2`);
+    const fetchRes = await fetch(`${BASE_URL}/leads?status=approved&limit=2`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     const { leads } = await fetchRes.json();
     assert.ok(leads.length > 0, "Need approved leads to assign");
 
     const leadIds = leads.map((l) => l.id);
     const res = await fetch(`${BASE_URL}/leads/assign`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         leadIds,
         bde: "Ravi Kumar",
@@ -392,7 +436,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     const testBatchId = `TEST-BATCH-${Date.now()}`;
     const res = await fetch(`${BASE_URL}/leads/upload`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${raToken}`,
+      },
       body: JSON.stringify({
         batch: {
           id: testBatchId,
@@ -427,12 +474,23 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     assert.ok(data.message.includes("uploaded successfully"));
   });
 
-  // 22. Unlock Lead Contact (BDE Action)
-  it("POST /api/leads/:id/unlock -> returns 200 and marks lead unlocked", async () => {
+  // 22. Unlock Lead Contact (BDE Action + Server-Side Masking Before Unlock)
+  it("POST /api/leads/:id/unlock -> masks locked lead contacts for BDE before unlock and reveals after", async () => {
     assert.ok(sampleLeadId);
+    const maskedRes = await fetch(`${BASE_URL}/leads/${sampleLeadId}`, {
+      headers: { Authorization: `Bearer ${bdeToken}` },
+    });
+    assert.equal(maskedRes.status, 200);
+    const maskedLead = await maskedRes.json();
+    assert.equal(maskedLead.phone, "Locked");
+    assert.equal(maskedLead.email, "Locked");
+
     const res = await fetch(`${BASE_URL}/leads/${sampleLeadId}/unlock`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${bdeToken}`,
+      },
       body: JSON.stringify({ bde: "Ravi Kumar" }),
     });
     assert.equal(res.status, 200);
@@ -441,6 +499,8 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     assert.ok(data.lead.unlockedBy.includes("Ravi Kumar"));
     assert.ok(data.lead.unlockedAt);
     assert.ok(Array.isArray(data.lead.unlockHistory));
+    assert.notEqual(data.lead.phone, "Locked");
+    assert.notEqual(data.lead.email, "Locked");
   });
 
   // 23. Update Lead Stage & Disposition
@@ -448,7 +508,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     assert.ok(sampleLeadId);
     const res = await fetch(`${BASE_URL}/leads/${sampleLeadId}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${bdeToken}`,
+      },
       body: JSON.stringify({
         stage: "interested",
         notes: "Campus placement coordinator requested corporate presentation",
@@ -464,7 +527,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   it("POST /api/leads/credits/request -> returns 200 and logs topup request", async () => {
     const res = await fetch(`${BASE_URL}/leads/credits/request`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${bdeToken}`,
+      },
       body: JSON.stringify({
         bde: "Ravi Kumar",
         amount: 250,
@@ -479,7 +545,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 25. Settings GET & POST
   it("GET /api/settings -> returns 200 with platform settings", async () => {
-    const res = await fetch(`${BASE_URL}/settings`);
+    const res = await fetch(`${BASE_URL}/settings`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(data.general);
@@ -489,7 +557,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   it("POST /api/settings -> returns 200 and persists settings section updates", async () => {
     const res = await fetch(`${BASE_URL}/settings`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         section: "credits",
         values: { costPerUnlock: 12, defaultMonthlyQuota: 600 },
@@ -502,18 +573,26 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
   });
 
   // 26. Team Management
-  it("GET /api/team -> returns 200 with team directory", async () => {
-    const res = await fetch(`${BASE_URL}/team`);
+  it("GET /api/team -> returns 200 with sanitized team directory (no passwords)", async () => {
+    const res = await fetch(`${BASE_URL}/team`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data));
     assert.ok(data.length > 0);
+    for (const m of data) {
+      assert.equal(m.password, undefined);
+    }
   });
 
   it("POST /api/team -> returns 201 Created and adds new team member", async () => {
     const res = await fetch(`${BASE_URL}/team`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         name: "Vikram Seth",
         email: "vikram.seth@leadgen.pro",
@@ -526,12 +605,16 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     const data = await res.json();
     assert.ok(data.message.includes("Team member added successfully"));
     assert.equal(data.member.name, "Vikram Seth");
+    assert.equal(data.member.password, undefined);
   });
 
   it("POST /api/team & PATCH /api/team/:id/download-permission -> persists and toggles Support Admin allowDownload", async () => {
     const res = await fetch(`${BASE_URL}/team`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         name: "Anand Support",
         email: "anand.support@gmail.com",
@@ -548,7 +631,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
       `${BASE_URL}/team/${encodeURIComponent(created.member.email)}/download-permission`,
       {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
         body: JSON.stringify({ allowDownload: false }),
       },
     );
@@ -557,8 +643,220 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     assert.equal(patched.member.allowDownload, false);
   });
 
+  it("POST /api/team & PATCH /api/team/:id -> allows editing member info, deactivating/activating login, and enabling BDE/RA download permission", async () => {
+    const createRes = await fetch(`${BASE_URL}/team`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: "Kiran Editable",
+        email: "kiran.edit@gmail.com",
+        role: "BDE",
+        phone: "9876543211",
+        password: "Pass@1234",
+        category: "Corporate firm",
+        status: "Inactive",
+        allowDownload: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.member.status, "Inactive");
+    assert.equal(created.member.active, false);
+    assert.equal(created.member.allowDownload, true);
+
+    // Inactive member cannot log in
+    const inactiveLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "kiran.edit@gmail.com",
+        password: "Pass@1234",
+      }),
+    });
+    assert.equal(inactiveLoginRes.status, 403);
+    const inactiveLoginBody = await inactiveLoginRes.json();
+    assert.equal(inactiveLoginBody.message, "This account is deactivated");
+
+    // Master Admin edits member info and activates account
+    const editRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent(created.member.email)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          name: "Kiran Updated",
+          phone: "9876543212",
+          role: "Research Analyst",
+          status: "Active",
+          allowDownload: true,
+        }),
+      },
+    );
+    assert.equal(editRes.status, 200);
+    const edited = await editRes.json();
+    assert.equal(edited.member.name, "Kiran Updated");
+    assert.equal(edited.member.role, "Research Analyst");
+    assert.equal(edited.member.status, "Active");
+    assert.equal(edited.member.active, true);
+    assert.equal(edited.member.allowDownload, true);
+
+    // Reactivated member can now log in
+    const activeLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "kiran.edit@gmail.com",
+        password: "Pass@1234",
+      }),
+    });
+    assert.equal(activeLoginRes.status, 200);
+    const loginData = await activeLoginRes.json();
+    assert.equal(loginData.user.role, "ra");
+    assert.equal(loginData.user.allowDownload, true);
+
+    // Non-admin (RA) cannot edit team members
+    const forbiddenEditRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent(created.member.email)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${loginData.token}`,
+        },
+        body: JSON.stringify({ status: "Inactive" }),
+      },
+    );
+    assert.equal(forbiddenEditRes.status, 403);
+
+    // Support Admin can edit & deactivate BDE/RA accounts, but cannot change download permission or Support Admin/Master Admin accounts
+    const createSaRes = await fetch(`${BASE_URL}/team`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: "Support Reviewer",
+        email: "support.reviewer@gmail.com",
+        role: "Support Admin",
+        phone: "9876543299",
+        password: "Pass@1234",
+        status: "Active",
+      }),
+    });
+    assert.equal(createSaRes.status, 201);
+
+    const saLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "support.reviewer@gmail.com",
+        password: "Pass@1234",
+      }),
+    });
+    assert.equal(saLoginRes.status, 200);
+    const saLoginData = await saLoginRes.json();
+    assert.equal(saLoginData.user.role, "support_admin");
+
+    const saEditMemberRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent(created.member.email)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${saLoginData.token}`,
+        },
+        body: JSON.stringify({
+          name: "Kiran SA Edited",
+          status: "Inactive",
+        }),
+      },
+    );
+    assert.equal(saEditMemberRes.status, 200);
+    const saEdited = await saEditMemberRes.json();
+    assert.equal(saEdited.member.name, "Kiran SA Edited");
+    assert.equal(saEdited.member.status, "Inactive");
+
+    // Support Admin cannot toggle download permissions or promote to Support Admin or edit another Support Admin
+    const saDownloadAttemptRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent(created.member.email)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${saLoginData.token}`,
+        },
+        body: JSON.stringify({ allowDownload: false }),
+      },
+    );
+    assert.equal(saDownloadAttemptRes.status, 403);
+
+    const saPromoteAttemptRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent(created.member.email)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${saLoginData.token}`,
+        },
+        body: JSON.stringify({ role: "Support Admin" }),
+      },
+    );
+    assert.equal(saPromoteAttemptRes.status, 403);
+
+    const saEditPeerSaRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent("support.reviewer@gmail.com")}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${saLoginData.token}`,
+        },
+        body: JSON.stringify({ name: "Cannot Edit Peer SA" }),
+      },
+    );
+    assert.equal(saEditPeerSaRes.status, 403);
+
+    // Master Admin can deactivate a Support Admin and their login is blocked with "This account is deactivated"
+    const masterDeactivateSaRes = await fetch(
+      `${BASE_URL}/team/${encodeURIComponent("support.reviewer@gmail.com")}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ status: "Inactive", active: false }),
+      },
+    );
+    assert.equal(masterDeactivateSaRes.status, 200);
+    const deactivatedSa = await masterDeactivateSaRes.json();
+    assert.equal(deactivatedSa.member.status, "Inactive");
+    assert.equal(deactivatedSa.member.active, false);
+
+    const saBlockedLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "support.reviewer@gmail.com",
+        password: "Pass@1234",
+      }),
+    });
+    assert.equal(saBlockedLoginRes.status, 403);
+    const saBlockedBody = await saBlockedLoginRes.json();
+    assert.equal(saBlockedBody.message, "This account is deactivated");
+  });
+
   it("GET /api/team/bdes -> returns 200 with BDE quota listing", async () => {
-    const res = await fetch(`${BASE_URL}/team/bdes`);
+    const res = await fetch(`${BASE_URL}/team/bdes`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(Array.isArray(data));
@@ -566,7 +864,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 27. Analytics & KPIs
   it("GET /api/stats/kpis -> returns 200 with accurate platform KPIs", async () => {
-    const res = await fetch(`${BASE_URL}/stats/kpis`);
+    const res = await fetch(`${BASE_URL}/stats/kpis`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.ok(typeof data.total === "number");
@@ -579,7 +879,9 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
   // 28. Cross-Role Notifications API & Event Generation
   it("GET /api/notifications, POST /api/notifications, and POST /api/notifications/read work across roles", async () => {
-    const listRes = await fetch(`${BASE_URL}/notifications`);
+    const listRes = await fetch(`${BASE_URL}/notifications`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(listRes.status, 200);
     const listData = await listRes.json();
     assert.ok(Array.isArray(listData.notifications));
@@ -589,7 +891,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
     const createRes = await fetch(`${BASE_URL}/notifications`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         id: "notif_test_ra_1",
         type: "lead_approved",
@@ -604,7 +909,10 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
 
     const readRes = await fetch(`${BASE_URL}/notifications/read`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         ids: ["notif_test_ra_1"],
         userKey: "madhuri.netha@leadgen.pro",
@@ -614,9 +922,71 @@ describe("Complete API Routes & Frontend Integration Verification", () => {
     const readData = await readRes.json();
     assert.equal(readData.updatedCount, 1);
 
-    const verifyRes = await fetch(`${BASE_URL}/notifications`);
+    const verifyRes = await fetch(`${BASE_URL}/notifications`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     const verifyData = await verifyRes.json();
     const updatedNotif = verifyData.notifications.find((n) => n.id === "notif_test_ra_1");
     assert.ok(updatedNotif?.readBy?.includes("madhuri.netha@leadgen.pro"));
+  });
+
+  // 29. Unauthenticated Access & Strict Role Enforcement
+  it("Blocks unauthenticated API calls with 401 and rejects cross-role escalation with 403", async () => {
+    const unauthEndpoints = [
+      `${BASE_URL}/team`,
+      `${BASE_URL}/leads/full-state`,
+      `${BASE_URL}/settings`,
+      `${BASE_URL}/notifications`,
+      `${BASE_URL}/stats/kpis`,
+    ];
+    for (const url of unauthEndpoints) {
+      const res = await fetch(url);
+      assert.equal(res.status, 401, `Expected 401 for unauthenticated ${url}`);
+    }
+
+    const unauthCreateRes = await fetch(`${BASE_URL}/team`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Hacker Admin",
+        email: "hacker@gmail.com",
+        role: "Master Admin",
+      }),
+    });
+    assert.equal(unauthCreateRes.status, 401);
+
+    const bdeApproveRes = await fetch(`${BASE_URL}/leads/approve`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${bdeToken}`,
+      },
+      body: JSON.stringify({ ids: [sampleLeadId] }),
+    });
+    assert.equal(bdeApproveRes.status, 403);
+
+    const bdeSettingsRes = await fetch(`${BASE_URL}/settings`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${bdeToken}`,
+      },
+      body: JSON.stringify({ section: "credits", values: { costPerUnlock: 0 } }),
+    });
+    assert.equal(bdeSettingsRes.status, 403);
+
+    const raTeamCreateRes = await fetch(`${BASE_URL}/team`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${raToken}`,
+      },
+      body: JSON.stringify({
+        name: "Unauthorized Member",
+        email: "unauth.ra@gmail.com",
+        role: "BDE",
+      }),
+    });
+    assert.equal(raTeamCreateRes.status, 403);
   });
 });

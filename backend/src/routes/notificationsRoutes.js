@@ -1,21 +1,10 @@
 import { Router } from "express";
-import jwt from "jsonwebtoken";
+import { authorize, protect } from "../middleware/auth.js";
 import { leadService } from "../services/leadService.js";
 
 export const notificationsRouter = Router();
 
-function getJwtUser(req) {
-  const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith("Bearer ")) return null;
-  try {
-    return jwt.verify(
-      auth.split(" ")[1],
-      process.env.JWT_SECRET || "leadgen_pro_jwt_secret_key_change_me",
-    );
-  } catch {
-    return null;
-  }
-}
+notificationsRouter.use(protect);
 
 // GET /api/notifications - List persisted notifications
 notificationsRouter.get("/", async (_req, res) => {
@@ -27,8 +16,8 @@ notificationsRouter.get("/", async (_req, res) => {
   }
 });
 
-// POST /api/notifications - Create or upsert a notification (e.g. admin reminder)
-notificationsRouter.post("/", async (req, res) => {
+// POST /api/notifications - Create or upsert a notification (admin/support_admin)
+notificationsRouter.post("/", authorize("admin", "support_admin"), async (req, res) => {
   try {
     const payload = req.body;
     if (!payload || !payload.title || !payload.role) {
@@ -48,11 +37,11 @@ notificationsRouter.post("/read", async (req, res) => {
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ error: "ids array is required" });
     }
-    const jwtUser = getJwtUser(req);
-    const resolvedUserKey =
-      String(userKey || jwtUser?.email || jwtUser?.name || "user")
-        .trim()
-        .toLowerCase();
+    const callerKey =
+      req.user.role === "admin" && userKey
+        ? userKey
+        : req.user?.email || req.user?.name || userKey || "user";
+    const resolvedUserKey = String(callerKey).trim().toLowerCase();
     const updatedCount = await leadService.markNotificationsRead(
       ids,
       resolvedUserKey,

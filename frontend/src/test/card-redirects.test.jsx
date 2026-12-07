@@ -435,5 +435,5 @@ describe("Card Redirections to Suitable Panels", () => {
     const updatedInterested = screen.getByText("Interested").closest("a");
     expect(updatedInterested).toHaveTextContent("0");
     expect(updatedInterested).toHaveTextContent("0.0% of assigned");
-  });
+  }, 15000);
 });

@@ -296,7 +296,33 @@ export const isValidEmail = (e) =>
  * - Must start with 6, 7, 8, or 9
  * - Must not already exist in the team (duplicate check)
  */
-export const validateMemberPhone = (phone, existingTeam = []) => {
+const isSameMember = (member, excludeMember) => {
+  if (!excludeMember || !member) return false;
+  if (typeof excludeMember === "object") {
+    if (
+      excludeMember.id &&
+      member.id &&
+      String(member.id).toLowerCase() === String(excludeMember.id).toLowerCase()
+    ) {
+      return true;
+    }
+    if (
+      excludeMember.email &&
+      member.email &&
+      String(member.email).toLowerCase() === String(excludeMember.email).toLowerCase()
+    ) {
+      return true;
+    }
+    return false;
+  }
+  const ex = String(excludeMember).toLowerCase();
+  return (
+    String(member.id ?? "").toLowerCase() === ex ||
+    String(member.email ?? "").toLowerCase() === ex
+  );
+};
+
+export const validateMemberPhone = (phone, existingTeam = [], excludeMember = null) => {
   const raw = String(phone ?? "");
   if (!raw.trim()) {
     return { valid: false, error: "Mobile number is mandatory" };
@@ -331,6 +357,7 @@ export const validateMemberPhone = (phone, existingTeam = []) => {
   // Duplicate check: compare normalised digits against every existing member
   if (Array.isArray(existingTeam) && existingTeam.length > 0) {
     const isDuplicate = existingTeam.some((m) => {
+      if (isSameMember(m, excludeMember)) return false;
       const memberDigits = String(m?.phone ?? "").replace(/\D/g, "");
       const normalised =
         memberDigits.startsWith("91") && memberDigits.length === 12
@@ -400,7 +427,7 @@ export function validatePersonName(raw, label = "Name") {
  * - Must be in proper email format and end with @gmail.com
  * - Must not be a duplicate in the team
  */
-export const validateMemberEmail = (email, existingTeam = []) => {
+export const validateMemberEmail = (email, existingTeam = [], excludeMember = null) => {
   const clean = String(email ?? "").trim();
   if (!clean) {
     return { valid: false, error: "Email address is mandatory" };
@@ -419,7 +446,11 @@ export const validateMemberEmail = (email, existingTeam = []) => {
   }
   if (
     Array.isArray(existingTeam) &&
-    existingTeam.some((m) => m?.email?.toLowerCase() === clean.toLowerCase())
+    existingTeam.some(
+      (m) =>
+        !isSameMember(m, excludeMember) &&
+        m?.email?.toLowerCase() === clean.toLowerCase(),
+    )
   ) {
     return {
       valid: false,

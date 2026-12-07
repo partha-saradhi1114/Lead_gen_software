@@ -62,11 +62,11 @@ export function useExportPermission(sourcePage, options = {}) {
       (storedUser?.name &&
         m?.name?.toLowerCase() === storedUser.name.toLowerCase()),
   );
-  const supportAdminDirectDownload =
-    supportAdmin &&
+  const directDownloadEnabled =
+    (supportAdmin || isBde || isRa) &&
     Boolean(matchedTeamMember?.allowDownload ?? storedUser?.allowDownload);
   const requiresApproval =
-    (supportAdmin && !supportAdminDirectDownload) || isBde || isRa;
+    (supportAdmin || isBde || isRa) && !directDownloadEnabled;
   const requesterRole =
     isBde && !supportAdmin
       ? "bde"
@@ -388,5 +388,54 @@ function StatusPill({ status }) {
     <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100 text-[10px]">
       <ShieldAlert className="mr-1 size-3" /> Pending
     </Badge>
+  );
+}
+
+/**
+ * Shared download/request-permission action button for BDE, RA, and Admin views.
+ */
+export function DownloadLeadsButton({
+  requiresApproval,
+  approvedRequest,
+  pendingRequest,
+  exporting = false,
+  disabled = false,
+  onClick,
+  directLabel = "Download Leads",
+  requestLabel = "Request Lead Download",
+  size = "sm",
+  variant = "outline",
+  className = "",
+}) {
+  return (
+    <Button
+      type="button"
+      size={size}
+      variant={variant}
+      disabled={exporting || disabled}
+      onClick={onClick}
+      className={`gap-1.5 ${
+        requiresApproval && !approvedRequest
+          ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+          : requiresApproval && approvedRequest
+            ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+            : ""
+      } ${className}`.trim()}
+    >
+      {requiresApproval && !approvedRequest ? (
+        <Lock className="size-3.5" />
+      ) : (
+        <Download className="size-3.5" />
+      )}
+      {exporting
+        ? "Exporting..."
+        : requiresApproval
+          ? approvedRequest
+            ? "Download Approved (.xlsx · 1-Time)"
+            : pendingRequest
+              ? "Awaiting Master Approval..."
+              : requestLabel
+          : directLabel}
+    </Button>
   );
 }

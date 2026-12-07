@@ -52,14 +52,17 @@ export const login = async (req, res) => {
               message: "Invalid email or password",
             });
           }
-          if (!user.active) {
+          if (
+            user.active === false ||
+            String(user.status || "Active").toLowerCase() === "inactive"
+          ) {
             return res.status(403).json({
               success: false,
-              message: "Account deactivated. Please contact your administrator.",
+              message: "This account is deactivated",
             });
           }
 
-          const token = generateToken(user._id.toString(), user.role, user.name);
+          const token = generateToken(user._id.toString(), user.role, user.name, user.email);
           return res.json({
             success: true,
             token,
@@ -72,6 +75,8 @@ export const login = async (req, res) => {
               category: user.category || user.department || "",
               department: user.department || user.category || "",
               allowDownload: Boolean(user.allowDownload),
+              status: user.active === false ? "Inactive" : "Active",
+              active: user.active !== false,
               credits: user.credits,
               creditsUsed: user.creditsUsed,
             },
@@ -83,7 +88,7 @@ export const login = async (req, res) => {
     }
 
     // 2. Fallback to Store & Demo accounts
-    const team = leadStore.getTeam();
+    const team = leadStore.getTeamRaw();
     const candidate =
       team.find(
         (m) =>
@@ -91,20 +96,30 @@ export const login = async (req, res) => {
           m.email?.toLowerCase() === aliasEmail ||
           m.name?.toLowerCase() === cleanEmail
       ) ||
-      DEMO_ACCOUNTS.find(
-        (u) =>
-          u.email.toLowerCase() === cleanEmail ||
-          u.email.toLowerCase() === aliasEmail ||
-          u.name.toLowerCase() === cleanEmail
-      );
+      (process.env.NODE_ENV !== "production"
+        ? DEMO_ACCOUNTS.find(
+            (u) =>
+              u.email.toLowerCase() === cleanEmail ||
+              u.email.toLowerCase() === aliasEmail ||
+              u.name.toLowerCase() === cleanEmail
+          )
+        : null);
 
     if (candidate) {
-      // Validate password in demo / fallback mode — defaults to "Password@123" for seeded/demo accounts
-      const validPassword = candidate.password || "Password@123";
-      if (password !== validPassword) {
+      const validMatch = leadStore.verifyMemberPassword(password, candidate);
+      if (!validMatch) {
         return res.status(401).json({
           success: false,
           message: "Invalid email or password",
+        });
+      }
+      if (
+        candidate.active === false ||
+        String(candidate.status || "Active").toLowerCase() === "inactive"
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "This account is deactivated",
         });
       }
 
@@ -123,7 +138,7 @@ export const login = async (req, res) => {
       const creditsUsed = bdeInfo ? bdeInfo.used : (candidate.creditsUsed ?? 0);
 
       const userId = candidate.id || candidate.email;
-      const token = generateToken(userId, roleSlug, candidate.name);
+      const token = generateToken(userId, roleSlug, candidate.name, candidate.email || cleanEmail);
 
       return res.json({
         success: true,
@@ -137,6 +152,12 @@ export const login = async (req, res) => {
           category: candidate.category || candidate.department || "",
           department: candidate.department || candidate.category || "",
           allowDownload: Boolean(candidate.allowDownload),
+          status:
+            candidate.status ||
+            (candidate.active === false ? "Inactive" : "Active"),
+          active:
+            candidate.active !== false &&
+            String(candidate.status || "Active").toLowerCase() !== "inactive",
           credits,
           creditsUsed,
         },
@@ -172,6 +193,9 @@ export const getMe = async (req, res) => {
         name: req.user.name,
         email: req.user.email,
         role: req.user.role,
+        allowDownload: Boolean(req.user.allowDownload),
+        status: req.user.status || (req.user.active === false ? "Inactive" : "Active"),
+        active: req.user.active !== false,
         credits: req.user.credits,
         creditsUsed: req.user.creditsUsed,
       },

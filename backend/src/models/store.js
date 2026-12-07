@@ -1,12 +1,33 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import bcrypt from "bcryptjs";
 import {
   SEED_BDES,
   SEED_CREDITS,
   SEED_TEAM,
   TODAY,
 } from "./seedData.js";
+
+function hashPasswordSync(plain) {
+  const pwd = String(plain || "").trim();
+  if (!pwd) return "";
+  if (/^\$2[aby]\$\d{2}\$/.test(pwd)) return pwd;
+  return bcrypt.hashSync(pwd, 10);
+}
+
+function sanitizeMember(member) {
+  if (!member || typeof member !== "object") return member;
+  const { password: _password, ...safe } = member;
+  return safe;
+}
+import {
+  buildDownloadPermissionNotification,
+  buildDownloadRequestDecisionNotification,
+  formatIndianPhone,
+  normalizeRoleSlug,
+  roleDisplayLabel,
+} from "../utils/teamHelpers.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = path.resolve(
@@ -116,7 +137,10 @@ class LeadGenStore {
   }
 
   getState() {
-    return this.state;
+    return {
+      ...this.state,
+      team: (this.state.team || []).map(sanitizeMember),
+    };
   }
 
   getLeads(filters) {
@@ -492,8 +516,24 @@ class LeadGenStore {
     return { modifiedCount: count, bde, leadIds };
   }
 
+  getTeamRaw() {
+    return this.state.team || [];
+  }
+
   getTeam() {
-    return this.state.team;
+    return (this.state.team || []).map(sanitizeMember);
+  }
+
+  verifyMemberPassword(enteredPassword, member) {
+    if (!enteredPassword || !member) return false;
+    const stored = String(member.password || "");
+    if (!stored) {
+      return process.env.NODE_ENV !== "production" && enteredPassword === "Password@123";
+    }
+    if (/^\$2[aby]\$\d{2}\$/.test(stored)) {
+      return bcrypt.compareSync(enteredPassword, stored);
+    }
+    return enteredPassword === stored;
   }
 
   addTeamMember(member) {
@@ -528,27 +568,146 @@ class LeadGenStore {
             ? "Operations Administration"
             : "Market Research"),
       status: member.status || "Active",
-      password: member.password || "Password@123",
-      allowDownload: (member.role || "").toLowerCase().includes("support")
-        ? Boolean(member.allowDownload)
-        : false,
+      password: hashPasswordSync(member.password || "Password@123"),
+      allowDownload: Boolean(member.allowDownload),
       credits: member.role === "BDE" ? 500 : 0,
       creditsUsed: 0,
       active: (member.status || "Active").toLowerCase() === "active",
     };
-    this.state.team.push(cleanMember);
+    const existingIdx = (this.state.team || []).findIndex(
+      (m) => String(m.email || "").toLowerCase() === cleanMember.email,
+    );
+    if (existingIdx >= 0) {
+      this.state.team[existingIdx] = {
+        ...this.state.team[existingIdx],
+        ...cleanMember,
+        id: this.state.team[existingIdx].id || cleanMember.id,
+      };
+    } else {
+      this.state.team.push(cleanMember);
+    }
     if (cleanMember.role === "BDE") {
-      this.state.bdes.push({
-        name: cleanMember.name,
-        allocated: 500,
-        used: 0,
-        connected: 0,
-        interested: 0,
-      });
-      this.state.credits.allocated += 500;
+      const bdeExists = (this.state.bdes || []).some(
+        (b) => String(b.name || "").toLowerCase() === cleanMember.name.toLowerCase(),
+      );
+      if (!bdeExists) {
+        this.state.bdes.push({
+          name: cleanMember.name,
+          category: cleanMember.category,
+          allocated: 500,
+          used: 0,
+          connected: 0,
+          interested: 0,
+        });
+        this.state.credits.allocated += 500;
+      }
     }
     this.persistState();
-    return cleanMember;
+    return sanitizeMember(cleanMember);
+  }
+
+  updateTeamMember(memberIdOrEmail, updates = {}) {
+    const target = String(memberIdOrEmail ?? "").toLowerCase().trim();
+    const member = (this.state.team || []).find(
+      (m) =>
+        String(m.id ?? "").toLowerCase() === target ||
+        String(m.email ?? "").toLowerCase() === target,
+    );
+    if (!member) {
+      throw new Error("Team member not found");
+    }
+
+    const prevName = member.name;
+    const prevRole = member.role;
+
+    if (updates.email !== undefined) {
+      const nextEmail = String(updates.email).trim().toLowerCase();
+      if (!nextEmail) {
+        throw new Error("Email is required.");
+      }
+      const duplicateEmail = (this.state.team || []).some(
+        (m) => m !== member && String(m.email || "").toLowerCase() === nextEmail,
+      );
+      if (duplicateEmail) {
+        throw new Error("A team member with this email already exists");
+      }
+      member.email = nextEmail;
+    }
+
+    if (updates.name !== undefined && String(updates.name).trim()) {
+      member.name = String(updates.name).trim();
+    }
+
+    if (updates.phone !== undefined) {
+      const phoneRes = formatIndianPhone(updates.phone);
+      if (!phoneRes.valid) {
+        throw new Error(phoneRes.error);
+      }
+      if (phoneRes.formatted) {
+        member.phone = phoneRes.formatted;
+      }
+    }
+
+    if (updates.role !== undefined && String(updates.role).trim()) {
+      member.role = roleDisplayLabel(updates.role);
+    }
+
+    const nextCategory = updates.category ?? updates.department;
+    if (nextCategory !== undefined && String(nextCategory).trim()) {
+      member.category = String(nextCategory).trim();
+      member.department = String(nextCategory).trim();
+    }
+
+    if (updates.status !== undefined || updates.active !== undefined) {
+      const isActive =
+        updates.status !== undefined
+          ? String(updates.status).toLowerCase() === "active"
+          : Boolean(updates.active);
+      member.active = isActive;
+      member.status = isActive ? "Active" : "Inactive";
+    }
+
+    if (updates.allowDownload !== undefined) {
+      member.allowDownload = Boolean(updates.allowDownload);
+    }
+
+    if (updates.password && String(updates.password).trim()) {
+      member.password = hashPasswordSync(String(updates.password).trim());
+    }
+
+    // Sync BDE directory & assigned lead name references when BDE is renamed or promoted
+    const isNowBde = normalizeRoleSlug(member.role) === "bde";
+    if (normalizeRoleSlug(prevRole) === "bde" || isNowBde) {
+      const bdeEntry = (this.state.bdes || []).find(
+        (b) => String(b.name || "").toLowerCase() === String(prevName || "").toLowerCase(),
+      );
+      if (bdeEntry) {
+        bdeEntry.name = member.name;
+        if (member.category) bdeEntry.category = member.category;
+      } else if (isNowBde) {
+        this.state.bdes.push({
+          name: member.name,
+          category: member.category || "Student/Corporate training",
+          allocated: 500,
+          used: 0,
+          connected: 0,
+          interested: 0,
+        });
+        this.state.credits.allocated += 500;
+      }
+      if (prevName && member.name && prevName !== member.name) {
+        for (const l of this.state.leads || []) {
+          if (l.assignedName === prevName) l.assignedName = member.name;
+          if (l.assignedTo === prevName) l.assignedTo = member.name;
+          if (Array.isArray(l.assignedBdes)) {
+            l.assignedBdes = l.assignedBdes.map((n) => (n === prevName ? member.name : n));
+          }
+        }
+      }
+    }
+
+    this.persistState();
+    return sanitizeMember(member);
   }
 
   updateMemberDownloadPermission(memberIdOrEmail, allowDownload) {
@@ -562,29 +721,12 @@ class LeadGenStore {
       throw new Error("Team member not found");
     }
     member.allowDownload = Boolean(allowDownload);
-    if ((member.role || "").toLowerCase().includes("support")) {
-      this.addNotifications([
-        {
-          id: `dl_perm_${Date.now()}_${String(member.email || member.name).toLowerCase().replace(/\s+/g, "_")}`,
-          type: "download_permission_updated",
-          role: "admin",
-          targetRole: "support_admin",
-          targetUser: member.name,
-          targetEmail: member.email,
-          title: member.allowDownload
-            ? "Direct lead download permission enabled"
-            : "Direct lead download permission disabled",
-          message: member.allowDownload
-            ? "Master Admin granted direct report export permission without approval requests."
-            : "Master Admin updated your export permission to require Master approval.",
-          tone: member.allowDownload ? "green" : "amber",
-          actionUrl: "/reports",
-          actionLabel: "Open Reports",
-        },
-      ]);
+    const permNotif = buildDownloadPermissionNotification(member);
+    if (permNotif) {
+      this.addNotifications([permNotif]);
     }
     this.persistState();
-    return member;
+    return sanitizeMember(member);
   }
 
   getBdes() {
@@ -680,6 +822,14 @@ class LeadGenStore {
     if (!lead) throw new Error("Lead not found");
 
     const UNLOCK_COST = 1;
+    lead.unlockedBy = lead.unlockedBy || [];
+    const alreadyUnlocked = lead.unlockedBy.some(
+      (u) => String(u || "").toLowerCase() === String(bde || "").toLowerCase(),
+    );
+    if (alreadyUnlocked) {
+      return lead;
+    }
+
     const bdeEntry = this.state.bdes.find((b) => b.name === bde);
     if (bdeEntry && (bdeEntry.allocated - bdeEntry.used < UNLOCK_COST)) {
       throw new Error("Insufficient credits to unlock contact.");
@@ -927,20 +1077,7 @@ class LeadGenStore {
     req.reviewedBy = reviewedBy;
     req.reviewedOn = new Date().toISOString().slice(0, 10);
     this.addNotifications([
-      {
-        id: `dl_approved_${req.id}`,
-        type: "download_approved",
-        role: "admin",
-        targetRole: "support_admin",
-        targetUser: req.requestedBy,
-        targetEmail: req.requestedByEmail || "",
-        requestId: req.id,
-        title: `Download request approved for ${req.sourcePage}`,
-        message: `${reviewedBy} approved your 1-time export from ${req.sourcePage}.`,
-        tone: "green",
-        actionUrl: "/reports",
-        actionLabel: "Open Reports",
-      },
+      buildDownloadRequestDecisionNotification(req, "approved", reviewedBy),
     ]);
     this.persistState();
     return req;
@@ -964,20 +1101,7 @@ class LeadGenStore {
     req.reviewedOn = new Date().toISOString().slice(0, 10);
     req.rejectionReason = rejectionReason || "Declined by Master Admin";
     this.addNotifications([
-      {
-        id: `dl_rejected_${req.id}`,
-        type: "download_rejected",
-        role: "admin",
-        targetRole: "support_admin",
-        targetUser: req.requestedBy,
-        targetEmail: req.requestedByEmail || "",
-        requestId: req.id,
-        title: `Download request declined for ${req.sourcePage}`,
-        message: `${reviewedBy} declined export from ${req.sourcePage}: ${req.rejectionReason}`,
-        tone: "red",
-        actionUrl: "/reports",
-        actionLabel: "View Reports",
-      },
+      buildDownloadRequestDecisionNotification(req, "rejected", reviewedBy),
     ]);
     this.persistState();
     return req;

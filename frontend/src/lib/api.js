@@ -115,6 +115,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(member),
     }),
+  updateTeamMember: (idOrEmail, updates) =>
+    request(`/team/${encodeURIComponent(idOrEmail)}`, {
+      method: "PATCH",
+      body: JSON.stringify(updates),
+    }),
   updateMemberDownloadPermission: (idOrEmail, allowDownload) =>
     request(`/team/${encodeURIComponent(idOrEmail)}/download-permission`, {
       method: "PATCH",

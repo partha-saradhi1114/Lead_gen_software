@@ -68,7 +68,7 @@ export default function Reports() {
     approvedRequest,
     guardExport,
     dialogProps,
-  } = useExportPermission("RA Reports");
+  } = useExportPermission("RA Reports", { forceRaGate: true });
   const days =
     range === "Last 14 Days" ? 14 : range === "Last 60 Days" ? 60 : 30;
   const today = currentDate();

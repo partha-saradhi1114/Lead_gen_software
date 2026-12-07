@@ -1,8 +1,9 @@
-import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import { User } from "../models/User.js";
 import { getDbStatus } from "../config/db.js";
 import { leadStore } from "../models/store.js";
+import { verifyToken } from "../utils/jwt.js";
+import { normalizeRoleSlug } from "../utils/teamHelpers.js";
 
 // Verify JWT token from Authorization header (Bearer <token>)
 export const protect = async (req, res, next) => {
@@ -23,57 +24,86 @@ export const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || "leadgen_pro_jwt_secret_key_change_me"
-    );
+    const decoded = verifyToken(token);
 
     let user = null;
 
-    if (getDbStatus() && mongoose.Types.ObjectId.isValid(decoded.id)) {
+    if (getDbStatus()) {
       try {
-        user = await User.findById(decoded.id).select("-password");
-      } catch (e) {
+        if (mongoose.Types.ObjectId.isValid(decoded.id)) {
+          user = await User.findById(decoded.id).select("-password");
+        } else if (decoded.email || (decoded.id && String(decoded.id).includes("@"))) {
+          const emailLookup = String(decoded.email || decoded.id).toLowerCase().trim();
+          user = await User.findOne({ email: emailLookup }).select("-password");
+        }
+      } catch {
         // Fall back below
       }
     }
 
     if (!user) {
       const team = leadStore.getTeam();
-      const match =
-        team.find((m) => m.id === decoded.id || m.email?.toLowerCase() === decoded.id?.toLowerCase()) ||
-        team.find((m) => m.role?.toLowerCase() === decoded.role?.toLowerCase());
+      const idStr = String(decoded.id || "").toLowerCase().trim();
+      const emailStr = String(decoded.email || (idStr.includes("@") ? idStr : "")).toLowerCase().trim();
+      const match = team.find(
+        (m) =>
+          (idStr && String(m.id ?? "").toLowerCase() === idStr) ||
+          (emailStr && String(m.email ?? "").toLowerCase() === emailStr),
+      );
 
       if (match) {
+        const normRole = normalizeRoleSlug(match.role || decoded.role);
         user = {
           _id: match.id || match.email,
           id: match.id || match.email,
           name: match.name,
           email: match.email,
-          role: decoded.role || match.role,
-          active: true,
+          role: normRole,
+          allowDownload: Boolean(match.allowDownload),
+          credits: match.credits ?? 0,
+          creditsUsed: match.creditsUsed ?? 0,
+          status: match.status || (match.active === false ? "Inactive" : "Active"),
+          active:
+            match.active !== false &&
+            String(match.status || "Active").toLowerCase() !== "inactive",
         };
       }
     }
 
     if (!user) {
-      // In demo mode, decode user directly from token if signed
+      const idLower = String(decoded.id || "").toLowerCase().trim();
+      const isSeededDemoAdmin =
+        process.env.NODE_ENV !== "production" &&
+        decoded.role === "admin" &&
+        (idLower === "sriram@leadgen.pro" || String(decoded.name || "").toLowerCase() === "sriram");
+
+      if (!isSeededDemoAdmin) {
+        return res.status(401).json({
+          success: false,
+          message: "Session is no longer valid. Please sign in again.",
+        });
+      }
+
       user = {
         _id: decoded.id,
         id: decoded.id,
-        role: decoded.role || "admin",
-        name:
-          decoded.name ||
-          (decoded.role === "admin"
-            ? "Sriram"
-            : decoded.role === "support_admin"
-            ? "Support Admin"
-            : decoded.role === "ra"
-            ? "Priya M"
-            : "Ravi Kumar"),
-        email: decoded.id?.includes("@") ? decoded.id : "admin@leadgen.pro",
+        role: "admin",
+        name: decoded.name || "Sriram",
+        email: "sriram@leadgen.pro",
+        allowDownload: true,
         active: true,
+        status: "Active",
       };
+    }
+
+    if (
+      user.active === false ||
+      String(user.status || "Active").toLowerCase() === "inactive"
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "This account is deactivated",
+      });
     }
 
     req.user = user;
@@ -90,10 +120,11 @@ export const protect = async (req, res, next) => {
 // Restrict access to specific roles (e.g. authorize("admin"), authorize("admin", "ra"))
 export const authorize = (...roles) => {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
+    const callerRole = req.user?.role;
+    if (!callerRole || !roles.includes(callerRole)) {
       return res.status(403).json({
         success: false,
-        message: `Forbidden: Role '${req.user.role}' is not authorized to access this resource.`,
+        message: `Forbidden: Role '${callerRole || "none"}' is not authorized to access this resource.`,
       });
     }
     next();

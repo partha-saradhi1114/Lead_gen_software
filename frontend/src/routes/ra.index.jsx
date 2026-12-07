@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { DataTable } from "@/components/common/DataTable";
 import { BatchStatusBadge } from "@/components/ra/badges";
+import { DownloadRequestsBanner } from "@/components/dashboard/DownloadRequestsPanel";
 import { useRaData } from "@/components/ra/useRaData";
 import { downloadTemplate } from "@/lib/leadgen/excel";
 import { CURRENT_RA, fmt, formatDate, pct } from "@/lib/leadgen/data";
@@ -29,6 +30,7 @@ export default function RaDashboard() {
 
   return (
     <div className="space-y-4">
+      <DownloadRequestsBanner />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-3">
         <KpiCard
           label="Total Leads Uploaded"

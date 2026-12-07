@@ -1,9 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, PencilLine, Upload } from "lucide-react";
+import { toast } from "sonner";
 import { Panel, PanelHeader } from "@/components/common/Panel";
 import { DataTable, EmptyState } from "@/components/common/DataTable";
 import { CompanyName } from "@/components/common/CompanyName";
+import {
+  DownloadLeadsButton,
+  ExportApprovalDialog,
+  useExportPermission,
+} from "@/components/common/ExportApprovalDialog";
 import { FilterSelect, SearchBox, Toolbar } from "@/components/common/Toolbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +24,7 @@ import { BATCH_STATUSES, BatchStatusBadge } from "@/components/ra/badges";
 import { useRaData } from "@/components/ra/useRaData";
 import { StatusBadge } from "@/components/dashboard/RaPerformanceCard";
 import { fmt, formatDate } from "@/lib/leadgen/data";
+import { exportRows } from "@/lib/leadgen/excel";
 
 export default function MyUploads() {
   const { batches, leads } = useRaData();
@@ -27,6 +34,14 @@ export default function MyUploads() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [open, setOpen] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const {
+    requiresApproval,
+    approvedRequest,
+    pendingRequest,
+    guardExport,
+    dialogProps,
+  } = useExportPermission("RA My Uploads", { forceRaGate: true });
 
   const displayFileName = (b) => {
     if (b.fileName && b.fileName !== "Single Lead Manual Entry") {
@@ -80,17 +95,69 @@ export default function MyUploads() {
     });
   }, [batches, leads, q, status, from, to]);
 
+  const exportableLeads = useMemo(() => {
+    const visibleIds = new Set(rows.map((b) => b.id));
+    const filteredByBatch = leads.filter((l) => visibleIds.has(l.batchId));
+    return filteredByBatch.length > 0 ? filteredByBatch : leads;
+  }, [rows, leads]);
+
+  const handleExportUploads = async () => {
+    const filterSummary = [
+      status !== "all" ? `Batch status: ${status}` : "All uploads",
+      q ? `Search: ${q}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    await guardExport({
+      recordCount: exportableLeads.length,
+      filterSummary,
+      onApprovedExport: async () => {
+        try {
+          setExporting(true);
+          const data = exportableLeads.map((l, idx) => ({
+            "S.No": idx + 1,
+            "Company / Entity": l.company || "Individual · N/A",
+            "Contact Person": l.contact || "—",
+            Phone: l.phone || "—",
+            Email: l.email || "—",
+            Category: l.category || l.industry || "—",
+            Source: l.source || "—",
+            Status: (l.status || "pending").toUpperCase(),
+            "Uploaded On": formatDate(l.uploadedOn),
+          }));
+          await exportRows("RA_My_Uploads.xlsx", "Leads", data);
+          toast.success(`Exported ${data.length} uploaded leads`);
+        } catch (err) {
+          toast.error(err?.message || "Failed to export uploaded leads");
+        } finally {
+          setExporting(false);
+        }
+      },
+    });
+  };
+
   return (
     <Panel>
       <PanelHeader
         title={`Upload History (${fmt(batches.length)})`}
         subtitle="Track submitted leads, uploaded files, and review outcomes"
         actions={
-          <Button asChild size="sm">
-            <Link to="/ra/upload">
-              <Upload /> Upload Leads
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <DownloadLeadsButton
+              requiresApproval={requiresApproval}
+              approvedRequest={approvedRequest}
+              pendingRequest={pendingRequest}
+              exporting={exporting}
+              disabled={exportableLeads.length === 0}
+              onClick={handleExportUploads}
+            />
+            <Button asChild size="sm">
+              <Link to="/ra/upload">
+                <Upload /> Upload Leads
+              </Link>
+            </Button>
+          </div>
         }
       />
       <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 text-xs">
@@ -339,6 +406,7 @@ export default function MyUploads() {
           )}
         </DialogContent>
       </Dialog>
+      <ExportApprovalDialog {...dialogProps} />
     </Panel>
   );
 }

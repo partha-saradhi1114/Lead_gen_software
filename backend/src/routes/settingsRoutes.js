@@ -1,38 +1,29 @@
 import { Router } from "express";
-import jwt from "jsonwebtoken";
-import { leadStore } from "../models/store.js";
+import { authorize, protect } from "../middleware/auth.js";
+import { leadService } from "../services/leadService.js";
 
 export const settingsRouter = Router();
 
-function getJwtRole(req) {
-  const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith("Bearer ")) return null;
-  try {
-    const decoded = jwt.verify(
-      auth.split(" ")[1],
-      process.env.JWT_SECRET || "leadgen_pro_jwt_secret_key_change_me",
-    );
-    return decoded?.role || null;
-  } catch {
-    return null;
-  }
-}
+settingsRouter.use(protect);
 
-settingsRouter.get("/", (_req, res) => {
-  res.json(leadStore.getSettings() || {});
+settingsRouter.get("/", async (_req, res) => {
+  try {
+    const settings = await leadService.getSettings();
+    res.json(settings || {});
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to fetch settings" });
+  }
 });
 
-settingsRouter.post("/", (req, res) => {
-  const callerRole = getJwtRole(req);
-  if (callerRole && callerRole !== "admin") {
-    return res.status(403).json({
-      error: "Only Master Admin can update workspace settings.",
-    });
+settingsRouter.post("/", authorize("admin"), async (req, res) => {
+  try {
+    const { section, values } = req.body;
+    if (!section || !values) {
+      return res.status(400).json({ error: "section and values are required" });
+    }
+    const updated = await leadService.updateSettings(section, values);
+    res.json({ success: true, settings: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to save settings" });
   }
-  const { section, values } = req.body;
-  if (!section || !values) {
-    return res.status(400).json({ error: "section and values are required" });
-  }
-  const updated = leadStore.updateSettings(section, values);
-  res.json({ success: true, settings: updated });
 });

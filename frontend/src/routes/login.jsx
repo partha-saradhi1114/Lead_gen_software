@@ -107,10 +107,9 @@ export default function LoginPage() {
       email: "sriram@leadgen.pro",
       phone: "+91 98450 12345",
       role: "Master Admin",
+      status: "Active",
+      active: true,
     });
-    for (const m of state?.team || []) {
-      if (m && m.email) map.set(m.email.toLowerCase(), m);
-    }
     try {
       const raw = localStorage.getItem("leadgen_team");
       if (raw) {
@@ -122,8 +121,18 @@ export default function LoginPage() {
         }
       }
     } catch {}
+    for (const m of state?.team || []) {
+      if (m && m.email) map.set(m.email.toLowerCase(), m);
+    }
     return Array.from(map.values());
   }, [state?.team]);
+
+  const isMemberDeactivated = (m) =>
+    Boolean(
+      m &&
+        (m.active === false ||
+          String(m.status || "Active").toLowerCase() === "inactive"),
+    );
 
   const handleFillDemo = (demoEmail, demoRole) => {
     setEmail(demoEmail);
@@ -158,6 +167,12 @@ export default function LoginPage() {
       setLoading(true);
       const data = await api.login(email.trim(), password);
       if (data && data.token) {
+        if (isMemberDeactivated(data.user) || isMemberDeactivated(matchedMember)) {
+          const msg = "This account is deactivated";
+          setLoginError(msg);
+          toast.error(msg);
+          return;
+        }
         const finalUser = {
           ...data.user,
           name: data.user.name || matchedMember?.name || "User",
@@ -191,18 +206,35 @@ export default function LoginPage() {
         return;
       }
 
-      // 2. In offline fallback, strictly require an existing authorized team member
+      // 2. Allow offline fallback ONLY in local dev / automated test mode when backend is unreachable
+      const allowOfflineFallback =
+        import.meta.env?.MODE === "test" || import.meta.env?.DEV;
+      if (!allowOfflineFallback) {
+        const msg = "Unable to reach authentication server. Please try again.";
+        setLoginError(msg);
+        toast.error(msg);
+        return;
+      }
+
       if (!matchedMember) {
         setLoginError("Account not exist");
         toast.error("Account not exist");
         return;
       }
 
-      // 3. Verify password — defaults to "Password@123" for seeded/demo accounts
+      // 3. Verify password — defaults to "Password@123" for seeded/demo accounts in dev/test only
       const validPassword = matchedMember.password || "Password@123";
       if (password !== validPassword) {
         setLoginError("Invalid email or password");
         toast.error("Invalid email or password");
+        return;
+      }
+
+      // 4. Reject deactivated / inactive accounts in offline fallback mode as well
+      if (isMemberDeactivated(matchedMember)) {
+        const msg = "This account is deactivated";
+        setLoginError(msg);
+        toast.error(msg);
         return;
       }
 
@@ -211,7 +243,7 @@ export default function LoginPage() {
       let resolvedRole = null;
       if (memberRole === "support_admin" || memberRole.includes("support")) {
         resolvedRole = "support_admin";
-      } else if (memberRole.includes("admin") || matchedMember.name?.toLowerCase() === "sriram") {
+      } else if (memberRole.includes("admin")) {
         resolvedRole = "admin";
       } else if (memberRole.includes("ra") || memberRole.includes("analyst") || memberRole.includes("research")) {
         resolvedRole = "ra";

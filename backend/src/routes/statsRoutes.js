@@ -1,7 +1,10 @@
 import { Router } from "express";
+import { protect } from "../middleware/auth.js";
 import { leadService } from "../services/leadService.js";
 
 export const statsRouter = Router();
+
+statsRouter.use(protect);
 
 statsRouter.get("/kpis", async (_req, res) => {
   try {

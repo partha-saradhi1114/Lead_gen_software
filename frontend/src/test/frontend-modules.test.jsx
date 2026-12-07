@@ -803,7 +803,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(screen.getByRole("button", { name: /Reject/i })).toBeInTheDocument();
     });
 
-    it("removes Download Follow-ups option for BDE on /bde/follow-ups", () => {
+    it("enforces Master Admin download permission on BDE follow-ups and My Leads (request when gated, direct download when enabled)", () => {
       const todayIso = new Date().toISOString().slice(0, 10);
       localStorage.setItem(
         "leadgen_workspace_state",
@@ -840,9 +840,14 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       localStorage.setItem("token", "bde-test-token");
       localStorage.setItem(
         "user",
-        JSON.stringify({ role: "bde", name: "Ravi Kumar", email: "ravi.kumar@leadgen.pro" }),
+        JSON.stringify({
+          role: "bde",
+          name: "Ravi Kumar",
+          email: "ravi.kumar@leadgen.pro",
+          allowDownload: false,
+        }),
       );
-      render(
+      const { unmount } = render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/bde/follow-ups"]}>
             <AppRoutes />
@@ -850,17 +855,40 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>,
       );
 
-      expect(screen.queryByRole("button", { name: /Request Follow-up Download/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Export Follow-ups/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Download Follow-ups/i })).not.toBeInTheDocument();
-    });
+      expect(screen.getByRole("button", { name: /Request Follow-up Download/i })).toBeInTheDocument();
+      unmount();
 
-    it("shows Master-only View permission button & pre-approved direct download toggle on Support Admin tab in /team (and hides Permission Approval on BDE tab)", () => {
+      // When Master Admin enables direct download for BDE
       localStorage.setItem(
         "leadgen_team",
         JSON.stringify([
-          { name: "Ravi Kumar", email: "ravi.kumar@leadgen.pro", phone: "+91 90000 44444", role: "BDE", category: "Student/Corporate training", status: "Active" },
-          { id: "sa-1", name: "Kiran Ops", email: "kiran.ops@leadgen.pro", phone: "+91 90000 77777", role: "Support Admin", allowDownload: false, status: "Active" },
+          {
+            name: "Ravi Kumar",
+            email: "ravi.kumar@leadgen.pro",
+            role: "BDE",
+            allowDownload: true,
+            status: "Active",
+          },
+        ]),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/bde/leads"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.getByRole("button", { name: /Download Leads/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Request Lead Download/i })).not.toBeInTheDocument();
+    });
+
+    it("shows Master-only View, Permission Approval, Member Info Edit & Deactivate controls across BDE, RA, and Support Admin tabs in /team", () => {
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          { id: "bde-1", name: "Ravi Kumar", email: "ravi.kumar@gmail.com", phone: "+91 90000 44444", role: "BDE", category: "Student/Corporate training", allowDownload: false, status: "Active" },
+          { id: "ra-1", name: "Priya Sharma", email: "priya.s@gmail.com", phone: "+91 90000 55555", role: "Research Analyst", allowDownload: false, status: "Active" },
+          { id: "sa-1", name: "Kiran Ops", email: "kiran.ops@gmail.com", phone: "+91 90000 77777", role: "Support Admin", allowDownload: false, status: "Active" },
         ]),
       );
       localStorage.setItem("token", "admin-test-token");
@@ -874,7 +902,7 @@ describe("Frontend Modules, Components & Actions Audit", () => {
           {
             id: "dl-sa-1",
             requestedBy: "Kiran Ops",
-            requestedByEmail: "kiran.ops@leadgen.pro",
+            requestedByEmail: "kiran.ops@gmail.com",
             requestedByRole: "support_admin",
             sourcePage: "Reports & Analytics",
             recordCount: 6,
@@ -893,10 +921,25 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>,
       );
 
-      // BDE tab does NOT show View permission button
-      expect(screen.queryByRole("button", { name: /View/i })).not.toBeInTheDocument();
+      // BDE tab shows View button & Permission Approval + Member Info Edit/Deactivate
+      const bdeViewBtns = screen.getAllByRole("button", { name: /View/i });
+      expect(bdeViewBtns.length).toBeGreaterThan(0);
+      fireEvent.click(bdeViewBtns[0]);
+      expect(screen.getByRole("tab", { name: /Permission Approval/i })).toBeInTheDocument();
+      expect(document.getElementById("sa-direct-download-toggle")).toBeInTheDocument();
 
-      // Support Admin tab shows pending badge & View permission button
+      // Switch to Member Info -> Deactivate + Edit Info
+      fireEvent.click(screen.getByRole("tab", { name: /Member Info/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Deactivate/i }));
+      expect(screen.getByRole("button", { name: /Activate/i })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /Edit Info/i }));
+      fireEvent.change(document.getElementById("edit-first-name"), { target: { value: "Rakesh" } });
+      fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+      expect(screen.getAllByText("Rakesh Kumar").length).toBeGreaterThan(0);
+
+      // Close modal & verify Support Admin tab pending badge + View permission modal
+      fireEvent.click(screen.getByRole("button", { name: /^Close$/i }));
       const saTab = screen.getByRole("tab", { name: /Support Admin/i });
       expect(saTab).toHaveTextContent("1");
       fireEvent.click(saTab);
@@ -904,13 +947,24 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       const viewButtons = screen.getAllByRole("button", { name: /View/i });
       expect(viewButtons.length).toBeGreaterThan(0);
       fireEvent.click(viewButtons[0]);
-      expect(screen.getByRole("tab", { name: /Permission Approval/i })).toBeInTheDocument();
       expect(screen.getByText(/Monthly review export/i)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Approve \(1-Time\)/i })).toBeInTheDocument();
-      expect(document.getElementById("sa-direct-download-toggle")).toBeInTheDocument();
+
+      // Master Admin can also switch to Member Info and deactivate a Support Admin
+      fireEvent.click(screen.getByRole("tab", { name: /Member Info/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Deactivate/i }));
+      expect(screen.getByRole("button", { name: /Activate/i })).toBeInTheDocument();
     });
 
-    it("hides the View permission button in Team Management (/team) when signed in as Support Admin", () => {
+    it("hides Support Admin tab and shows View (Member Info only, no Permission Approval) for BDE and RA when signed in as Support Admin", () => {
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          { id: "bde-1", name: "Nikitha Reddy", email: "nikitha@gmail.com", phone: "+91 98968 63828", role: "BDE", category: "Corporate firm", allowDownload: false, status: "Active" },
+          { id: "ra-1", name: "Priya Sharma", email: "priya.s@gmail.com", phone: "+91 90000 55555", role: "Research Analyst", allowDownload: false, status: "Active" },
+          { id: "sa-1", name: "Raghu Rampathoti", email: "raghu@gmail.com", phone: "+91 76743 83829", role: "Support Admin", allowDownload: false, status: "Active" },
+        ]),
+      );
       localStorage.setItem("token", "support-admin-token");
       localStorage.setItem(
         "user",
@@ -929,10 +983,49 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>,
       );
 
-      expect(screen.queryByRole("button", { name: /View/i })).not.toBeInTheDocument();
+      // Support Admin tab must not appear when signed in as Support Admin
+      expect(screen.queryByRole("tab", { name: /Support Admin/i })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Raghu Rampathoti/i)).not.toBeInTheDocument();
+
+      // BDE tab shows View button -> opens Member Info only (no Permission Approval)
+      const bdeViewButtons = screen.getAllByRole("button", { name: /View/i });
+      expect(bdeViewButtons.length).toBeGreaterThan(0);
+      fireEvent.click(bdeViewButtons[0]);
+
+      expect(screen.queryByRole("tab", { name: /Permission Approval/i })).not.toBeInTheDocument();
+      expect(document.getElementById("sa-direct-download-toggle")).not.toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Member Info/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Edit Info/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Deactivate/i })).toBeInTheDocument();
+
+      // Edit Info works without Master-Admin-only direct download checkbox or Support Admin role
+      fireEvent.click(screen.getByRole("button", { name: /Edit Info/i }));
+      expect(document.getElementById("edit-allow-download")).not.toBeInTheDocument();
+      const firstNameInput = document.getElementById("edit-first-name");
+      expect(firstNameInput).toBeInTheDocument();
+      fireEvent.change(firstNameInput, { target: { value: "UpdatedNikitha" } });
+      fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+      expect(screen.getAllByText(/UpdatedNikitha Reddy/i).length).toBeGreaterThan(0);
+
+      // Deactivate works inside Member Info for Support Admin
+      fireEvent.click(screen.getByRole("button", { name: /Deactivate/i }));
+      expect(screen.getByRole("button", { name: /Activate/i })).toBeInTheDocument();
+
+      // Close modal & switch to Research Analyst tab -> View button opens Member Info only & allows deactivating RA
+      fireEvent.click(screen.getByRole("button", { name: /^Close$/i }));
+      fireEvent.click(screen.getByRole("tab", { name: /Research Analyst/i }));
+      const raViewButtons = screen.getAllByRole("button", { name: /View/i });
+      expect(raViewButtons.length).toBeGreaterThan(0);
+      fireEvent.click(raViewButtons[0]);
+
+      expect(screen.queryByRole("tab", { name: /Permission Approval/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Member Info/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Edit Info/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Deactivate/i }));
+      expect(screen.getByRole("button", { name: /Activate/i })).toBeInTheDocument();
     });
 
-    it("removes Download Leads / Request Lead Download option from Research Analyst My Uploads (/ra/uploads)", () => {
+    it("enforces Master Admin download permission on Research Analyst My Uploads (/ra/uploads) & Approval Status", () => {
       localStorage.setItem(
         "leadgen_workspace_state",
         JSON.stringify({
@@ -971,9 +1064,14 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       localStorage.setItem("token", "ra-test-token");
       localStorage.setItem(
         "user",
-        JSON.stringify({ role: "ra", name: "Priya M", email: "priya.m@leadgen.pro" }),
+        JSON.stringify({
+          role: "ra",
+          name: "Priya M",
+          email: "priya.m@leadgen.pro",
+          allowDownload: false,
+        }),
       );
-      render(
+      const { unmount } = render(
         <LeadGenProvider>
           <MemoryRouter initialEntries={["/ra/uploads"]}>
             <AppRoutes />
@@ -981,9 +1079,31 @@ describe("Frontend Modules, Components & Actions Audit", () => {
         </LeadGenProvider>,
       );
 
-      expect(screen.queryByRole("link", { name: /Approved Leads/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Request Lead Download/i })).toBeInTheDocument();
+      unmount();
+
+      // Enable direct downloads for RA and check /ra/status
+      localStorage.setItem(
+        "leadgen_team",
+        JSON.stringify([
+          {
+            name: "Priya M",
+            email: "priya.m@leadgen.pro",
+            role: "Research Analyst",
+            allowDownload: true,
+            status: "Active",
+          },
+        ]),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/ra/status"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+      expect(screen.getByRole("button", { name: /Download Leads/i })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Request Lead Download/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Download Leads/i })).not.toBeInTheDocument();
     });
 
     it("lets Master Admin pre-enable Lead Download Permission when creating a Support Admin and grants immediate export without request", () => {
@@ -2763,6 +2883,85 @@ describe("Frontend Modules, Components & Actions Audit", () => {
       expect(totalRow).not.toHaveTextContent("300.0%");
 
       getFullStateSpy.mockRestore();
+    });
+
+    it("blocks deactivated members from logging in and evicts active deactivated sessions", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [],
+        bdes: [],
+        team: [
+          {
+            id: "inactive-1",
+            name: "Nikitha Reddy",
+            email: "nikitha@gmail.com",
+            role: "BDE",
+            status: "Inactive",
+            active: false,
+            password: "Password@123",
+          },
+        ],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+      const loginSpy = vi
+        .spyOn(api, "login")
+        .mockRejectedValue(new Error("Failed to fetch"));
+
+      const { unmount } = render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/login"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      await waitFor(() => {
+        expect(getFullStateSpy).toHaveBeenCalled();
+      });
+
+      fireEvent.change(document.getElementById("email"), {
+        target: { value: "nikitha@gmail.com" },
+      });
+      fireEvent.change(document.getElementById("password"), {
+        target: { value: "Password@123" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+
+      expect(
+        await screen.findByText(/This account is deactivated/i),
+      ).toBeInTheDocument();
+      expect(sessionStorage.getItem("token")).toBeNull();
+      unmount();
+
+      // Active session for deactivated user is redirected to /login
+      sessionStorage.setItem("token", "bde-token");
+      sessionStorage.setItem(
+        "user",
+        JSON.stringify({
+          id: "inactive-1",
+          role: "bde",
+          name: "Nikitha Reddy",
+          email: "nikitha@gmail.com",
+        }),
+      );
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/bde"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      expect(
+        await screen.findByRole("button", { name: /^Sign In$/i }),
+      ).toBeInTheDocument();
+
+      getFullStateSpy.mockRestore();
+      loginSpy.mockRestore();
     });
   });
 });

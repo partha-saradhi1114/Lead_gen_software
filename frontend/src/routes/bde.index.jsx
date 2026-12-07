@@ -16,6 +16,7 @@ import { CompanyName } from "@/components/common/CompanyName";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { StageBadge } from "@/components/bde/StageBadge";
+import { DownloadRequestsBanner } from "@/components/dashboard/DownloadRequestsPanel";
 import { useBdeData } from "@/components/bde/useBdeData";
 import { BDE_STAGES, normalizeStage } from "@/lib/leadgen/bde";
 import { fmt, formatDate, pct } from "@/lib/leadgen/data";
@@ -109,6 +110,7 @@ export default function BdeDashboard() {
 
   return (
     <div className="space-y-4">
+      <DownloadRequestsBanner />
       {/* Category Vertical Notice */}
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">

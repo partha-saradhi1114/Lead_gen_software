@@ -1,25 +1,15 @@
 import { Router } from "express";
-import jwt from "jsonwebtoken";
+import { authorize, protect } from "../middleware/auth.js";
 import { leadService } from "../services/leadService.js";
+import {
+  maskLeadForCaller,
+  maskLeadsForCaller,
+  matchesDownloadRequestOwner,
+} from "../utils/teamHelpers.js";
 
 export const leadsRouter = Router();
 
-function getJwtUser(req) {
-  const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith("Bearer ")) return null;
-  try {
-    return jwt.verify(
-      auth.split(" ")[1],
-      process.env.JWT_SECRET || "leadgen_pro_jwt_secret_key_change_me",
-    );
-  } catch {
-    return null;
-  }
-}
-
-function getJwtRole(req) {
-  return getJwtUser(req)?.role || null;
-}
+leadsRouter.use(protect);
 
 // GET /api/leads - Filtered leads list
 leadsRouter.get("/", async (req, res) => {
@@ -35,17 +25,49 @@ leadsRouter.get("/", async (req, res) => {
       limit: limit ? Number(limit) : undefined,
       offset: offset ? Number(offset) : undefined,
     });
-    res.json(data);
+    res.json({
+      ...data,
+      leads: maskLeadsForCaller(data.leads || [], req.user),
+    });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to fetch leads" });
   }
 });
 
 // GET /api/leads/full-state - Initial frontend hydration
-leadsRouter.get("/full-state", async (_req, res) => {
+leadsRouter.get("/full-state", async (req, res) => {
   try {
     const state = await leadService.getFullState();
-    res.json(state);
+    const isMaster = req.user.role === "admin";
+    const isAnyAdminRole = isMaster || req.user.role === "support_admin";
+    const callerEmail = String(req.user.email || "").toLowerCase().trim();
+
+    const scopedTeam = !isAnyAdminRole && Array.isArray(state.team)
+      ? state.team.map((m) => {
+          const isSelf = callerEmail && String(m.email || "").toLowerCase().trim() === callerEmail;
+          if (isSelf) return m;
+          return {
+            id: m.id,
+            name: m.name,
+            role: m.role,
+            category: m.category,
+            department: m.department,
+            status: m.status,
+            active: m.active,
+          };
+        })
+      : state.team;
+
+    const scopedDownloadRequests = !isMaster && Array.isArray(state.downloadRequests)
+      ? state.downloadRequests.filter((r) => matchesDownloadRequestOwner(r, req.user))
+      : state.downloadRequests;
+
+    res.json({
+      ...state,
+      leads: maskLeadsForCaller(state.leads || [], req.user),
+      team: scopedTeam,
+      downloadRequests: scopedDownloadRequests,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to fetch full state" });
   }
@@ -72,12 +94,13 @@ leadsRouter.get("/credits", async (_req, res) => {
 });
 
 // POST /api/leads/credits/request - BDE requests credit top-up (MUST BE BEFORE /:id)
-leadsRouter.post("/credits/request", async (req, res) => {
+leadsRouter.post("/credits/request", authorize("bde", "admin", "support_admin"), async (req, res) => {
   try {
     const { bde, amount, reason } = req.body;
-    if (!bde) return res.status(400).json({ error: "bde name is required" });
+    const resolvedBde = req.user.role === "bde" ? (req.user.name || bde) : bde;
+    if (!resolvedBde) return res.status(400).json({ error: "bde name is required" });
     if (!amount || amount <= 0) return res.status(400).json({ error: "positive amount required" });
-    const result = await leadService.requestCredits(bde, amount, reason);
+    const result = await leadService.requestCredits(resolvedBde, amount, reason);
     res.json({ message: "Credit request submitted successfully", request: result });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to request credits" });
@@ -85,10 +108,13 @@ leadsRouter.post("/credits/request", async (req, res) => {
 });
 
 // Download Permission Requests (MUST BE BEFORE /:id)
-leadsRouter.get("/download-requests", async (_req, res) => {
+leadsRouter.get("/download-requests", async (req, res) => {
   try {
     const list = await leadService.getDownloadRequests();
-    res.json(list);
+    if (req.user.role === "admin") {
+      return res.json(list);
+    }
+    res.json(list.filter((r) => matchesDownloadRequestOwner(r, req.user)));
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to fetch download requests" });
   }
@@ -105,13 +131,17 @@ leadsRouter.post("/download-requests", async (req, res) => {
       filterSummary,
       reason,
     } = req.body;
-    if (!requestedBy) {
+    const isAdminCaller = req.user.role === "admin";
+    const resolvedName = isAdminCaller ? (requestedBy || req.user.name) : (req.user.name || requestedBy);
+    const resolvedEmail = isAdminCaller ? (requestedByEmail ?? req.user.email ?? "") : (req.user.email || requestedByEmail || "");
+    const resolvedRole = isAdminCaller ? (requestedByRole || req.user.role) : req.user.role;
+    if (!resolvedName) {
       return res.status(400).json({ error: "requestedBy is required" });
     }
     const created = await leadService.createDownloadRequest({
-      requestedBy,
-      requestedByEmail,
-      requestedByRole,
+      requestedBy: resolvedName,
+      requestedByEmail: resolvedEmail,
+      requestedByRole: resolvedRole,
       sourcePage,
       recordCount,
       filterSummary,
@@ -126,17 +156,11 @@ leadsRouter.post("/download-requests", async (req, res) => {
   }
 });
 
-leadsRouter.post("/download-requests/:requestId/approve", async (req, res) => {
+leadsRouter.post("/download-requests/:requestId/approve", authorize("admin"), async (req, res) => {
   try {
-    const callerRole = getJwtRole(req);
-    if (callerRole && callerRole !== "admin") {
-      return res.status(403).json({
-        error: "Only Master Admin can approve download requests",
-      });
-    }
     const updated = await leadService.approveDownloadRequest(
       req.params.requestId,
-      req.body?.reviewedBy || "Master Admin",
+      req.user.name || req.body?.reviewedBy || "Master Admin",
     );
     res.json({ message: "Download request approved", request: updated });
   } catch (err) {
@@ -146,17 +170,11 @@ leadsRouter.post("/download-requests/:requestId/approve", async (req, res) => {
   }
 });
 
-leadsRouter.post("/download-requests/:requestId/reject", async (req, res) => {
+leadsRouter.post("/download-requests/:requestId/reject", authorize("admin"), async (req, res) => {
   try {
-    const callerRole = getJwtRole(req);
-    if (callerRole && callerRole !== "admin") {
-      return res.status(403).json({
-        error: "Only Master Admin can reject download requests",
-      });
-    }
     const updated = await leadService.rejectDownloadRequest(
       req.params.requestId,
-      req.body?.reviewedBy || "Master Admin",
+      req.user.name || req.body?.reviewedBy || "Master Admin",
       req.body?.rejectionReason || "Declined by Master Admin",
     );
     res.json({ message: "Download request rejected", request: updated });
@@ -169,6 +187,15 @@ leadsRouter.post("/download-requests/:requestId/reject", async (req, res) => {
 
 leadsRouter.post("/download-requests/:requestId/consume", async (req, res) => {
   try {
+    if (req.user.role !== "admin") {
+      const list = await leadService.getDownloadRequests();
+      const target = list.find((r) => String(r.id) === String(req.params.requestId));
+      if (target && !matchesDownloadRequestOwner(target, req.user)) {
+        return res.status(403).json({
+          error: "You can only consume your own approved download permission.",
+        });
+      }
+    }
     const updated = await leadService.consumeDownloadRequest(req.params.requestId);
     res.json({ message: "Download permission consumed", request: updated });
   } catch (err) {
@@ -179,14 +206,16 @@ leadsRouter.post("/download-requests/:requestId/consume", async (req, res) => {
 });
 
 // POST /api/leads/approve - Approve leads in bulk
-leadsRouter.post("/approve", async (req, res) => {
+leadsRouter.post("/approve", authorize("admin", "support_admin"), async (req, res) => {
   try {
     const { ids } = req.body;
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ error: "ids array is required" });
     }
     const reviewedBy =
-      req.body?.reviewedBy?.trim() || getJwtUser(req)?.name || "Master Admin";
+      req.user?.name ||
+      req.body?.reviewedBy?.trim() ||
+      (req.user.role === "support_admin" ? "Support Admin" : "Master Admin");
     const result = await leadService.approveLeads(ids, reviewedBy);
     res.json({ message: "Leads approved successfully", ...result });
   } catch (err) {
@@ -195,7 +224,7 @@ leadsRouter.post("/approve", async (req, res) => {
 });
 
 // POST /api/leads/reject - Reject leads with admin reason
-leadsRouter.post("/reject", async (req, res) => {
+leadsRouter.post("/reject", authorize("admin", "support_admin"), async (req, res) => {
   try {
     const { ids, reason } = req.body;
     if (!Array.isArray(ids) || ids.length === 0) {
@@ -205,7 +234,9 @@ leadsRouter.post("/reject", async (req, res) => {
       return res.status(400).json({ error: "Rejection reason is required" });
     }
     const reviewedBy =
-      req.body?.reviewedBy?.trim() || getJwtUser(req)?.name || "Master Admin";
+      req.user?.name ||
+      req.body?.reviewedBy?.trim() ||
+      (req.user.role === "support_admin" ? "Support Admin" : "Master Admin");
     const result = await leadService.rejectLeads(ids, reason, reviewedBy);
     res.json({ message: "Leads rejected successfully", ...result });
   } catch (err) {
@@ -214,7 +245,7 @@ leadsRouter.post("/reject", async (req, res) => {
 });
 
 // POST /api/leads/allocate - Allocate credits to a BDE
-leadsRouter.post("/allocate", async (req, res) => {
+leadsRouter.post("/allocate", authorize("admin", "support_admin"), async (req, res) => {
   try {
     const { bde, amount } = req.body;
     if (!bde) return res.status(400).json({ error: "bde name or id is required" });
@@ -227,7 +258,7 @@ leadsRouter.post("/allocate", async (req, res) => {
 });
 
 // POST /api/leads/assign - Assign approved leads to a BDE
-leadsRouter.post("/assign", async (req, res) => {
+leadsRouter.post("/assign", authorize("admin", "support_admin"), async (req, res) => {
   try {
     const { leadIds, bde, assignedBy } = req.body;
     if (!Array.isArray(leadIds) || leadIds.length === 0) {
@@ -236,10 +267,10 @@ leadsRouter.post("/assign", async (req, res) => {
     if (!bde) {
       return res.status(400).json({ error: "bde name is required" });
     }
-    const callerRole = getJwtRole(req);
     const resolvedAssignedBy =
-      assignedBy ||
-      (callerRole === "support_admin" ? "Support Admin" : "Master Admin");
+      req.user.role === "support_admin"
+        ? req.user.name || "Support Admin"
+        : assignedBy || req.user.name || "Master Admin";
     const result = await leadService.assignLeads(leadIds, bde, resolvedAssignedBy);
     res.json({ message: "Leads assigned successfully", ...result });
   } catch (err) {
@@ -248,7 +279,7 @@ leadsRouter.post("/assign", async (req, res) => {
 });
 
 // POST /api/leads/upload - Save an uploaded Excel batch
-leadsRouter.post("/upload", async (req, res) => {
+leadsRouter.post("/upload", authorize("ra", "admin", "support_admin"), async (req, res) => {
   try {
     const { batch, rows } = req.body;
     if (!batch || !Array.isArray(rows)) {
@@ -270,7 +301,11 @@ leadsRouter.post("/upload", async (req, res) => {
         return res.status(400).json({ error: "Country is required" });
       }
     }
-    const result = await leadService.uploadBatch(batch, rows);
+    const scopedBatch =
+      req.user.role === "ra" && req.user.name
+        ? { ...batch, uploadedBy: req.user.name, uploaderName: req.user.name }
+        : batch;
+    const result = await leadService.uploadBatch(scopedBatch, rows);
     res.status(201).json({ message: "Batch uploaded successfully", ...result });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to upload batch" });
@@ -282,28 +317,68 @@ leadsRouter.get("/:id", async (req, res) => {
   try {
     const lead = await leadService.getLeadById(req.params.id);
     if (!lead) return res.status(404).json({ error: "Lead not found" });
-    res.json(lead);
+    res.json(maskLeadForCaller(lead, req.user));
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to fetch lead" });
   }
 });
 
 // POST /api/leads/:id/unlock - BDE unlocks contact details
-leadsRouter.post("/:id/unlock", async (req, res) => {
+leadsRouter.post("/:id/unlock", authorize("bde", "admin", "support_admin"), async (req, res) => {
   try {
     const { bde } = req.body;
-    if (!bde) return res.status(400).json({ error: "bde name is required" });
-    const result = await leadService.unlockLead(req.params.id, bde);
+    const resolvedBde = req.user.role === "bde" ? (req.user.name || bde) : bde;
+    if (!resolvedBde) return res.status(400).json({ error: "bde name is required" });
+    const result = await leadService.unlockLead(req.params.id, resolvedBde);
     res.json({ message: "Lead unlocked successfully", lead: result });
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message || "Failed to unlock lead" });
   }
 });
 
-// PATCH /api/leads/:id - Update stage, notes, follow-up date
-leadsRouter.patch("/:id", async (req, res) => {
+// PATCH /api/leads/:id - Update stage, notes, follow-up date (BDE/Admin) or resubmit rejected lead (RA)
+leadsRouter.patch("/:id", authorize("bde", "ra", "admin", "support_admin"), async (req, res) => {
   try {
-    const result = await leadService.updateLead(req.params.id, req.body);
+    const callerRole = req.user.role;
+    let payload = req.body || {};
+
+    if (callerRole === "bde") {
+      const allowedKeys = [
+        "stage",
+        "notes",
+        "note",
+        "followUpDate",
+        "followUpOn",
+        "followUpDone",
+        "adminReminded",
+        "followUp",
+      ];
+      payload = Object.fromEntries(
+        Object.entries(payload).filter(([k]) => allowedKeys.includes(k)),
+      );
+      if (Object.keys(payload).length === 0) {
+        return res.status(403).json({
+          error: "BDEs can only update pipeline stage, notes, and follow-up details.",
+        });
+      }
+    } else if (callerRole === "ra") {
+      const existing = await leadService.getLeadById(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+      if (existing.status !== "rejected") {
+        return res.status(403).json({
+          error: "Research Analysts can only resubmit rejected leads.",
+        });
+      }
+      if (payload.status !== undefined && payload.status !== "pending") {
+        return res.status(403).json({
+          error: "Research Analysts cannot directly approve leads.",
+        });
+      }
+    }
+
+    const result = await leadService.updateLead(req.params.id, payload);
     res.json({ message: "Lead updated successfully", lead: result });
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message || "Failed to update lead" });

@@ -72,7 +72,7 @@ export function normalizeUserRole(user) {
   if (raw === "support_admin" || raw.includes("support")) {
     return "support_admin";
   }
-  if (raw.includes("admin") || String(user.name || "").toLowerCase() === "sriram") {
+  if (raw.includes("admin")) {
     return "admin";
   }
   if (raw.includes("ra") || raw.includes("analyst") || raw.includes("research")) {
