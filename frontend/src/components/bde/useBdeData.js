@@ -131,14 +131,22 @@ export function useBdeData() {
           unlockedAt: unlockIso,
           adminReminded: !isDoneLead && Boolean(lead.adminReminded || isRemindedForMe),
           adminRemindNote: lead.adminRemindNote || "Immediate action required!",
-          followUp: {
-            on: lead.followUpDate
-              ? String(lead.followUpDate).slice(0, 10)
-              : todayIso,
-            note: lead.notes || "Admin Reminder: Immediate action required!",
-            done: isDoneLead,
-            ...(isDoneLead ? { doneOn: todayIso } : {}),
-          },
+          followUp:
+            lead.followUpDate || isRemindedForMe || lead.adminReminded || isDoneLead
+              ? {
+                  on: lead.followUpDate
+                    ? String(lead.followUpDate).slice(0, 10)
+                    : todayIso,
+                  note:
+                    lead.notes ||
+                    (isRemindedForMe || lead.adminReminded
+                      ? lead.adminRemindNote ||
+                        "Admin Reminder: Immediate action required!"
+                      : "Follow-up"),
+                  done: isDoneLead,
+                  ...(isDoneLead ? { doneOn: todayIso } : {}),
+                }
+              : null,
           activity: [
             {
               on: assignedIso,

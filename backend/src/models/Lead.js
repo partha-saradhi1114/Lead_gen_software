@@ -175,6 +175,18 @@ const leadSchema = new mongoose.Schema(
     followUpDate: {
       type: Date,
     },
+    followUpDone: {
+      type: Boolean,
+      default: false,
+    },
+    adminReminded: {
+      type: Boolean,
+      default: false,
+    },
+    adminRemindNote: {
+      type: String,
+      default: "",
+    },
     notes: {
       type: String,
       default: "",

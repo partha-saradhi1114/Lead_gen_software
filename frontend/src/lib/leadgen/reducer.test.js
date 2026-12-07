@@ -391,4 +391,84 @@ describe("Support Admin & One-Time Download Permission rules", () => {
     );
     expect(twoRequests).toHaveLength(2);
   });
+
+  it("reconciles uploaded batch temp numeric IDs with canonical MongoDB IDs and keeps hydrated assignments in sync", () => {
+    let s = seed();
+    s = leadGenReducer(s, {
+      type: "submitBatch",
+      batch: {
+        id: "BT-SYNC-1",
+        fileName: "sync.xlsx",
+        uploadedOn: "2026-12-07",
+        researcher: "Madhuri Netha",
+        totalRecords: 1,
+        validRecords: 1,
+      },
+      rows: [
+        {
+          company: "Capgemini",
+          contact: "Vishnu Katari",
+          phone: "9876543210",
+          email: "vishnu@capgemini.com",
+          category: "Corporate firm",
+          country: "India",
+        },
+      ],
+    });
+    expect(typeof s.leads[0].id).toBe("number");
+
+    s = leadGenReducer(s, {
+      type: "syncUploadedBatch",
+      batchId: "BT-SYNC-1",
+      serverLeads: [
+        {
+          id: "6751b9a1f1c2e3001234abcd",
+          company: "Capgemini",
+          contact: "Vishnu Katari",
+          phone: "9876543210",
+          email: "vishnu@capgemini.com",
+          category: "Corporate firm",
+          status: "pending",
+          batchId: "BT-SYNC-1",
+        },
+      ],
+    });
+    expect(s.leads.filter((l) => l.batchId === "BT-SYNC-1")).toHaveLength(1);
+    expect(s.leads[0].id).toBe("6751b9a1f1c2e3001234abcd");
+
+    // Hydrate prunes orphaned assignments and updates stage from server leads
+    const hydrated = leadGenReducer(
+      {
+        ...s,
+        assignments: [
+          {
+            leadId: "6751b9a1f1c2e3001234abcd",
+            bde: "A Vishwa",
+            stage: "New",
+          },
+          {
+            leadId: "deleted-lead-id",
+            bde: "A Vishwa",
+            stage: "New",
+          },
+        ],
+      },
+      {
+        type: "hydrate",
+        state: {
+          leads: [
+            {
+              id: "6751b9a1f1c2e3001234abcd",
+              company: "Capgemini",
+              status: "approved",
+              assignedName: "A Vishwa",
+              stage: "Connected – Interested",
+            },
+          ],
+        },
+      },
+    );
+    expect(hydrated.assignments).toHaveLength(1);
+    expect(hydrated.assignments[0].stage).toBe("Connected – Interested");
+  });
 });

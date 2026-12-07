@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -7,7 +7,7 @@ import {
   Navigate,
   useLocation,
 } from "react-router-dom";
-import { LeadGenProvider } from "@/lib/leadgen/store";
+import { LeadGenProvider, useLeadGen } from "@/lib/leadgen/store";
 import {
   getAuthToken,
   getStoredUser,
@@ -198,9 +198,26 @@ export function DashboardRoute() {
   return <Navigate to="/login" replace />;
 }
 
+function RouteSync() {
+  const { pathname } = useLocation();
+  const { syncState } = useLeadGen();
+  const isTestEnv =
+    typeof import.meta !== "undefined" && import.meta.env?.MODE === "test";
+
+  useEffect(() => {
+    if (!isTestEnv && pathname !== "/login") {
+      syncState?.();
+    }
+  }, [pathname, isTestEnv, syncState]);
+
+  return null;
+}
+
 export function AppRoutes() {
   return (
-    <Routes>
+    <>
+      <RouteSync />
+      <Routes>
       {/* Standalone Login Page */}
       <Route path="/login" element={<LoginPage />} />
 
@@ -243,7 +260,8 @@ export function AppRoutes() {
 
       {/* 404 Catch-All */}
       <Route path="*" element={<NotFound />} />
-    </Routes>
+      </Routes>
+    </>
   );
 }
 

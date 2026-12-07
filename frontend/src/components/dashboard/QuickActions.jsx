@@ -35,10 +35,11 @@ import {
 } from "@/components/ui/select";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { isMasterAdmin } from "@/lib/leadgen/roles";
-import { api } from "@/lib/api";
 import {
   LEAD_CATEGORIES,
   LEAD_SOURCES,
+  batchIdFor,
+  currentDate,
   fmt,
 } from "@/lib/leadgen/data";
 import {
@@ -230,36 +231,47 @@ export function UploadLeadsDialog({ open, onOpenChange }) {
           return void toast.error("Choose a CSV or Excel file to upload");
         if (!Number.isInteger(n) || n <= 0 || n > 500)
           return void toast.error("Enter between 1 and 500 records");
-        dispatch({
-          type: "upload",
-          researcher: ra,
-          count: n,
+        const batchDate = currentDate();
+        let seq = 1;
+        while (
+          (state.batches || []).some(
+            (b) => b.id === batchIdFor(ra, batchDate, seq),
+          )
+        ) {
+          seq++;
+        }
+        const batchId = batchIdFor(ra, batchDate, seq);
+        const generatedRows = Array.from({ length: n }, (_, i) => ({
+          company: `Company ${i + 1}`,
+          contact: `Contact Person ${i + 1}`,
+          email: `contact${i + 1}@lead.com`,
+          phone: `+91 98765 ${String(10000 + i).slice(1)}`,
+          country: "India",
+          stateCity: "Telangana / Hyderabad",
+          companyAddress: `Plot ${i + 10}, Tech Zone`,
+          website: `https://company${i + 1}.com`,
+          linkedin: `https://linkedin.com/company/lead${i + 1}`,
+          description: `Lead generated in ${category}`,
           source,
           category,
+          location: "Hyderabad",
+          industry: category,
+        }));
+        dispatch({
+          type: "submitBatch",
+          batch: {
+            id: batchId,
+            fileName: file.name,
+            category,
+            uploadedOn: batchDate,
+            researcher: ra,
+            totalRecords: n,
+            validRecords: n,
+            invalidRecords: 0,
+            duplicates: 0,
+          },
+          rows: generatedRows,
         });
-        api
-          .uploadBatch(
-            { fileName: file.name, uploadedBy: ra, source, category },
-            Array.from({ length: n }, (_, i) => ({
-              company: `Company ${i + 1}`,
-              contact: `Contact Person ${i + 1}`,
-              email: `contact${i + 1}@lead.com`,
-              phone: `+91 98765 ${String(10000 + i).slice(1)}`,
-              country: "India",
-              stateCity: "Telangana / Hyderabad",
-              companyAddress: `Plot ${i + 10}, Tech Zone`,
-              website: `https://company${i + 1}.com`,
-              linkedin: `https://linkedin.com/company/lead${i + 1}`,
-              description: `Lead generated in ${category}`,
-              source,
-              category,
-              location: "Hyderabad",
-              industry: "Healthcare",
-            })),
-          )
-          .catch((err) =>
-            console.warn("[API] uploadBatch sync failed:", err.message),
-          );
         onOpenChange(false);
         toast.success(`${n} leads added to Pending Review`, {
           description: `${file.name} · ${category} · uploaded for ${ra}`,
@@ -377,11 +389,6 @@ export function AllocateCreditsDialog({ open, onOpenChange }) {
         if (!Number.isInteger(n) || n <= 0)
           return void toast.error("Enter a whole number of credits above 0");
         dispatch({ type: "allocate", bde, amount: n });
-        api
-          .allocateCredits(bde, n)
-          .catch((err) =>
-            console.warn("[API] allocateCredits sync failed:", err.message),
-          );
         onOpenChange(false);
         toast.success(`${fmt(n)} credits allocated to ${bde}`);
       }}

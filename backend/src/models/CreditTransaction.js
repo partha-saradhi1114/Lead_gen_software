@@ -18,8 +18,13 @@ const creditTransactionSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["allocation", "unlock", "refund"],
+      enum: ["allocation", "unlock", "refund", "request"],
       required: true,
+    },
+    status: {
+      type: String,
+      enum: ["completed", "pending", "approved"],
+      default: "completed",
     },
     balanceAfter: {
       type: Number,

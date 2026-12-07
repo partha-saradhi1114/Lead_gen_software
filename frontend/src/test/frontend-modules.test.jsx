@@ -2145,5 +2145,177 @@ describe("Frontend Modules, Components & Actions Audit", () => {
 
       loginSpy.mockRestore();
     });
+
+    it("immediately moves approved leads into /lead-allocation as Unassigned without refresh and avoids duplicate approve API calls", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "sa-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "support_admin",
+          name: "Raghu Rampathoti",
+          email: "raghu@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "6751b9a1f1c2e30012340001",
+            company: "Capgemini",
+            contact: "Vishnu Katari",
+            phone: "9876543210",
+            email: "vishnu@capgemini.com",
+            category: "Corporate firm",
+            location: "Hyderabad",
+            source: "Manual Entry",
+            uploadedBy: "Madhuri Netha",
+            uploaderName: "Madhuri Netha",
+            status: "pending",
+          },
+          {
+            id: "6751b9a1f1c2e30012340002",
+            company: "Tcs",
+            contact: "Dinesh Chiliveri",
+            phone: "9876543211",
+            email: "dinesh@tcs.com",
+            category: "Corporate firm",
+            location: "Hyderabad",
+            source: "Manual Entry",
+            uploadedBy: "Madhuri Netha",
+            uploaderName: "Madhuri Netha",
+            status: "approved",
+            assignedName: "Pallavi K",
+          },
+        ],
+        bdes: [
+          { name: "A Vishwa", category: "Health insurance", allocated: 500, used: 0 },
+          { name: "Pallavi K", category: "Corporate firm", allocated: 500, used: 0 },
+        ],
+        team: [
+          { name: "Sriram", email: "sriram@leadgen.pro", role: "Master Admin" },
+          { name: "Raghu Rampathoti", email: "raghu@leadgen.pro", role: "Support Admin" },
+          { name: "Madhuri Netha", email: "madhuri@gmail.com", role: "Research Analyst" },
+        ],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+      const approveSpy = vi
+        .spyOn(api, "approveLeads")
+        .mockResolvedValue({ modifiedCount: 1 });
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/leads-review"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      // Wait for hydrated Capgemini pending row
+      await waitFor(() => {
+        expect(screen.getByText("Capgemini")).toBeInTheDocument();
+      });
+
+      // Approve Capgemini via Action menu -> Approve -> Confirm
+      fireEvent.click(screen.getByRole("button", { name: /^Action$/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Approve$/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Confirm$/i }));
+
+      await waitFor(() => {
+        expect(approveSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(approveSpy).toHaveBeenCalledWith(
+        ["6751b9a1f1c2e30012340001"],
+        "Raghu Rampathoti",
+      );
+
+      // Navigate immediately to Lead Allocation via sidebar link (NO page refresh)
+      fireEvent.click(screen.getByRole("link", { name: /Lead Allocation/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText("Lead Allocation Console")).toBeInTheDocument();
+      });
+      // Capgemini is visible immediately and remains strictly Unassigned until allocated
+      expect(screen.getByText("Capgemini")).toBeInTheDocument();
+      expect(screen.getByText("Unassigned")).toBeInTheDocument();
+      expect(screen.getByText("Pallavi K")).toBeInTheDocument();
+
+      getFullStateSpy.mockRestore();
+      approveSpy.mockRestore();
+    });
+
+    it("makes Remind BDE in /operations single-click only and disables it as Reminded once clicked", async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("token", "admin-token");
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          role: "admin",
+          name: "Sriram",
+          email: "sriram@leadgen.pro",
+        }),
+      );
+
+      const getFullStateSpy = vi.spyOn(api, "getFullState").mockResolvedValue({
+        leads: [
+          {
+            id: "6751b9a1f1c2e30012340099",
+            company: "Capgemini",
+            contact: "Vishnu Katari",
+            location: "Hyderabad",
+            status: "approved",
+            assignedName: "Sandeep Reddy",
+            stage: "New",
+            followUpDate: "2026-12-07",
+          },
+        ],
+        bdes: [
+          { name: "Sandeep Reddy", category: "Corporate firm", allocated: 500, used: 0 },
+        ],
+        team: [
+          { name: "Sriram", email: "sriram@leadgen.pro", role: "Master Admin" },
+        ],
+        batches: [],
+        notifications: [],
+        downloadRequests: [],
+      });
+      const createNotifSpy = vi
+        .spyOn(api, "createNotification")
+        .mockResolvedValue({ success: true });
+      const updateLeadSpy = vi
+        .spyOn(api, "updateLead")
+        .mockResolvedValue({ lead: { id: "6751b9a1f1c2e30012340099", adminReminded: true } });
+
+      render(
+        <LeadGenProvider>
+          <MemoryRouter initialEntries={["/operations"]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </LeadGenProvider>,
+      );
+
+      const remindBtn = await screen.findByRole("button", { name: /Remind BDE/i });
+      expect(remindBtn).toBeEnabled();
+
+      fireEvent.click(remindBtn);
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: /Reminded/i })).toBeDisabled();
+      });
+      expect(createNotifSpy).toHaveBeenCalledTimes(1);
+      expect(updateLeadSpy).toHaveBeenCalledTimes(1);
+
+      // Subsequent clicks do nothing
+      fireEvent.click(screen.getByRole("button", { name: /Reminded/i }));
+      expect(createNotifSpy).toHaveBeenCalledTimes(1);
+
+      getFullStateSpy.mockRestore();
+      createNotifSpy.mockRestore();
+      updateLeadSpy.mockRestore();
+    });
   });
 });

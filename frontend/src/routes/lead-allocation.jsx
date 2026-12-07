@@ -36,6 +36,28 @@ const ALLOCATION_CATEGORIES = [
   "Others",
 ];
 
+function getAssigneeLabel(lead) {
+  if (!lead) return "";
+  if (lead.assignedName && String(lead.assignedName).trim()) {
+    return String(lead.assignedName).trim();
+  }
+  if (Array.isArray(lead.assignedBdes) && lead.assignedBdes.length > 0) {
+    return String(lead.assignedBdes[0] || "").trim();
+  }
+  if (
+    lead.assignedTo &&
+    typeof lead.assignedTo === "string" &&
+    !/^[0-9a-fA-F]{24}$/.test(lead.assignedTo.trim())
+  ) {
+    return lead.assignedTo.trim();
+  }
+  return "";
+}
+
+function isLeadAssigned(lead) {
+  return Boolean(getAssigneeLabel(lead) || lead?.assignedTo);
+}
+
 export default function LeadAllocationPage() {
   const { state, dispatch } = useLeadGen();
   const [searchParams] = useSearchParams();
@@ -62,9 +84,20 @@ export default function LeadAllocationPage() {
     setPage(1);
   }, [searchTerm, categoryFilter, assignmentFilter]);
 
-  // Filter approved leads available for allocation
+  // Filter approved leads available for allocation (Unassigned leads first, newest approved first)
   const approvedLeads = useMemo(() => {
-    return (state.leads || []).filter((l) => l.status === "approved");
+    return (state.leads || [])
+      .filter((l) => l.status === "approved")
+      .slice()
+      .sort((a, b) => {
+        const aAssigned = isLeadAssigned(a) ? 1 : 0;
+        const bAssigned = isLeadAssigned(b) ? 1 : 0;
+        if (aAssigned !== bAssigned) return aAssigned - bAssigned;
+        const ta = a.approvedAt || a.reviewedOn || a.uploadedOn || "";
+        const tb = b.approvedAt || b.reviewedOn || b.uploadedOn || "";
+        if (ta !== tb) return ta > tb ? -1 : 1;
+        return 0;
+      });
   }, [state.leads]);
 
   // Available BDEs
@@ -72,10 +105,10 @@ export default function LeadAllocationPage() {
 
   const filteredLeads = useMemo(() => {
     return approvedLeads.filter((l) => {
-      const isAssigned = Boolean(l.assignedTo || l.assignedName);
+      const assigned = isLeadAssigned(l);
       const matchAssignment =
         assignmentFilter === "all" ||
-        (assignmentFilter === "unallocated" ? !isAssigned : isAssigned);
+        (assignmentFilter === "unallocated" ? !assigned : assigned);
       const matchSearch =
         !searchTerm ||
         (l.company || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -201,10 +234,7 @@ export default function LeadAllocationPage() {
             <AlertCircle className="size-4 text-amber-500" /> Unallocated
           </div>
           <div className="mt-2 text-2xl font-bold text-amber-600">
-            {
-              approvedLeads.filter((l) => !l.assignedTo && !l.assignedName)
-                .length
-            }
+            {approvedLeads.filter((l) => !isLeadAssigned(l)).length}
           </div>
         </div>
 
@@ -216,7 +246,7 @@ export default function LeadAllocationPage() {
             <Share2 className="size-4 text-blue-500" /> Allocated
           </div>
           <div className="mt-2 text-2xl font-bold text-blue-600">
-            {approvedLeads.filter((l) => l.assignedTo || l.assignedName).length}
+            {approvedLeads.filter((l) => isLeadAssigned(l)).length}
           </div>
         </Link>
 
@@ -252,7 +282,7 @@ export default function LeadAllocationPage() {
                 <SelectContent>
                   {bdes.map((b) => (
                     <SelectItem key={b.name} value={b.name} className="text-xs">
-                      {b.name} · {BDE_CATEGORIES[b.name] || "General"} (
+                      {b.name} · {b.category || BDE_CATEGORIES[b.name] || "General"} (
                       {b.allocated - b.used} credits)
                     </SelectItem>
                   ))}
@@ -393,12 +423,13 @@ export default function LeadAllocationPage() {
                         </div>
                       </td>
                       <td className="px-3 py-3">
-                        {lead.assignedName ? (
+                        {isLeadAssigned(lead) ? (
                           <Badge
                             variant="outline"
                             className="gap-1 border-blue-200 bg-blue-50 text-blue-700"
                           >
-                            <Briefcase className="size-3" /> {lead.assignedName}
+                            <Briefcase className="size-3" />{" "}
+                            {getAssigneeLabel(lead) || "Assigned"}
                           </Badge>
                         ) : (
                           <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">

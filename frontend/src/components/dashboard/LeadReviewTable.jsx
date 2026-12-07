@@ -40,7 +40,6 @@ import {
 } from "@/components/ui/dialog";
 import { useLeadGen } from "@/lib/leadgen/store";
 import { getStoredUser } from "@/lib/leadgen/roles";
-import { api } from "@/lib/api";
 import {
   LEAD_CATEGORIES,
   LEAD_SOURCES,
@@ -495,11 +494,6 @@ export function LeadReviewTable({ pageSize = 6, className }) {
     const approvedBy = getCurrentApproverName();
     const approvedAt = new Date().toISOString();
     dispatch({ type: "approve", ids, approvedBy, approvedAt });
-    api
-      .approveLeads(ids, approvedBy)
-      .catch((err) =>
-        console.warn("[API] approveLeads sync failed:", err.message),
-      );
     setSelected((s) => {
       const n = new Set(s);
       ids.forEach((id) => n.delete(id));
@@ -527,19 +521,6 @@ export function LeadReviewTable({ pageSize = 6, className }) {
       reviewedBy,
       reviewedAt,
     });
-    if (nextStatus === "approved") {
-      api
-        .approveLeads(ids, reviewedBy)
-        .catch((err) =>
-          console.warn("[API] approveLeads sync failed:", err.message),
-        );
-    } else if (nextStatus === "rejected" && reason) {
-      api
-        .rejectLeads(ids, reason, reviewedBy)
-        .catch((err) =>
-          console.warn("[API] rejectLeads sync failed:", err.message),
-        );
-    }
     const label =
       nextStatus === "approved"
         ? "Approved"
@@ -570,11 +551,6 @@ export function LeadReviewTable({ pageSize = 6, className }) {
     const rejectedBy = getCurrentApproverName();
     const rejectedAt = new Date().toISOString();
     dispatch({ type: "reject", ids, reason, rejectedBy, rejectedAt });
-    api
-      .rejectLeads(ids, reason, rejectedBy)
-      .catch((err) =>
-        console.warn("[API] rejectLeads sync failed:", err.message),
-      );
     setSelected((s) => {
       const n = new Set(s);
       ids.forEach((id) => n.delete(id));

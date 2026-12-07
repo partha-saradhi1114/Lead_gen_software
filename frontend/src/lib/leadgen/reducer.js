@@ -58,9 +58,75 @@ export function leadGenReducer(state, action) {
         ? mergeNotificationLists(incomingNotifs, existingNotifs)
         : existingNotifs;
 
+    const incomingLeads = Array.isArray(action.state?.leads)
+      ? action.state.leads
+      : null;
+    const incomingAssignments = Array.isArray(action.state?.assignments)
+      ? action.state.assignments
+      : null;
+
+    let nextAssignments = state?.assignments || [];
+    if (incomingLeads) {
+      const leadMap = new Map(incomingLeads.map((l) => [String(l.id), l]));
+      const baseAssignments =
+        incomingAssignments && incomingAssignments.length > 0
+          ? incomingAssignments
+          : nextAssignments;
+      nextAssignments = baseAssignments
+        .filter((a) => {
+          const srvLead = leadMap.get(String(a?.leadId));
+          if (!srvLead) return false;
+          const bdeLower = String(a?.bde || "").toLowerCase();
+          return (
+            !bdeLower ||
+            String(srvLead.assignedName || "").toLowerCase() === bdeLower ||
+            String(srvLead.assignedTo || "").toLowerCase() === bdeLower ||
+            (Array.isArray(srvLead.assignedBdes) &&
+              srvLead.assignedBdes.some(
+                (b) => String(b).toLowerCase() === bdeLower,
+              ))
+          );
+        })
+        .map((a) => {
+          const srvLead = leadMap.get(String(a.leadId));
+          if (!srvLead) return a;
+          const nextFollowUp =
+            srvLead.followUpDate || srvLead.adminReminded || srvLead.followUpDone
+              ? {
+                  ...(a.followUp || {}),
+                  on: srvLead.followUpDate || a.followUp?.on || currentDate(),
+                  note:
+                    srvLead.notes ||
+                    a.followUp?.note ||
+                    srvLead.adminRemindNote ||
+                    "Follow-up",
+                  done: Boolean(srvLead.followUpDone || a.followUp?.done),
+                }
+              : a.followUp || null;
+          return {
+            ...a,
+            stage: srvLead.stage || a.stage || "New",
+            unlocked: Boolean(
+              a.unlocked ||
+                srvLead.unlocked ||
+                (Array.isArray(srvLead.unlockedBy) &&
+                  srvLead.unlockedBy.length > 0),
+            ),
+            adminReminded: Boolean(
+              !srvLead.followUpDone &&
+                (srvLead.adminReminded ?? a.adminReminded),
+            ),
+            followUp: nextFollowUp,
+          };
+        });
+    } else if (incomingAssignments) {
+      nextAssignments = incomingAssignments;
+    }
+
     return {
       ...state,
       ...action.state,
+      assignments: nextAssignments,
       notifications: mergedNotifications,
       settings: mergedSettings,
     };
@@ -537,11 +603,36 @@ export function leadGenReducer(state, action) {
         notifications: mergeNotificationLists(batchNotifs, state.notifications),
       };
     }
+    case "syncUploadedBatch": {
+      const serverLeads = Array.isArray(action.serverLeads)
+        ? action.serverLeads
+        : [];
+      if (serverLeads.length === 0) return state;
+      const targetBatchId =
+        action.batchId || action.batch?.batchId || action.batch?.id;
+      const withoutTemp = targetBatchId
+        ? (state.leads || []).filter(
+            (l) =>
+              !(
+                l.batchId === targetBatchId &&
+                typeof l.id === "number"
+              ),
+          )
+        : state.leads || [];
+      const existingIds = new Set(withoutTemp.map((l) => String(l.id)));
+      const newServerLeads = serverLeads.filter(
+        (l) => !existingIds.has(String(l.id)),
+      );
+      return {
+        ...state,
+        leads: [...newServerLeads, ...withoutTemp],
+      };
+    }
     case "resubmit": {
       // Only rejected leads can be corrected; the earlier rejection is kept in history.
       let resubmittedLead = null;
       const nextLeads = state.leads.map((l) => {
-        if (l.id === action.id && l.status === "rejected") {
+        if (String(l.id) === String(action.id) && l.status === "rejected") {
           resubmittedLead = {
             ...l,
             ...action.changes,
@@ -554,6 +645,8 @@ export function leadGenReducer(state, action) {
               },
             ],
             rejectionReason: undefined,
+            rejectedBy: undefined,
+            rejectedAt: undefined,
             reviewedOn: undefined,
             resubmittedOn: currentDate(),
           };

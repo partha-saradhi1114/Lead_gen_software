@@ -50,6 +50,37 @@ export default function OperationsPage() {
   const leads = state.leads || [];
   const bdes = state.bdes || [];
 
+  const remindedLeadIds = useMemo(() => {
+    const leadMap = new Map((state.leads || []).map((l) => [String(l.id), l]));
+    const set = new Set();
+    for (const l of state.leads || []) {
+      if (l?.adminReminded && !l?.followUpDone) {
+        set.add(String(l.id));
+      }
+    }
+    for (const a of state.assignments || []) {
+      if (a?.adminReminded && !a?.followUp?.done) {
+        set.add(String(a.leadId));
+      }
+    }
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        const stored = JSON.parse(
+          localStorage.getItem("leadgen_admin_reminded_leads") || "{}",
+        );
+        for (const id of Object.keys(stored || {})) {
+          const matchedLead = leadMap.get(String(id));
+          if (!matchedLead?.followUpDone) {
+            set.add(String(id));
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return set;
+  }, [state.leads, state.assignments]);
+
   const selectOperationsStage = (stage) => {
     setActiveTab(stage);
     boardRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
@@ -296,7 +327,9 @@ export default function OperationsPage() {
                   </td>
                 </tr>
               ) : (
-                followUpLeads.map((lead) => (
+                followUpLeads.map((lead) => {
+                  const isReminded = remindedLeadIds.has(String(lead.id));
+                  return (
                   <tr
                     key={lead.id}
                     className="transition-colors hover:bg-muted/30"
@@ -317,11 +350,13 @@ export default function OperationsPage() {
                     <td className="px-3 py-3">
                       <span
                         className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
-                          lead.stage === "connected"
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : lead.stage === "interested"
-                              ? "bg-blue-50 text-blue-700 border border-blue-200"
-                              : lead.stage === "out-of-coverage"
+                          isInterested(lead.stage)
+                            ? "bg-blue-50 text-blue-700 border border-blue-200"
+                            : isConnected(lead.stage)
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : String(lead.stage || "").toLowerCase().includes("out of coverage") ||
+                                  String(lead.stage || "").toLowerCase().includes("wrong") ||
+                                  String(lead.stage || "").toLowerCase().includes("invalid")
                                 ? "bg-red-50 text-red-700 border border-red-200"
                                 : "bg-slate-100 text-slate-700 border border-slate-200"
                         }`}
@@ -343,9 +378,11 @@ export default function OperationsPage() {
                     <td className="px-4 py-3 text-right">
                       <Button
                         size="xs"
-                        variant="outline"
+                        variant={isReminded ? "secondary" : "outline"}
+                        disabled={isReminded}
                         className="gap-1 text-[11px]"
                         onClick={() => {
+                          if (isReminded) return;
                           dispatch({
                             type: "bdeRemindCall",
                             leadId: lead.id,
@@ -360,11 +397,20 @@ export default function OperationsPage() {
                           );
                         }}
                       >
-                        <PhoneCall className="size-3" /> Remind BDE
+                        {isReminded ? (
+                          <>
+                            <CheckCircle2 className="size-3 text-emerald-600" /> Reminded
+                          </>
+                        ) : (
+                          <>
+                            <PhoneCall className="size-3" /> Remind BDE
+                          </>
+                        )}
                       </Button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

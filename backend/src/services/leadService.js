@@ -128,6 +128,9 @@ function mapLead(l) {
     rejectedBy: obj.rejectedBy || undefined,
 
     followUpDate: obj.followUpDate ? new Date(obj.followUpDate).toISOString().split("T")[0] : undefined,
+    followUpDone: Boolean(obj.followUpDone),
+    adminReminded: Boolean(obj.adminReminded),
+    adminRemindNote: obj.adminRemindNote || undefined,
     assignedOn: obj.assignedOn ? new Date(obj.assignedOn).toISOString().split("T")[0] : undefined,
     assignedBy: obj.assignedBy || undefined,
     unlockedAt: obj.unlockedAt
@@ -342,6 +345,7 @@ export const leadService = {
           const matchedLeads = await Lead.find({ _id: { $in: objectIds } })
             .populate("uploadedBy", "name")
             .lean();
+          const newlyApproved = matchedLeads.filter((l) => l.status !== "approved");
           const result = await Lead.updateMany(
             { _id: { $in: objectIds } },
             {
@@ -351,11 +355,18 @@ export const leadService = {
                 approvedAt: now,
                 approvedBy: reviewedBy,
               },
+              $unset: {
+                rejectionReason: 1,
+                rejectedAt: 1,
+                rejectedBy: 1,
+              },
             }
           );
-          await saveMongoNotifications(
-            buildReviewNotifications(matchedLeads, "approved", reviewedBy),
-          );
+          if (newlyApproved.length > 0) {
+            await saveMongoNotifications(
+              buildReviewNotifications(newlyApproved, "approved", reviewedBy),
+            );
+          }
           return {
             modifiedCount: result.modifiedCount,
             approvedIds: ids,
@@ -382,6 +393,7 @@ export const leadService = {
           const matchedLeads = await Lead.find({ _id: { $in: objectIds } })
             .populate("uploadedBy", "name")
             .lean();
+          const newlyRejected = matchedLeads.filter((l) => l.status !== "rejected");
           const result = await Lead.updateMany(
             { _id: { $in: objectIds } },
             {
@@ -392,12 +404,18 @@ export const leadService = {
                 rejectedAt: now,
                 rejectedBy: reviewedBy,
               },
+              $unset: {
+                approvedAt: 1,
+                approvedBy: 1,
+              },
               $push: { rejectionHistory: { reason, rejectedOn: now } },
             }
           );
-          await saveMongoNotifications(
-            buildReviewNotifications(matchedLeads, "rejected", reviewedBy, reason),
-          );
+          if (newlyRejected.length > 0) {
+            await saveMongoNotifications(
+              buildReviewNotifications(newlyRejected, "rejected", reviewedBy, reason),
+            );
+          }
           return {
             modifiedCount: result.modifiedCount,
             rejectedIds: ids,
@@ -431,11 +449,16 @@ export const leadService = {
           user.credits = (user.credits || 0) + numAmount;
           await user.save();
 
+          await CreditTransaction.updateMany(
+            { bdeName: user.name, type: "request", status: "pending" },
+            { $set: { status: "approved" } },
+          );
           await CreditTransaction.create({
             bdeId: user._id,
             bdeName: user.name,
             amount: numAmount,
             type: "allocation",
+            status: "completed",
             balanceAfter: user.credits,
             description: `Manual allocation of ${numAmount} credits by Admin`,
           });
@@ -584,8 +607,10 @@ export const leadService = {
           stage: "new",
         }));
 
+        let insertedLeads = [];
         if (leadsToInsert.length > 0) {
-          await Lead.insertMany(leadsToInsert);
+          const insertedDocs = await Lead.insertMany(leadsToInsert);
+          insertedLeads = insertedDocs.map(mapLead);
           await saveMongoNotifications([
             {
               id: `batch_${batchId}`,
@@ -607,6 +632,7 @@ export const leadService = {
         return {
           batch: batch.toObject(),
           insertedCount: leadsToInsert.length,
+          leads: insertedLeads,
         };
       } catch (err) {
         console.warn("[leadService.uploadBatch] Mongo error:", err.message);
@@ -1036,6 +1062,22 @@ export const leadService = {
   async requestCredits(bdeName, amount, reason) {
     const req = leadStore.requestCredits(bdeName, amount, reason);
     if (getDbStatus()) {
+      try {
+        const user = await User.findOne({ name: bdeName, role: "bde" }).lean();
+        if (user) {
+          await CreditTransaction.create({
+            bdeId: user._id,
+            bdeName: user.name,
+            amount: Number(amount),
+            type: "request",
+            status: "pending",
+            balanceAfter: user.credits || 0,
+            description: reason || "Credit top-up request",
+          });
+        }
+      } catch (err) {
+        console.warn("[leadService.requestCredits] CreditTransaction note:", err.message);
+      }
       await saveMongoNotifications([
         {
           id: `cred_req_${req.id}`,
@@ -1292,7 +1334,7 @@ export const leadService = {
 
     if (getDbStatus()) {
       try {
-        const [leads, batches, bdeUsers, allUsers, notifications] = await Promise.all([
+        const [leads, batches, bdeUsers, allUsers, notifications, creditTxDocs] = await Promise.all([
           Lead.find()
             .populate("unlockedBy", "name email")
             .populate("uploadedBy", "name email")
@@ -1301,6 +1343,7 @@ export const leadService = {
           User.find({ role: "bde" }),
           User.find().select("-password"),
           this.getNotifications(),
+          CreditTransaction.find().sort({ createdAt: -1 }).limit(200).lean(),
         ]);
 
         let totalAllocated = 0;
@@ -1342,6 +1385,47 @@ export const leadService = {
           leads.map(mapLead),
         );
 
+        const mongoCreditLog =
+          Array.isArray(creditTxDocs) && creditTxDocs.length > 0
+            ? creditTxDocs.map((tx) => {
+                const on = tx.createdAt
+                  ? new Date(tx.createdAt).toISOString().slice(0, 10)
+                  : new Date().toISOString().slice(0, 10);
+                if (tx.type === "request") {
+                  return {
+                    id: tx._id?.toString(),
+                    on,
+                    bde: tx.bdeName,
+                    kind: tx.status === "approved" ? "Allocated" : "Requested",
+                    amount: Math.abs(Number(tx.amount) || 0),
+                    note: tx.description || "Credit top-up request",
+                    status: tx.status || "pending",
+                  };
+                }
+                if (tx.type === "unlock") {
+                  return {
+                    id: tx._id?.toString(),
+                    on,
+                    bde: tx.bdeName,
+                    kind: "Used",
+                    amount: Math.abs(Number(tx.amount) || 1),
+                    leadId: tx.leadId ? tx.leadId.toString() : undefined,
+                    note: tx.leadCompany
+                      ? `Unlocked ${tx.leadCompany}`
+                      : tx.description || "Unlocked lead contact",
+                  };
+                }
+                return {
+                  id: tx._id?.toString(),
+                  on,
+                  bde: tx.bdeName,
+                  kind: "Allocation",
+                  amount: Math.abs(Number(tx.amount) || 0),
+                  note: tx.description || "Credits allocated by Master Admin",
+                };
+              })
+            : state.creditLog;
+
         return {
           leads: mappedLeads,
           batches: batches.map((b) => {
@@ -1362,7 +1446,7 @@ export const leadService = {
           bdes,
           team,
           assignments: state.assignments,
-          creditLog: state.creditLog,
+          creditLog: mongoCreditLog,
           notifications:
             Array.isArray(notifications) && notifications.length > 0
               ? notifications

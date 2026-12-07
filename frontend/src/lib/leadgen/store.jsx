@@ -1,9 +1,11 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useReducer,
+  useRef,
 } from "react";
 import { api } from "../api";
 import {
@@ -202,144 +204,171 @@ export function LeadGenProvider({ children }) {
     undefined,
     initState,
   );
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const mutationEpochRef = useRef(0);
+  const pendingMutationsRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+  const resyncTimerRef = useRef(null);
 
-  useEffect(() => {
-    // Attempt to sync full state from Express backend if running
-    api
-      .getFullState()
-      .then((serverState) => {
-        if (
-          serverState &&
-          Array.isArray(serverState.leads)
-        ) {
-          const batchUploaderById = new Map();
-          if (Array.isArray(serverState.batches)) {
-            for (const b of serverState.batches) {
-              const bid = b.id || b.batchId;
-              const bName = [b.uploaderName, b.uploadedBy, b.researcher].find(
-                (v) =>
-                  typeof v === "string" &&
-                  v.trim() &&
-                  !/^[0-9a-fA-F]{24}$/.test(v.trim()) &&
-                  !["research analyst", "ra", "researcher", "unknown"].includes(
-                    v.trim().toLowerCase(),
-                  ),
-              );
-              if (bid && bName) batchUploaderById.set(bid, bName.trim());
-            }
-          }
+  const isTestEnv =
+    typeof import.meta !== "undefined" && import.meta.env?.MODE === "test";
 
-          const isValidUploaderName = (val) =>
-            typeof val === "string" &&
-            val.trim().length > 0 &&
-            !/^[0-9a-fA-F]{24}$/.test(val.trim()) &&
+  const sanitizeServerState = useCallback((serverState, currentTeam = []) => {
+    const batchUploaderById = new Map();
+    if (Array.isArray(serverState.batches)) {
+      for (const b of serverState.batches) {
+        const bid = b.id || b.batchId;
+        const bName = [b.uploaderName, b.uploadedBy, b.researcher].find(
+          (v) =>
+            typeof v === "string" &&
+            v.trim() &&
+            !/^[0-9a-fA-F]{24}$/.test(v.trim()) &&
             !["research analyst", "ra", "researcher", "unknown"].includes(
-              val.trim().toLowerCase(),
-            );
+              v.trim().toLowerCase(),
+            ),
+        );
+        if (bid && bName) batchUploaderById.set(bid, bName.trim());
+      }
+    }
 
-          const sanitizedLeads = serverState.leads.map((l, idx) => {
-            const cleanName =
-              (isValidUploaderName(l.uploaderName) && l.uploaderName.trim()) ||
-              (isValidUploaderName(l.uploadedBy) && l.uploadedBy.trim()) ||
-              (isValidUploaderName(l.researcher) && l.researcher.trim()) ||
-              (l.batchId && batchUploaderById.get(l.batchId)) ||
-              "Research Analyst";
+    const isValidUploaderName = (val) =>
+      typeof val === "string" &&
+      val.trim().length > 0 &&
+      !/^[0-9a-fA-F]{24}$/.test(val.trim()) &&
+      !["research analyst", "ra", "researcher", "unknown"].includes(
+        val.trim().toLowerCase(),
+      );
 
-            const category =
-              l.category ||
-              (l.industry === "Higher Education" ||
-              (l.company && l.company.includes("University")) ||
-              (l.company && l.company.includes("College"))
-                ? "Students / Education"
-                : LEAD_CATEGORIES[idx % LEAD_CATEGORIES.length]);
+    const sanitizedLeads = serverState.leads.map((l, idx) => {
+      const cleanName =
+        (isValidUploaderName(l.uploaderName) && l.uploaderName.trim()) ||
+        (isValidUploaderName(l.uploadedBy) && l.uploadedBy.trim()) ||
+        (isValidUploaderName(l.researcher) && l.researcher.trim()) ||
+        (l.batchId && batchUploaderById.get(l.batchId)) ||
+        "Research Analyst";
 
-            return {
-              ...l,
-              category,
-              uploadedBy: cleanName,
-              uploaderName: cleanName,
-            };
-          });
+      const category =
+        l.category ||
+        (l.industry === "Higher Education" ||
+        (l.company && l.company.includes("University")) ||
+        (l.company && l.company.includes("College"))
+          ? "Students / Education"
+          : LEAD_CATEGORIES[idx % LEAD_CATEGORIES.length]);
 
-          const sanitizedBatches = Array.isArray(serverState.batches)
-            ? serverState.batches.map((b) => ({
-                ...b,
-                id: b.id || b.batchId,
-                totalRecords: b.totalRecords ?? b.totalRows ?? 0,
-                validRecords: b.validRecords ?? b.totalRows ?? 0,
-                duplicates: b.duplicates ?? 0,
-                invalidRecords: b.invalidRecords ?? 0,
-              }))
-            : undefined;
+      return {
+        ...l,
+        category,
+        uploadedBy: cleanName,
+        uploaderName: cleanName,
+      };
+    });
 
-          const sanitizedTeam = Array.isArray(serverState.team)
-            ? serverState.team.map((m) => {
-                const localMember = state.team.find(
-                  (tm) =>
-                    tm.email?.toLowerCase() === m.email?.toLowerCase() ||
-                    tm.name?.toLowerCase() === m.name?.toLowerCase(),
-                );
-                const category =
-                  (m.category && m.category.trim()) ||
-                  (localMember?.category && localMember.category.trim()) ||
-                  getMemberCategory(m);
-                return {
-                  ...m,
-                  category,
-                  department: category,
-                  ...(localMember?.password && !m.password
-                    ? { password: localMember.password }
-                    : {}),
-                  phone:
-                    (m.phone && m.phone !== "+91 90000 00000"
-                      ? m.phone
-                      : localMember?.phone) ||
-                    m.phone ||
-                    "+91 90000 00000",
-                };
-              })
-            : undefined;
+    const sanitizedBatches = Array.isArray(serverState.batches)
+      ? serverState.batches.map((b) => ({
+          ...b,
+          id: b.id || b.batchId,
+          totalRecords: b.totalRecords ?? b.totalRows ?? 0,
+          validRecords: b.validRecords ?? b.totalRows ?? 0,
+          duplicates: b.duplicates ?? 0,
+          invalidRecords: b.invalidRecords ?? 0,
+        }))
+      : undefined;
 
-          // Keep existing local customized settings if server has default seed
-          const currentLocalSettings = loadStoredSettings();
-          const serverSettings = serverState.settings;
-          let mergedSettings = currentLocalSettings;
-          if (serverSettings && typeof serverSettings === "object") {
-            mergedSettings = {
-              ...currentLocalSettings,
-              ...serverSettings,
-              general: {
-                ...currentLocalSettings.general,
-                ...(serverSettings.general || {}),
-                workspaceName:
-                  currentLocalSettings.general?.workspaceName &&
-                  currentLocalSettings.general?.workspaceName !== "Lead Generation Software" &&
-                  serverSettings.general?.workspaceName === "Lead Generation Software"
-                    ? currentLocalSettings.general.workspaceName
-                    : serverSettings.general?.workspaceName ||
-                      currentLocalSettings.general?.workspaceName,
-              },
-            };
+    const sanitizedTeam = Array.isArray(serverState.team)
+      ? serverState.team.map((m) => {
+          const localMember = (currentTeam || []).find(
+            (tm) =>
+              tm.email?.toLowerCase() === m.email?.toLowerCase() ||
+              tm.name?.toLowerCase() === m.name?.toLowerCase(),
+          );
+          const category =
+            (m.category && m.category.trim()) ||
+            (localMember?.category && localMember.category.trim()) ||
+            getMemberCategory(m);
+          return {
+            ...m,
+            category,
+            department: category,
+            ...(localMember?.password && !m.password
+              ? { password: localMember.password }
+              : {}),
+            phone:
+              (m.phone && m.phone !== "+91 90000 00000"
+                ? m.phone
+                : localMember?.phone) ||
+              m.phone ||
+              "+91 90000 00000",
+          };
+        })
+      : undefined;
+
+    const currentLocalSettings = loadStoredSettings();
+    const serverSettings = serverState.settings;
+    let mergedSettings = currentLocalSettings;
+    if (serverSettings && typeof serverSettings === "object") {
+      mergedSettings = {
+        ...currentLocalSettings,
+        ...serverSettings,
+        general: {
+          ...currentLocalSettings.general,
+          ...(serverSettings.general || {}),
+          workspaceName:
+            currentLocalSettings.general?.workspaceName &&
+            currentLocalSettings.general?.workspaceName !== "Lead Generation Software" &&
+            serverSettings.general?.workspaceName === "Lead Generation Software"
+              ? currentLocalSettings.general.workspaceName
+              : serverSettings.general?.workspaceName ||
+                currentLocalSettings.general?.workspaceName,
+        },
+      };
+    }
+
+    return {
+      ...serverState,
+      leads: sanitizedLeads,
+      ...(sanitizedBatches ? { batches: sanitizedBatches } : {}),
+      ...(sanitizedTeam ? { team: sanitizedTeam } : {}),
+      ...(Array.isArray(serverState.downloadRequests)
+        ? { downloadRequests: serverState.downloadRequests }
+        : {}),
+      settings: mergedSettings,
+    };
+  }, []);
+
+  const syncFullStateFromServer = useCallback(
+    ({ force = false } = {}) => {
+      if (syncInFlightRef.current && !force) return;
+      const startEpoch = mutationEpochRef.current;
+      syncInFlightRef.current = true;
+      return api
+        .getFullState()
+        .then((serverState) => {
+          if (!serverState || !Array.isArray(serverState.leads)) return;
+          if (
+            !force &&
+            (pendingMutationsRef.current > 0 ||
+              mutationEpochRef.current !== startEpoch)
+          ) {
+            return;
           }
-
           localDispatch({
             type: "hydrate",
-            state: {
-              ...serverState,
-              leads: sanitizedLeads,
-              ...(sanitizedBatches ? { batches: sanitizedBatches } : {}),
-              ...(sanitizedTeam ? { team: sanitizedTeam } : {}),
-              ...(Array.isArray(serverState.downloadRequests)
-                ? { downloadRequests: serverState.downloadRequests }
-                : {}),
-              settings: mergedSettings,
-            },
+            state: sanitizeServerState(serverState, stateRef.current?.team || []),
           });
-        }
-      })
-      .catch(() => {
-        // Fall back gracefully to local in-memory seed data
-      });
+        })
+        .catch(() => {
+          // Fall back gracefully to local in-memory seed data
+        })
+        .finally(() => {
+          syncInFlightRef.current = false;
+        });
+    },
+    [sanitizeServerState],
+  );
+
+  useEffect(() => {
+    syncFullStateFromServer({ force: true });
 
     api
       .getSettings?.()
@@ -376,7 +405,7 @@ export function LeadGenProvider({ children }) {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [syncFullStateFromServer]);
 
   // Synchronize settings changes to localStorage and dynamic document tab title
   useEffect(() => {
@@ -492,12 +521,11 @@ export function LeadGenProvider({ children }) {
     };
     window.addEventListener("storage", onStorage);
 
-    const isTestEnv =
-      typeof import.meta !== "undefined" && import.meta.env?.MODE === "test";
-    const syncNotificationsFromServer = () => {
+    const syncFromServerOnActive = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") {
         return;
       }
+      syncFullStateFromServer();
       api
         .getNotifications?.()
         .then((res) => {
@@ -511,25 +539,56 @@ export function LeadGenProvider({ children }) {
         .catch(() => {});
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        syncFromServerOnActive();
+      }
+    };
+
     if (!isTestEnv) {
-      window.addEventListener("focus", syncNotificationsFromServer);
-      window.addEventListener("leadgen_auth_change", syncNotificationsFromServer);
+      window.addEventListener("focus", syncFromServerOnActive);
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      window.addEventListener("leadgen_auth_change", syncFromServerOnActive);
+      window.addEventListener("leadgen_sync_request", syncFromServerOnActive);
     }
     const pollTimer = !isTestEnv
-      ? window.setInterval(syncNotificationsFromServer, 25000)
+      ? window.setInterval(syncFromServerOnActive, 15000)
       : null;
 
     return () => {
       window.removeEventListener("storage", onStorage);
       if (!isTestEnv) {
-        window.removeEventListener("focus", syncNotificationsFromServer);
-        window.removeEventListener("leadgen_auth_change", syncNotificationsFromServer);
+        window.removeEventListener("focus", syncFromServerOnActive);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        window.removeEventListener("leadgen_auth_change", syncFromServerOnActive);
+        window.removeEventListener("leadgen_sync_request", syncFromServerOnActive);
       }
       if (pollTimer) window.clearInterval(pollTimer);
+      if (resyncTimerRef.current) window.clearTimeout(resyncTimerRef.current);
     };
-  }, []);
+  }, [isTestEnv, syncFullStateFromServer]);
+
+  const runTrackedMutation = (promise) => {
+    pendingMutationsRef.current += 1;
+    Promise.resolve(promise)
+      .catch(() => {})
+      .finally(() => {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        if (!isTestEnv && pendingMutationsRef.current === 0) {
+          if (resyncTimerRef.current) window.clearTimeout(resyncTimerRef.current);
+          resyncTimerRef.current = window.setTimeout(() => {
+            if (pendingMutationsRef.current === 0) {
+              syncFullStateFromServer();
+            }
+          }, 150);
+        }
+      });
+  };
 
   const dispatch = (action) => {
+    if (action.type !== "hydrate" && action.type !== "setDateRange") {
+      mutationEpochRef.current += 1;
+    }
     if (action.type === "requestDownload") {
       const tempId = action.request?.id || `dlreq-${Date.now()}`;
       const enrichedAction = {
@@ -537,18 +596,19 @@ export function LeadGenProvider({ children }) {
         request: { ...action.request, id: tempId },
       };
       localDispatch(enrichedAction);
-      api
-        .createDownloadRequest?.(enrichedAction.request)
-        .then((res) => {
-          if (res?.request) {
-            localDispatch({
-              type: "syncDownloadRequest",
-              tempId,
-              request: res.request,
-            });
-          }
-        })
-        .catch(() => {});
+      runTrackedMutation(
+        api
+          .createDownloadRequest?.(enrichedAction.request)
+          .then((res) => {
+            if (res?.request) {
+              localDispatch({
+                type: "syncDownloadRequest",
+                tempId,
+                request: res.request,
+              });
+            }
+          }),
+      );
       return;
     }
 
@@ -558,66 +618,94 @@ export function LeadGenProvider({ children }) {
     // Sync mutations with Express backend
     switch (action.type) {
       case "approve":
-        api.approveLeads(action.ids).catch(() => {});
+        runTrackedMutation(api.approveLeads(action.ids, action.approvedBy));
         break;
       case "reject":
-        api.rejectLeads(action.ids, action.reason).catch(() => {});
+        runTrackedMutation(
+          api.rejectLeads(action.ids, action.reason, action.rejectedBy),
+        );
         break;
       case "changeReviewStatus":
-        for (const id of action.ids || []) {
-          api
-            .updateLead(id, {
-              status: action.status,
-              rejectionReason:
-                action.status === "rejected" ? action.reason : null,
-              reviewedOn:
-                action.status === "pending"
-                  ? null
-                  : new Date().toISOString().split("T")[0],
-            })
-            .catch(() => {});
+        if (action.status === "approved") {
+          runTrackedMutation(api.approveLeads(action.ids, action.reviewedBy));
+        } else if (action.status === "rejected" && action.reason) {
+          runTrackedMutation(
+            api.rejectLeads(action.ids, action.reason, action.reviewedBy),
+          );
+        } else {
+          runTrackedMutation(
+            Promise.all(
+              (action.ids || []).map((id) =>
+                api.updateLead(id, {
+                  status: action.status,
+                  rejectionReason: null,
+                  rejectedBy: null,
+                  rejectedAt: null,
+                  approvedBy: null,
+                  approvedAt: null,
+                  reviewedOn: null,
+                }),
+              ),
+            ),
+          );
         }
         break;
       case "allocate":
-        api.allocateCredits(action.bde, action.amount).catch(() => {});
+        runTrackedMutation(api.allocateCredits(action.bde, action.amount));
         break;
       case "allocateLeads":
-        api.assignLeads(action.leadIds, action.bde, action.assignedBy).catch(() => {});
+        runTrackedMutation(
+          api.assignLeads(action.leadIds, action.bde, action.assignedBy),
+        );
         break;
       case "addMember":
-        api.addTeamMember(action.member).catch(() => {});
+        runTrackedMutation(api.addTeamMember(action.member));
         break;
       case "updateMemberDownloadPermission":
         if (isMasterAdmin()) {
-          api
-            .updateMemberDownloadPermission?.(
+          runTrackedMutation(
+            api.updateMemberDownloadPermission?.(
               action.id || action.email,
               action.allowDownload,
-            )
-            .catch(() => {});
+            ),
+          );
         }
         break;
       case "submitBatch":
-        api.uploadBatch(action.batch, action.rows).catch(() => {});
+        runTrackedMutation(
+          api.uploadBatch(action.batch, action.rows).then((res) => {
+            if (Array.isArray(res?.leads) && res.leads.length > 0) {
+              localDispatch({
+                type: "syncUploadedBatch",
+                batchId: action.batch?.id,
+                batch: res.batch,
+                serverLeads: res.leads,
+              });
+            }
+            return res;
+          }),
+        );
         break;
       case "resubmit":
-        api
-          .updateLead(action.id, {
+        runTrackedMutation(
+          api.updateLead(action.id, {
             ...action.changes,
             status: "pending",
             rejectionReason: null,
+            rejectedBy: null,
+            rejectedAt: null,
             reviewedOn: null,
-          })
-          .catch(() => {});
+          }),
+        );
         break;
       case "bdeUnlock":
       case "bde/unlock":
-        api.unlockLead(action.leadId, action.bde).catch(() => {});
+        runTrackedMutation(api.unlockLead(action.leadId, action.bde));
         break;
       case "bdeUpdate":
       case "bde/updateLead":
-        api
-          .updateLead(action.leadId, {
+        runTrackedMutation(
+          api.updateLead(action.leadId, {
             stage: action.stage,
             ...(action.note !== undefined
               ? { notes: action.note }
@@ -625,49 +713,57 @@ export function LeadGenProvider({ children }) {
                 ? { notes: action.notes }
                 : {}),
             ...(action.followUpOn !== undefined
-              ? { followUpDate: action.followUpOn }
+              ? { followUpDate: action.followUpOn || null, followUpDone: false }
               : action.followUpDate !== undefined
-                ? { followUpDate: action.followUpDate }
+                ? { followUpDate: action.followUpDate || null, followUpDone: false }
                 : {}),
-          })
-          .catch(() => {});
+          }),
+        );
         break;
       case "bdeCompleteFollowUp":
-        api
-          .updateLead(action.leadId, {
+        runTrackedMutation(
+          api.updateLead(action.leadId, {
             followUpDone: true,
+            followUpDate: null,
+            adminReminded: false,
             notes: action.note,
-          })
-          .catch(() => {});
+          }),
+        );
         break;
       case "bdeRemindCall": {
         const bdeTarget =
           action.bde && action.bde !== "Unassigned"
             ? action.bde
             : action.assignedName || "BDE";
-        api
-          .createNotification?.({
-            id: `remind_${String(action.leadId)}`,
-            type: "admin_reminder",
-            role: "bde",
-            targetUser: bdeTarget,
-            leadId: action.leadId,
-            company: action.company || "",
-            title: `Immediate action required: Follow up with ${action.company || "lead"}!`,
-            message: `Admin requested an immediate call with ${action.company || "lead"} (${action.contact || ""}).`,
-            tone: "red",
-            urgent: true,
-            actionUrl: "/bde/follow-ups",
-            actionLabel: "Follow-ups",
-          })
-          .catch(() => {});
+        runTrackedMutation(
+          Promise.all([
+            api.createNotification?.({
+              id: `remind_${String(action.leadId)}`,
+              type: "admin_reminder",
+              role: "bde",
+              targetUser: bdeTarget,
+              leadId: action.leadId,
+              company: action.company || "",
+              title: `Immediate action required: Follow up with ${action.company || "lead"}!`,
+              message: `Admin requested an immediate call with ${action.company || "lead"} (${action.contact || ""}).`,
+              tone: "red",
+              urgent: true,
+              actionUrl: "/bde/follow-ups",
+              actionLabel: "Follow-ups",
+            }),
+            api.updateLead(action.leadId, {
+              adminReminded: true,
+              followUpDone: false,
+            }),
+          ]),
+        );
         break;
       }
       case "bdeRequestCredits":
       case "bde/requestCredits":
-        api
-          .requestCredits(action.bde, action.amount, action.reason)
-          .catch(() => {});
+        runTrackedMutation(
+          api.requestCredits(action.bde, action.amount, action.reason),
+        );
         break;
       case "updateSettings":
         if (isMasterAdmin()) {
@@ -675,21 +771,21 @@ export function LeadGenProvider({ children }) {
         }
         break;
       case "approveDownload":
-        api
-          .approveDownloadRequest?.(action.requestId, action.reviewedBy)
-          .catch(() => {});
+        runTrackedMutation(
+          api.approveDownloadRequest?.(action.requestId, action.reviewedBy),
+        );
         break;
       case "rejectDownload":
-        api
-          .rejectDownloadRequest?.(
+        runTrackedMutation(
+          api.rejectDownloadRequest?.(
             action.requestId,
             action.reviewedBy,
             action.rejectionReason,
-          )
-          .catch(() => {});
+          ),
+        );
         break;
       case "consumeDownload":
-        api.consumeDownloadRequest?.(action.requestId).catch(() => {});
+        runTrackedMutation(api.consumeDownloadRequest?.(action.requestId));
         break;
       default:
         break;
@@ -697,7 +793,14 @@ export function LeadGenProvider({ children }) {
   };
 
   const kpis = useMemo(() => selectKpis(state), [state]);
-  const value = useMemo(() => ({ state, dispatch, kpis }), [state, kpis]);
+  const syncState = useCallback(
+    () => syncFullStateFromServer({ force: true }),
+    [syncFullStateFromServer],
+  );
+  const value = useMemo(
+    () => ({ state, dispatch, kpis, syncState }),
+    [state, kpis, syncState],
+  );
   return (
     <LeadGenContext.Provider value={value}>{children}</LeadGenContext.Provider>
   );
